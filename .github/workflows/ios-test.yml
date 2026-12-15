@@ -15,7 +15,7 @@ concurrency:
 jobs:
   test:
     runs-on: macos-15-intel # 苹果芯片的 macos-15 常排不上（2026-12-15）
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - name: 生成 Xcode 工程
