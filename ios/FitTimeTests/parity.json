@@ -1,0 +1,5022 @@
+{
+ "note": "由 tests/e2e/nativeparity.mjs 生成，别手改",
+ "scenarios": [
+  {
+   "name": "力量：计划三个动作、分左右、自重、暂停、多休息、计划做完再练一组",
+   "t0": 1765000000000,
+   "init": {
+    "id": 0,
+    "type": "strength",
+    "name": "力量",
+    "strength": true,
+    "startedAt": 0,
+    "pausedMs": 0,
+    "setAt": null,
+    "sideAt": null,
+    "lastT": null,
+    "laps": 0,
+    "lastRest": 0,
+    "restSec": 90,
+    "queue": [
+     {
+      "ex": "杠铃卧推",
+      "w": 60,
+      "r": 8,
+      "lr": false,
+      "setNo": 1,
+      "setOf": 3,
+      "rest": 90,
+      "sec": 32,
+      "tgt": "60×8",
+      "pi": 0,
+      "k": "",
+      "rec": 90
+     },
+     {
+      "ex": "杠铃卧推",
+      "w": 60,
+      "r": 8,
+      "lr": false,
+      "setNo": 2,
+      "setOf": 3,
+      "rest": 90,
+      "sec": 32,
+      "tgt": "60×8",
+      "pi": 0,
+      "k": "",
+      "rec": 90
+     },
+     {
+      "ex": "杠铃卧推",
+      "w": 60,
+      "r": 8,
+      "lr": false,
+      "setNo": 3,
+      "setOf": 3,
+      "rest": 120,
+      "sec": 32,
+      "tgt": "60×8",
+      "pi": 0,
+      "k": "",
+      "rec": 120
+     },
+     {
+      "ex": "单臂哑铃划船",
+      "w": 20,
+      "r": 10,
+      "lr": true,
+      "setNo": 1,
+      "setOf": 2,
+      "rest": 60,
+      "sec": 40,
+      "tgt": "20×10",
+      "pi": 1,
+      "k": "",
+      "rec": 60
+     },
+     {
+      "ex": "单臂哑铃划船",
+      "w": 20,
+      "r": 10,
+      "lr": true,
+      "setNo": 2,
+      "setOf": 2,
+      "rest": 60,
+      "sec": 40,
+      "tgt": "20×10",
+      "pi": 1,
+      "k": "",
+      "rec": 60
+     },
+     {
+      "ex": "引体向上",
+      "w": 0,
+      "r": 8,
+      "lr": false,
+      "setNo": 1,
+      "setOf": 2,
+      "rest": 90,
+      "sec": 32,
+      "tgt": "自重70×8",
+      "pi": 2,
+      "k": "b",
+      "rec": 90
+     },
+     {
+      "ex": "引体向上",
+      "w": 0,
+      "r": 8,
+      "lr": false,
+      "setNo": 2,
+      "setOf": 2,
+      "rest": 90,
+      "sec": 32,
+      "tgt": "自重70×8",
+      "pi": 2,
+      "k": "b",
+      "rec": 90
+     }
+    ],
+    "pausedAt": null,
+    "cont": false,
+    "restOn": true,
+    "add": 0,
+    "bw": 70,
+    "bwKg": 70,
+    "extra": null,
+    "done": []
+   },
+   "steps": [
+    {
+     "sec": 0,
+     "act": {
+      "act": "start",
+      "at": 1765000000000,
+      "id": 1765000000000
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "strength",
+      "name": "力量",
+      "strength": true,
+      "startedAt": 1765000000000,
+      "pausedMs": 0,
+      "setAt": null,
+      "sideAt": null,
+      "lastT": null,
+      "laps": 0,
+      "lastRest": 0,
+      "restSec": 90,
+      "queue": [
+       {
+        "ex": "杠铃卧推",
+        "w": 60,
+        "r": 8,
+        "lr": false,
+        "setNo": 1,
+        "setOf": 3,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "60×8",
+        "pi": 0,
+        "k": "",
+        "rec": 90
+       },
+       {
+        "ex": "杠铃卧推",
+        "w": 60,
+        "r": 8,
+        "lr": false,
+        "setNo": 2,
+        "setOf": 3,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "60×8",
+        "pi": 0,
+        "k": "",
+        "rec": 90
+       },
+       {
+        "ex": "杠铃卧推",
+        "w": 60,
+        "r": 8,
+        "lr": false,
+        "setNo": 3,
+        "setOf": 3,
+        "rest": 120,
+        "sec": 32,
+        "tgt": "60×8",
+        "pi": 0,
+        "k": "",
+        "rec": 120
+       },
+       {
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "lr": true,
+        "setNo": 1,
+        "setOf": 2,
+        "rest": 60,
+        "sec": 40,
+        "tgt": "20×10",
+        "pi": 1,
+        "k": "",
+        "rec": 60
+       },
+       {
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "lr": true,
+        "setNo": 2,
+        "setOf": 2,
+        "rest": 60,
+        "sec": 40,
+        "tgt": "20×10",
+        "pi": 1,
+        "k": "",
+        "rec": 60
+       },
+       {
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "lr": false,
+        "setNo": 1,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "自重70×8",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       },
+       {
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "lr": false,
+        "setNo": 2,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "自重70×8",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       }
+      ],
+      "pausedAt": null,
+      "cont": false,
+      "restOn": true,
+      "add": 0,
+      "bw": 70,
+      "bwKg": 70,
+      "extra": null,
+      "done": []
+     },
+     "live": {
+      "ex": "杠铃卧推",
+      "phase": "ready",
+      "setNo": 1,
+      "setOf": 3,
+      "startAt": 1765000000000,
+      "setAt": null,
+      "restAt": null,
+      "restEnd": null,
+      "endAt": 1765000750000,
+      "pausedSec": null,
+      "tgt": "60×8",
+      "lr": 0
+     }
+    },
+    {
+     "sec": 10,
+     "act": {
+      "act": "setstart",
+      "at": 1765000010000,
+      "id": 1765000000000
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "strength",
+      "name": "力量",
+      "strength": true,
+      "startedAt": 1765000000000,
+      "pausedMs": 0,
+      "setAt": 10,
+      "sideAt": null,
+      "lastT": null,
+      "laps": 0,
+      "lastRest": 0,
+      "restSec": 90,
+      "queue": [
+       {
+        "ex": "杠铃卧推",
+        "w": 60,
+        "r": 8,
+        "lr": false,
+        "setNo": 1,
+        "setOf": 3,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "60×8",
+        "pi": 0,
+        "k": "",
+        "rec": 90
+       },
+       {
+        "ex": "杠铃卧推",
+        "w": 60,
+        "r": 8,
+        "lr": false,
+        "setNo": 2,
+        "setOf": 3,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "60×8",
+        "pi": 0,
+        "k": "",
+        "rec": 90
+       },
+       {
+        "ex": "杠铃卧推",
+        "w": 60,
+        "r": 8,
+        "lr": false,
+        "setNo": 3,
+        "setOf": 3,
+        "rest": 120,
+        "sec": 32,
+        "tgt": "60×8",
+        "pi": 0,
+        "k": "",
+        "rec": 120
+       },
+       {
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "lr": true,
+        "setNo": 1,
+        "setOf": 2,
+        "rest": 60,
+        "sec": 40,
+        "tgt": "20×10",
+        "pi": 1,
+        "k": "",
+        "rec": 60
+       },
+       {
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "lr": true,
+        "setNo": 2,
+        "setOf": 2,
+        "rest": 60,
+        "sec": 40,
+        "tgt": "20×10",
+        "pi": 1,
+        "k": "",
+        "rec": 60
+       },
+       {
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "lr": false,
+        "setNo": 1,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "自重70×8",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       },
+       {
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "lr": false,
+        "setNo": 2,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "自重70×8",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       }
+      ],
+      "pausedAt": null,
+      "cont": false,
+      "restOn": true,
+      "add": 0,
+      "bw": 70,
+      "bwKg": 70,
+      "extra": null,
+      "done": []
+     },
+     "live": {
+      "ex": "杠铃卧推",
+      "phase": "set",
+      "setNo": 1,
+      "setOf": 3,
+      "startAt": 1765000000000,
+      "setAt": 1765000010000,
+      "restAt": null,
+      "restEnd": null,
+      "endAt": 1765000760000,
+      "pausedSec": null,
+      "tgt": "60×8",
+      "lr": 0
+     }
+    },
+    {
+     "sec": 45,
+     "act": {
+      "act": "lap",
+      "at": 1765000045000,
+      "id": 1765000000000,
+      "ex": "杠铃卧推",
+      "w": 60,
+      "r": 8
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "strength",
+      "name": "力量",
+      "strength": true,
+      "startedAt": 1765000000000,
+      "pausedMs": 0,
+      "setAt": null,
+      "sideAt": null,
+      "lastT": 45,
+      "laps": 1,
+      "lastRest": 90,
+      "restSec": 90,
+      "queue": [
+       {
+        "ex": "杠铃卧推",
+        "w": 60,
+        "r": 8,
+        "lr": false,
+        "setNo": 2,
+        "setOf": 3,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "60×8",
+        "pi": 0,
+        "k": "",
+        "rec": 90
+       },
+       {
+        "ex": "杠铃卧推",
+        "w": 60,
+        "r": 8,
+        "lr": false,
+        "setNo": 3,
+        "setOf": 3,
+        "rest": 120,
+        "sec": 32,
+        "tgt": "60×8",
+        "pi": 0,
+        "k": "",
+        "rec": 120
+       },
+       {
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "lr": true,
+        "setNo": 1,
+        "setOf": 2,
+        "rest": 60,
+        "sec": 40,
+        "tgt": "20×10",
+        "pi": 1,
+        "k": "",
+        "rec": 60
+       },
+       {
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "lr": true,
+        "setNo": 2,
+        "setOf": 2,
+        "rest": 60,
+        "sec": 40,
+        "tgt": "20×10",
+        "pi": 1,
+        "k": "",
+        "rec": 60
+       },
+       {
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "lr": false,
+        "setNo": 1,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "自重70×8",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       },
+       {
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "lr": false,
+        "setNo": 2,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "自重70×8",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       }
+      ],
+      "pausedAt": null,
+      "cont": false,
+      "restOn": true,
+      "add": 0,
+      "bw": 70,
+      "bwKg": 70,
+      "extra": null,
+      "done": [
+       {
+        "t": 45,
+        "at": 1765000045000,
+        "d": 35,
+        "ex": "杠铃卧推",
+        "w": 60,
+        "r": 8,
+        "rest": 90
+       }
+      ]
+     },
+     "live": {
+      "ex": "杠铃卧推",
+      "phase": "rest",
+      "setNo": 2,
+      "setOf": 3,
+      "startAt": 1765000000000,
+      "setAt": null,
+      "restAt": 1765000045000,
+      "restEnd": 1765000135000,
+      "endAt": 1765000763000,
+      "pausedSec": null,
+      "tgt": "60×8",
+      "lr": 0
+     }
+    },
+    {
+     "sec": 60,
+     "act": {
+      "act": "rest",
+      "at": 1765000060000,
+      "id": 1765000000000,
+      "sec": 30
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "strength",
+      "name": "力量",
+      "strength": true,
+      "startedAt": 1765000000000,
+      "pausedMs": 0,
+      "setAt": null,
+      "sideAt": null,
+      "lastT": 45,
+      "laps": 1,
+      "lastRest": 120,
+      "restSec": 90,
+      "queue": [
+       {
+        "ex": "杠铃卧推",
+        "w": 60,
+        "r": 8,
+        "lr": false,
+        "setNo": 2,
+        "setOf": 3,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "60×8",
+        "pi": 0,
+        "k": "",
+        "rec": 90
+       },
+       {
+        "ex": "杠铃卧推",
+        "w": 60,
+        "r": 8,
+        "lr": false,
+        "setNo": 3,
+        "setOf": 3,
+        "rest": 120,
+        "sec": 32,
+        "tgt": "60×8",
+        "pi": 0,
+        "k": "",
+        "rec": 120
+       },
+       {
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "lr": true,
+        "setNo": 1,
+        "setOf": 2,
+        "rest": 60,
+        "sec": 40,
+        "tgt": "20×10",
+        "pi": 1,
+        "k": "",
+        "rec": 60
+       },
+       {
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "lr": true,
+        "setNo": 2,
+        "setOf": 2,
+        "rest": 60,
+        "sec": 40,
+        "tgt": "20×10",
+        "pi": 1,
+        "k": "",
+        "rec": 60
+       },
+       {
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "lr": false,
+        "setNo": 1,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "自重70×8",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       },
+       {
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "lr": false,
+        "setNo": 2,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "自重70×8",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       }
+      ],
+      "pausedAt": null,
+      "cont": false,
+      "restOn": true,
+      "add": 30,
+      "bw": 70,
+      "bwKg": 70,
+      "extra": null,
+      "done": [
+       {
+        "t": 45,
+        "at": 1765000045000,
+        "d": 35,
+        "ex": "杠铃卧推",
+        "w": 60,
+        "r": 8,
+        "rest": 120,
+        "add": 30
+       }
+      ]
+     },
+     "live": {
+      "ex": "杠铃卧推",
+      "phase": "rest",
+      "setNo": 2,
+      "setOf": 3,
+      "startAt": 1765000000000,
+      "setAt": null,
+      "restAt": 1765000045000,
+      "restEnd": 1765000165000,
+      "endAt": 1765000778000,
+      "pausedSec": null,
+      "tgt": "60×8",
+      "lr": 0
+     }
+    },
+    {
+     "sec": 150,
+     "act": {
+      "act": "edit",
+      "at": 1765000150000,
+      "id": 1765000000000,
+      "ex": "杠铃卧推",
+      "w": 62.5,
+      "r": 8
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "strength",
+      "name": "力量",
+      "strength": true,
+      "startedAt": 1765000000000,
+      "pausedMs": 0,
+      "setAt": null,
+      "sideAt": null,
+      "lastT": 45,
+      "laps": 1,
+      "lastRest": 120,
+      "restSec": 90,
+      "queue": [
+       {
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "lr": false,
+        "setNo": 2,
+        "setOf": 3,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "62.5×8",
+        "pi": 0,
+        "k": "",
+        "rec": 90
+       },
+       {
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "lr": false,
+        "setNo": 3,
+        "setOf": 3,
+        "rest": 120,
+        "sec": 32,
+        "tgt": "62.5×8",
+        "pi": 0,
+        "k": "",
+        "rec": 120
+       },
+       {
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "lr": true,
+        "setNo": 1,
+        "setOf": 2,
+        "rest": 60,
+        "sec": 40,
+        "tgt": "20×10",
+        "pi": 1,
+        "k": "",
+        "rec": 60
+       },
+       {
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "lr": true,
+        "setNo": 2,
+        "setOf": 2,
+        "rest": 60,
+        "sec": 40,
+        "tgt": "20×10",
+        "pi": 1,
+        "k": "",
+        "rec": 60
+       },
+       {
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "lr": false,
+        "setNo": 1,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "自重70×8",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       },
+       {
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "lr": false,
+        "setNo": 2,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "自重70×8",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       }
+      ],
+      "pausedAt": null,
+      "cont": false,
+      "restOn": true,
+      "add": 30,
+      "bw": 70,
+      "bwKg": 70,
+      "extra": null,
+      "done": [
+       {
+        "t": 45,
+        "at": 1765000045000,
+        "d": 35,
+        "ex": "杠铃卧推",
+        "w": 60,
+        "r": 8,
+        "rest": 120,
+        "add": 30
+       }
+      ]
+     },
+     "live": {
+      "ex": "杠铃卧推",
+      "phase": "rest",
+      "setNo": 2,
+      "setOf": 3,
+      "startAt": 1765000000000,
+      "setAt": null,
+      "restAt": 1765000045000,
+      "restEnd": 1765000165000,
+      "endAt": 1765000868000,
+      "pausedSec": null,
+      "tgt": "62.5×8",
+      "lr": 0
+     }
+    },
+    {
+     "sec": 160,
+     "act": {
+      "act": "setstart",
+      "at": 1765000160000,
+      "id": 1765000000000
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "strength",
+      "name": "力量",
+      "strength": true,
+      "startedAt": 1765000000000,
+      "pausedMs": 0,
+      "setAt": 160,
+      "sideAt": null,
+      "lastT": 45,
+      "laps": 1,
+      "lastRest": 120,
+      "restSec": 90,
+      "queue": [
+       {
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "lr": false,
+        "setNo": 2,
+        "setOf": 3,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "62.5×8",
+        "pi": 0,
+        "k": "",
+        "rec": 90
+       },
+       {
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "lr": false,
+        "setNo": 3,
+        "setOf": 3,
+        "rest": 120,
+        "sec": 32,
+        "tgt": "62.5×8",
+        "pi": 0,
+        "k": "",
+        "rec": 120
+       },
+       {
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "lr": true,
+        "setNo": 1,
+        "setOf": 2,
+        "rest": 60,
+        "sec": 40,
+        "tgt": "20×10",
+        "pi": 1,
+        "k": "",
+        "rec": 60
+       },
+       {
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "lr": true,
+        "setNo": 2,
+        "setOf": 2,
+        "rest": 60,
+        "sec": 40,
+        "tgt": "20×10",
+        "pi": 1,
+        "k": "",
+        "rec": 60
+       },
+       {
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "lr": false,
+        "setNo": 1,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "自重70×8",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       },
+       {
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "lr": false,
+        "setNo": 2,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "自重70×8",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       }
+      ],
+      "pausedAt": null,
+      "cont": false,
+      "restOn": true,
+      "add": 30,
+      "bw": 70,
+      "bwKg": 70,
+      "extra": null,
+      "done": [
+       {
+        "t": 45,
+        "at": 1765000045000,
+        "d": 35,
+        "ex": "杠铃卧推",
+        "w": 60,
+        "r": 8,
+        "rest": 120,
+        "add": 30
+       }
+      ]
+     },
+     "live": {
+      "ex": "杠铃卧推",
+      "phase": "set",
+      "setNo": 2,
+      "setOf": 3,
+      "startAt": 1765000000000,
+      "setAt": 1765000160000,
+      "restAt": null,
+      "restEnd": null,
+      "endAt": 1765000878000,
+      "pausedSec": null,
+      "tgt": "62.5×8",
+      "lr": 0
+     }
+    },
+    {
+     "sec": 200,
+     "act": {
+      "act": "lap",
+      "at": 1765000200000,
+      "id": 1765000000000,
+      "ex": "杠铃卧推",
+      "w": 62.5,
+      "r": 8
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "strength",
+      "name": "力量",
+      "strength": true,
+      "startedAt": 1765000000000,
+      "pausedMs": 0,
+      "setAt": null,
+      "sideAt": null,
+      "lastT": 200,
+      "laps": 2,
+      "lastRest": 90,
+      "restSec": 90,
+      "queue": [
+       {
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "lr": false,
+        "setNo": 3,
+        "setOf": 3,
+        "rest": 120,
+        "sec": 32,
+        "tgt": "62.5×8",
+        "pi": 0,
+        "k": "",
+        "rec": 120
+       },
+       {
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "lr": true,
+        "setNo": 1,
+        "setOf": 2,
+        "rest": 60,
+        "sec": 40,
+        "tgt": "20×10",
+        "pi": 1,
+        "k": "",
+        "rec": 60
+       },
+       {
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "lr": true,
+        "setNo": 2,
+        "setOf": 2,
+        "rest": 60,
+        "sec": 40,
+        "tgt": "20×10",
+        "pi": 1,
+        "k": "",
+        "rec": 60
+       },
+       {
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "lr": false,
+        "setNo": 1,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "自重70×8",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       },
+       {
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "lr": false,
+        "setNo": 2,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "自重70×8",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       }
+      ],
+      "pausedAt": null,
+      "cont": false,
+      "restOn": true,
+      "add": 0,
+      "bw": 70,
+      "bwKg": 70,
+      "extra": null,
+      "done": [
+       {
+        "t": 45,
+        "at": 1765000045000,
+        "d": 35,
+        "ex": "杠铃卧推",
+        "w": 60,
+        "r": 8,
+        "rest": 120,
+        "add": 30
+       },
+       {
+        "t": 200,
+        "at": 1765000200000,
+        "d": 40,
+        "rb": 115,
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "rest": 90
+       }
+      ]
+     },
+     "live": {
+      "ex": "杠铃卧推",
+      "phase": "rest",
+      "setNo": 3,
+      "setOf": 3,
+      "startAt": 1765000000000,
+      "setAt": null,
+      "restAt": 1765000200000,
+      "restEnd": 1765000290000,
+      "endAt": 1765000796000,
+      "pausedSec": null,
+      "tgt": "62.5×8",
+      "lr": 0
+     }
+    },
+    {
+     "sec": 230,
+     "act": {
+      "act": "pause",
+      "at": 1765000230000,
+      "id": 1765000000000
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "strength",
+      "name": "力量",
+      "strength": true,
+      "startedAt": 1765000000000,
+      "pausedMs": 0,
+      "setAt": null,
+      "sideAt": null,
+      "lastT": 200,
+      "laps": 2,
+      "lastRest": 90,
+      "restSec": 90,
+      "queue": [
+       {
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "lr": false,
+        "setNo": 3,
+        "setOf": 3,
+        "rest": 120,
+        "sec": 32,
+        "tgt": "62.5×8",
+        "pi": 0,
+        "k": "",
+        "rec": 120
+       },
+       {
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "lr": true,
+        "setNo": 1,
+        "setOf": 2,
+        "rest": 60,
+        "sec": 40,
+        "tgt": "20×10",
+        "pi": 1,
+        "k": "",
+        "rec": 60
+       },
+       {
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "lr": true,
+        "setNo": 2,
+        "setOf": 2,
+        "rest": 60,
+        "sec": 40,
+        "tgt": "20×10",
+        "pi": 1,
+        "k": "",
+        "rec": 60
+       },
+       {
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "lr": false,
+        "setNo": 1,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "自重70×8",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       },
+       {
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "lr": false,
+        "setNo": 2,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "自重70×8",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       }
+      ],
+      "pausedAt": 1765000230000,
+      "cont": false,
+      "restOn": true,
+      "add": 0,
+      "bw": 70,
+      "bwKg": 70,
+      "extra": null,
+      "done": [
+       {
+        "t": 45,
+        "at": 1765000045000,
+        "d": 35,
+        "ex": "杠铃卧推",
+        "w": 60,
+        "r": 8,
+        "rest": 120,
+        "add": 30
+       },
+       {
+        "t": 200,
+        "at": 1765000200000,
+        "d": 40,
+        "rb": 115,
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "rest": 90
+       }
+      ]
+     },
+     "live": {
+      "ex": "杠铃卧推",
+      "phase": "paused",
+      "setNo": 3,
+      "setOf": 3,
+      "startAt": 1765000000000,
+      "setAt": null,
+      "restAt": null,
+      "restEnd": null,
+      "endAt": null,
+      "pausedSec": 230,
+      "tgt": "62.5×8",
+      "lr": 0
+     }
+    },
+    {
+     "sec": 290,
+     "act": {
+      "act": "resume",
+      "at": 1765000290000,
+      "id": 1765000000000
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "strength",
+      "name": "力量",
+      "strength": true,
+      "startedAt": 1765000000000,
+      "pausedMs": 60000,
+      "setAt": null,
+      "sideAt": null,
+      "lastT": 200,
+      "laps": 2,
+      "lastRest": 90,
+      "restSec": 90,
+      "queue": [
+       {
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "lr": false,
+        "setNo": 3,
+        "setOf": 3,
+        "rest": 120,
+        "sec": 32,
+        "tgt": "62.5×8",
+        "pi": 0,
+        "k": "",
+        "rec": 120
+       },
+       {
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "lr": true,
+        "setNo": 1,
+        "setOf": 2,
+        "rest": 60,
+        "sec": 40,
+        "tgt": "20×10",
+        "pi": 1,
+        "k": "",
+        "rec": 60
+       },
+       {
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "lr": true,
+        "setNo": 2,
+        "setOf": 2,
+        "rest": 60,
+        "sec": 40,
+        "tgt": "20×10",
+        "pi": 1,
+        "k": "",
+        "rec": 60
+       },
+       {
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "lr": false,
+        "setNo": 1,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "自重70×8",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       },
+       {
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "lr": false,
+        "setNo": 2,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "自重70×8",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       }
+      ],
+      "pausedAt": null,
+      "cont": false,
+      "restOn": true,
+      "add": 0,
+      "bw": 70,
+      "bwKg": 70,
+      "extra": null,
+      "done": [
+       {
+        "t": 45,
+        "at": 1765000045000,
+        "d": 35,
+        "ex": "杠铃卧推",
+        "w": 60,
+        "r": 8,
+        "rest": 120,
+        "add": 30
+       },
+       {
+        "t": 200,
+        "at": 1765000200000,
+        "d": 40,
+        "rb": 115,
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "rest": 90
+       }
+      ]
+     },
+     "live": {
+      "ex": "杠铃卧推",
+      "phase": "rest",
+      "setNo": 3,
+      "setOf": 3,
+      "startAt": 1765000060000,
+      "setAt": null,
+      "restAt": 1765000260000,
+      "restEnd": 1765000350000,
+      "endAt": 1765000886000,
+      "pausedSec": null,
+      "tgt": "62.5×8",
+      "lr": 0
+     }
+    },
+    {
+     "sec": 300,
+     "act": {
+      "act": "pick",
+      "at": 1765000300000,
+      "id": 1765000000000,
+      "ex": "单臂哑铃划船"
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "strength",
+      "name": "力量",
+      "strength": true,
+      "startedAt": 1765000000000,
+      "pausedMs": 60000,
+      "setAt": null,
+      "sideAt": null,
+      "lastT": 200,
+      "laps": 2,
+      "lastRest": 90,
+      "restSec": 90,
+      "queue": [
+       {
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "lr": true,
+        "setNo": 1,
+        "setOf": 2,
+        "rest": 60,
+        "sec": 40,
+        "tgt": "20×10",
+        "pi": 1,
+        "k": "",
+        "rec": 60
+       },
+       {
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "lr": true,
+        "setNo": 2,
+        "setOf": 2,
+        "rest": 60,
+        "sec": 40,
+        "tgt": "20×10",
+        "pi": 1,
+        "k": "",
+        "rec": 60
+       },
+       {
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "lr": false,
+        "setNo": 3,
+        "setOf": 3,
+        "rest": 120,
+        "sec": 32,
+        "tgt": "62.5×8",
+        "pi": 0,
+        "k": "",
+        "rec": 120
+       },
+       {
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "lr": false,
+        "setNo": 1,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "自重70×8",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       },
+       {
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "lr": false,
+        "setNo": 2,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "自重70×8",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       }
+      ],
+      "pausedAt": null,
+      "cont": false,
+      "restOn": true,
+      "add": 0,
+      "bw": 70,
+      "bwKg": 70,
+      "extra": null,
+      "done": [
+       {
+        "t": 45,
+        "at": 1765000045000,
+        "d": 35,
+        "ex": "杠铃卧推",
+        "w": 60,
+        "r": 8,
+        "rest": 120,
+        "add": 30
+       },
+       {
+        "t": 200,
+        "at": 1765000200000,
+        "d": 40,
+        "rb": 115,
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "rest": 90
+       }
+      ]
+     },
+     "live": {
+      "ex": "单臂哑铃划船",
+      "phase": "rest",
+      "setNo": 1,
+      "setOf": 2,
+      "startAt": 1765000060000,
+      "setAt": null,
+      "restAt": 1765000260000,
+      "restEnd": 1765000350000,
+      "endAt": 1765000896000,
+      "pausedSec": null,
+      "tgt": "20×10",
+      "lr": 0
+     }
+    },
+    {
+     "sec": 310,
+     "act": {
+      "act": "setstart",
+      "at": 1765000310000,
+      "id": 1765000000000
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "strength",
+      "name": "力量",
+      "strength": true,
+      "startedAt": 1765000000000,
+      "pausedMs": 60000,
+      "setAt": 250,
+      "sideAt": null,
+      "lastT": 200,
+      "laps": 2,
+      "lastRest": 90,
+      "restSec": 90,
+      "queue": [
+       {
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "lr": true,
+        "setNo": 1,
+        "setOf": 2,
+        "rest": 60,
+        "sec": 40,
+        "tgt": "20×10",
+        "pi": 1,
+        "k": "",
+        "rec": 60
+       },
+       {
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "lr": true,
+        "setNo": 2,
+        "setOf": 2,
+        "rest": 60,
+        "sec": 40,
+        "tgt": "20×10",
+        "pi": 1,
+        "k": "",
+        "rec": 60
+       },
+       {
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "lr": false,
+        "setNo": 3,
+        "setOf": 3,
+        "rest": 120,
+        "sec": 32,
+        "tgt": "62.5×8",
+        "pi": 0,
+        "k": "",
+        "rec": 120
+       },
+       {
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "lr": false,
+        "setNo": 1,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "自重70×8",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       },
+       {
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "lr": false,
+        "setNo": 2,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "自重70×8",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       }
+      ],
+      "pausedAt": null,
+      "cont": false,
+      "restOn": true,
+      "add": 0,
+      "bw": 70,
+      "bwKg": 70,
+      "extra": null,
+      "done": [
+       {
+        "t": 45,
+        "at": 1765000045000,
+        "d": 35,
+        "ex": "杠铃卧推",
+        "w": 60,
+        "r": 8,
+        "rest": 120,
+        "add": 30
+       },
+       {
+        "t": 200,
+        "at": 1765000200000,
+        "d": 40,
+        "rb": 115,
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "rest": 90
+       }
+      ]
+     },
+     "live": {
+      "ex": "单臂哑铃划船",
+      "phase": "set",
+      "setNo": 1,
+      "setOf": 2,
+      "startAt": 1765000060000,
+      "setAt": 1765000310000,
+      "restAt": null,
+      "restEnd": null,
+      "endAt": 1765000906000,
+      "pausedSec": null,
+      "tgt": "20×10",
+      "lr": 1
+     }
+    },
+    {
+     "sec": 340,
+     "act": {
+      "act": "side",
+      "at": 1765000340000,
+      "id": 1765000000000
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "strength",
+      "name": "力量",
+      "strength": true,
+      "startedAt": 1765000000000,
+      "pausedMs": 60000,
+      "setAt": 250,
+      "sideAt": 280,
+      "lastT": 200,
+      "laps": 2,
+      "lastRest": 90,
+      "restSec": 90,
+      "queue": [
+       {
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "lr": true,
+        "setNo": 1,
+        "setOf": 2,
+        "rest": 60,
+        "sec": 40,
+        "tgt": "20×10",
+        "pi": 1,
+        "k": "",
+        "rec": 60
+       },
+       {
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "lr": true,
+        "setNo": 2,
+        "setOf": 2,
+        "rest": 60,
+        "sec": 40,
+        "tgt": "20×10",
+        "pi": 1,
+        "k": "",
+        "rec": 60
+       },
+       {
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "lr": false,
+        "setNo": 3,
+        "setOf": 3,
+        "rest": 120,
+        "sec": 32,
+        "tgt": "62.5×8",
+        "pi": 0,
+        "k": "",
+        "rec": 120
+       },
+       {
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "lr": false,
+        "setNo": 1,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "自重70×8",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       },
+       {
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "lr": false,
+        "setNo": 2,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "自重70×8",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       }
+      ],
+      "pausedAt": null,
+      "cont": false,
+      "restOn": true,
+      "add": 0,
+      "bw": 70,
+      "bwKg": 70,
+      "extra": null,
+      "done": [
+       {
+        "t": 45,
+        "at": 1765000045000,
+        "d": 35,
+        "ex": "杠铃卧推",
+        "w": 60,
+        "r": 8,
+        "rest": 120,
+        "add": 30
+       },
+       {
+        "t": 200,
+        "at": 1765000200000,
+        "d": 40,
+        "rb": 115,
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "rest": 90
+       }
+      ]
+     },
+     "live": {
+      "ex": "单臂哑铃划船",
+      "phase": "set",
+      "setNo": 1,
+      "setOf": 2,
+      "startAt": 1765000060000,
+      "setAt": 1765000310000,
+      "restAt": null,
+      "restEnd": null,
+      "endAt": 1765000936000,
+      "pausedSec": null,
+      "tgt": "20×10",
+      "lr": 2
+     }
+    },
+    {
+     "sec": 370,
+     "act": {
+      "act": "lap",
+      "at": 1765000370000,
+      "id": 1765000000000,
+      "ex": "单臂哑铃划船",
+      "w": 20,
+      "r": 10
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "strength",
+      "name": "力量",
+      "strength": true,
+      "startedAt": 1765000000000,
+      "pausedMs": 60000,
+      "setAt": null,
+      "sideAt": null,
+      "lastT": 310,
+      "laps": 3,
+      "lastRest": 60,
+      "restSec": 90,
+      "queue": [
+       {
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "lr": true,
+        "setNo": 2,
+        "setOf": 2,
+        "rest": 60,
+        "sec": 40,
+        "tgt": "20×10",
+        "pi": 1,
+        "k": "",
+        "rec": 60
+       },
+       {
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "lr": false,
+        "setNo": 3,
+        "setOf": 3,
+        "rest": 120,
+        "sec": 32,
+        "tgt": "62.5×8",
+        "pi": 0,
+        "k": "",
+        "rec": 120
+       },
+       {
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "lr": false,
+        "setNo": 1,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "自重70×8",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       },
+       {
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "lr": false,
+        "setNo": 2,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "自重70×8",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       }
+      ],
+      "pausedAt": null,
+      "cont": false,
+      "restOn": true,
+      "add": 0,
+      "bw": 70,
+      "bwKg": 70,
+      "extra": null,
+      "done": [
+       {
+        "t": 45,
+        "at": 1765000045000,
+        "d": 35,
+        "ex": "杠铃卧推",
+        "w": 60,
+        "r": 8,
+        "rest": 120,
+        "add": 30
+       },
+       {
+        "t": 200,
+        "at": 1765000200000,
+        "d": 40,
+        "rb": 115,
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "rest": 90
+       },
+       {
+        "t": 310,
+        "at": 1765000370000,
+        "d": 60,
+        "rb": 50,
+        "lr": [
+         30,
+         30
+        ],
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "rest": 60
+       }
+      ]
+     },
+     "live": {
+      "ex": "单臂哑铃划船",
+      "phase": "rest",
+      "setNo": 2,
+      "setOf": 2,
+      "startAt": 1765000060000,
+      "setAt": null,
+      "restAt": 1765000370000,
+      "restEnd": 1765000430000,
+      "endAt": 1765000926000,
+      "pausedSec": null,
+      "tgt": "20×10",
+      "lr": 0
+     }
+    },
+    {
+     "sec": 380,
+     "act": {
+      "act": "lrtoggle",
+      "at": 1765000380000,
+      "id": 1765000000000,
+      "ex": "单臂哑铃划船",
+      "on": false
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "strength",
+      "name": "力量",
+      "strength": true,
+      "startedAt": 1765000000000,
+      "pausedMs": 60000,
+      "setAt": null,
+      "sideAt": null,
+      "lastT": 310,
+      "laps": 3,
+      "lastRest": 60,
+      "restSec": 90,
+      "queue": [
+       {
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "lr": false,
+        "setNo": 2,
+        "setOf": 2,
+        "rest": 60,
+        "sec": 40,
+        "tgt": "20×10",
+        "pi": 1,
+        "k": "",
+        "rec": 60
+       },
+       {
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "lr": false,
+        "setNo": 3,
+        "setOf": 3,
+        "rest": 120,
+        "sec": 32,
+        "tgt": "62.5×8",
+        "pi": 0,
+        "k": "",
+        "rec": 120
+       },
+       {
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "lr": false,
+        "setNo": 1,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "自重70×8",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       },
+       {
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "lr": false,
+        "setNo": 2,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "自重70×8",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       }
+      ],
+      "pausedAt": null,
+      "cont": false,
+      "restOn": true,
+      "add": 0,
+      "bw": 70,
+      "bwKg": 70,
+      "extra": null,
+      "done": [
+       {
+        "t": 45,
+        "at": 1765000045000,
+        "d": 35,
+        "ex": "杠铃卧推",
+        "w": 60,
+        "r": 8,
+        "rest": 120,
+        "add": 30
+       },
+       {
+        "t": 200,
+        "at": 1765000200000,
+        "d": 40,
+        "rb": 115,
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "rest": 90
+       },
+       {
+        "t": 310,
+        "at": 1765000370000,
+        "d": 60,
+        "rb": 50,
+        "lr": [
+         30,
+         30
+        ],
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "rest": 60
+       }
+      ]
+     },
+     "live": {
+      "ex": "单臂哑铃划船",
+      "phase": "rest",
+      "setNo": 2,
+      "setOf": 2,
+      "startAt": 1765000060000,
+      "setAt": null,
+      "restAt": 1765000370000,
+      "restEnd": 1765000430000,
+      "endAt": 1765000936000,
+      "pausedSec": null,
+      "tgt": "20×10",
+      "lr": 0
+     }
+    },
+    {
+     "sec": 450,
+     "act": {
+      "act": "setstart",
+      "at": 1765000450000,
+      "id": 1765000000000
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "strength",
+      "name": "力量",
+      "strength": true,
+      "startedAt": 1765000000000,
+      "pausedMs": 60000,
+      "setAt": 390,
+      "sideAt": null,
+      "lastT": 310,
+      "laps": 3,
+      "lastRest": 60,
+      "restSec": 90,
+      "queue": [
+       {
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "lr": false,
+        "setNo": 2,
+        "setOf": 2,
+        "rest": 60,
+        "sec": 40,
+        "tgt": "20×10",
+        "pi": 1,
+        "k": "",
+        "rec": 60
+       },
+       {
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "lr": false,
+        "setNo": 3,
+        "setOf": 3,
+        "rest": 120,
+        "sec": 32,
+        "tgt": "62.5×8",
+        "pi": 0,
+        "k": "",
+        "rec": 120
+       },
+       {
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "lr": false,
+        "setNo": 1,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "自重70×8",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       },
+       {
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "lr": false,
+        "setNo": 2,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "自重70×8",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       }
+      ],
+      "pausedAt": null,
+      "cont": false,
+      "restOn": true,
+      "add": 0,
+      "bw": 70,
+      "bwKg": 70,
+      "extra": null,
+      "done": [
+       {
+        "t": 45,
+        "at": 1765000045000,
+        "d": 35,
+        "ex": "杠铃卧推",
+        "w": 60,
+        "r": 8,
+        "rest": 120,
+        "add": 30
+       },
+       {
+        "t": 200,
+        "at": 1765000200000,
+        "d": 40,
+        "rb": 115,
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "rest": 90
+       },
+       {
+        "t": 310,
+        "at": 1765000370000,
+        "d": 60,
+        "rb": 50,
+        "lr": [
+         30,
+         30
+        ],
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "rest": 60
+       }
+      ]
+     },
+     "live": {
+      "ex": "单臂哑铃划船",
+      "phase": "set",
+      "setNo": 2,
+      "setOf": 2,
+      "startAt": 1765000060000,
+      "setAt": 1765000450000,
+      "restAt": null,
+      "restEnd": null,
+      "endAt": 1765001006000,
+      "pausedSec": null,
+      "tgt": "20×10",
+      "lr": 0
+     }
+    },
+    {
+     "sec": 480,
+     "act": {
+      "act": "lap",
+      "at": 1765000480000,
+      "id": 1765000000000,
+      "ex": "单臂哑铃划船",
+      "w": 20,
+      "r": 10
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "strength",
+      "name": "力量",
+      "strength": true,
+      "startedAt": 1765000000000,
+      "pausedMs": 60000,
+      "setAt": null,
+      "sideAt": null,
+      "lastT": 420,
+      "laps": 4,
+      "lastRest": 60,
+      "restSec": 90,
+      "queue": [
+       {
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "lr": false,
+        "setNo": 3,
+        "setOf": 3,
+        "rest": 120,
+        "sec": 32,
+        "tgt": "62.5×8",
+        "pi": 0,
+        "k": "",
+        "rec": 120
+       },
+       {
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "lr": false,
+        "setNo": 1,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "自重70×8",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       },
+       {
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "lr": false,
+        "setNo": 2,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "自重70×8",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       }
+      ],
+      "pausedAt": null,
+      "cont": false,
+      "restOn": true,
+      "add": 0,
+      "bw": 70,
+      "bwKg": 70,
+      "extra": null,
+      "done": [
+       {
+        "t": 45,
+        "at": 1765000045000,
+        "d": 35,
+        "ex": "杠铃卧推",
+        "w": 60,
+        "r": 8,
+        "rest": 120,
+        "add": 30
+       },
+       {
+        "t": 200,
+        "at": 1765000200000,
+        "d": 40,
+        "rb": 115,
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "rest": 90
+       },
+       {
+        "t": 310,
+        "at": 1765000370000,
+        "d": 60,
+        "rb": 50,
+        "lr": [
+         30,
+         30
+        ],
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "rest": 60
+       },
+       {
+        "t": 420,
+        "at": 1765000480000,
+        "d": 30,
+        "rb": 80,
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "rest": 60
+       }
+      ]
+     },
+     "live": {
+      "ex": "杠铃卧推",
+      "phase": "rest",
+      "setNo": 3,
+      "setOf": 3,
+      "startAt": 1765000060000,
+      "setAt": null,
+      "restAt": 1765000480000,
+      "restEnd": 1765000540000,
+      "endAt": 1765000876000,
+      "pausedSec": null,
+      "tgt": "62.5×8",
+      "lr": 0
+     }
+    },
+    {
+     "sec": 500,
+     "act": {
+      "act": "lap",
+      "at": 1765000500000,
+      "id": 1765000000000,
+      "ex": "杠铃卧推",
+      "w": 62.5,
+      "r": 8
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "strength",
+      "name": "力量",
+      "strength": true,
+      "startedAt": 1765000000000,
+      "pausedMs": 60000,
+      "setAt": null,
+      "sideAt": null,
+      "lastT": 440,
+      "laps": 5,
+      "lastRest": 120,
+      "restSec": 90,
+      "queue": [
+       {
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "lr": false,
+        "setNo": 1,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "自重70×8",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       },
+       {
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "lr": false,
+        "setNo": 2,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "自重70×8",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       }
+      ],
+      "pausedAt": null,
+      "cont": false,
+      "restOn": true,
+      "add": 0,
+      "bw": 70,
+      "bwKg": 70,
+      "extra": null,
+      "done": [
+       {
+        "t": 45,
+        "at": 1765000045000,
+        "d": 35,
+        "ex": "杠铃卧推",
+        "w": 60,
+        "r": 8,
+        "rest": 120,
+        "add": 30
+       },
+       {
+        "t": 200,
+        "at": 1765000200000,
+        "d": 40,
+        "rb": 115,
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "rest": 90
+       },
+       {
+        "t": 310,
+        "at": 1765000370000,
+        "d": 60,
+        "rb": 50,
+        "lr": [
+         30,
+         30
+        ],
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "rest": 60
+       },
+       {
+        "t": 420,
+        "at": 1765000480000,
+        "d": 30,
+        "rb": 80,
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "rest": 60
+       },
+       {
+        "t": 440,
+        "at": 1765000500000,
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "rest": 120
+       }
+      ]
+     },
+     "live": {
+      "ex": "引体向上",
+      "phase": "rest",
+      "setNo": 1,
+      "setOf": 2,
+      "startAt": 1765000060000,
+      "setAt": null,
+      "restAt": 1765000500000,
+      "restEnd": 1765000620000,
+      "endAt": 1765000654000,
+      "pausedSec": null,
+      "tgt": "自重70×8",
+      "lr": 0
+     }
+    },
+    {
+     "sec": 560,
+     "act": {
+      "act": "edit",
+      "at": 1765000560000,
+      "id": 1765000000000,
+      "ex": "引体向上",
+      "w": 70,
+      "r": 8
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "strength",
+      "name": "力量",
+      "strength": true,
+      "startedAt": 1765000000000,
+      "pausedMs": 60000,
+      "setAt": null,
+      "sideAt": null,
+      "lastT": 440,
+      "laps": 5,
+      "lastRest": 120,
+      "restSec": 90,
+      "queue": [
+       {
+        "ex": "引体向上",
+        "w": 70,
+        "r": 8,
+        "lr": false,
+        "setNo": 1,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "自重70×8",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       },
+       {
+        "ex": "引体向上",
+        "w": 70,
+        "r": 8,
+        "lr": false,
+        "setNo": 2,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "自重70×8",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       }
+      ],
+      "pausedAt": null,
+      "cont": false,
+      "restOn": true,
+      "add": 0,
+      "bw": 70,
+      "bwKg": 70,
+      "extra": null,
+      "done": [
+       {
+        "t": 45,
+        "at": 1765000045000,
+        "d": 35,
+        "ex": "杠铃卧推",
+        "w": 60,
+        "r": 8,
+        "rest": 120,
+        "add": 30
+       },
+       {
+        "t": 200,
+        "at": 1765000200000,
+        "d": 40,
+        "rb": 115,
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "rest": 90
+       },
+       {
+        "t": 310,
+        "at": 1765000370000,
+        "d": 60,
+        "rb": 50,
+        "lr": [
+         30,
+         30
+        ],
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "rest": 60
+       },
+       {
+        "t": 420,
+        "at": 1765000480000,
+        "d": 30,
+        "rb": 80,
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "rest": 60
+       },
+       {
+        "t": 440,
+        "at": 1765000500000,
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "rest": 120
+       }
+      ]
+     },
+     "live": {
+      "ex": "引体向上",
+      "phase": "rest",
+      "setNo": 1,
+      "setOf": 2,
+      "startAt": 1765000060000,
+      "setAt": null,
+      "restAt": 1765000500000,
+      "restEnd": 1765000620000,
+      "endAt": 1765000714000,
+      "pausedSec": null,
+      "tgt": "自重70×8",
+      "lr": 0
+     }
+    },
+    {
+     "sec": 570,
+     "act": {
+      "act": "setstart",
+      "at": 1765000570000,
+      "id": 1765000000000
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "strength",
+      "name": "力量",
+      "strength": true,
+      "startedAt": 1765000000000,
+      "pausedMs": 60000,
+      "setAt": 510,
+      "sideAt": null,
+      "lastT": 440,
+      "laps": 5,
+      "lastRest": 120,
+      "restSec": 90,
+      "queue": [
+       {
+        "ex": "引体向上",
+        "w": 70,
+        "r": 8,
+        "lr": false,
+        "setNo": 1,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "自重70×8",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       },
+       {
+        "ex": "引体向上",
+        "w": 70,
+        "r": 8,
+        "lr": false,
+        "setNo": 2,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "自重70×8",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       }
+      ],
+      "pausedAt": null,
+      "cont": false,
+      "restOn": true,
+      "add": 0,
+      "bw": 70,
+      "bwKg": 70,
+      "extra": null,
+      "done": [
+       {
+        "t": 45,
+        "at": 1765000045000,
+        "d": 35,
+        "ex": "杠铃卧推",
+        "w": 60,
+        "r": 8,
+        "rest": 120,
+        "add": 30
+       },
+       {
+        "t": 200,
+        "at": 1765000200000,
+        "d": 40,
+        "rb": 115,
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "rest": 90
+       },
+       {
+        "t": 310,
+        "at": 1765000370000,
+        "d": 60,
+        "rb": 50,
+        "lr": [
+         30,
+         30
+        ],
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "rest": 60
+       },
+       {
+        "t": 420,
+        "at": 1765000480000,
+        "d": 30,
+        "rb": 80,
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "rest": 60
+       },
+       {
+        "t": 440,
+        "at": 1765000500000,
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "rest": 120
+       }
+      ]
+     },
+     "live": {
+      "ex": "引体向上",
+      "phase": "set",
+      "setNo": 1,
+      "setOf": 2,
+      "startAt": 1765000060000,
+      "setAt": 1765000570000,
+      "restAt": null,
+      "restEnd": null,
+      "endAt": 1765000724000,
+      "pausedSec": null,
+      "tgt": "自重70×8",
+      "lr": 0
+     }
+    },
+    {
+     "sec": 600,
+     "act": {
+      "act": "lap",
+      "at": 1765000600000,
+      "id": 1765000000000,
+      "ex": "引体向上",
+      "w": 70,
+      "r": 8
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "strength",
+      "name": "力量",
+      "strength": true,
+      "startedAt": 1765000000000,
+      "pausedMs": 60000,
+      "setAt": null,
+      "sideAt": null,
+      "lastT": 540,
+      "laps": 6,
+      "lastRest": 90,
+      "restSec": 90,
+      "queue": [
+       {
+        "ex": "引体向上",
+        "w": 70,
+        "r": 8,
+        "lr": false,
+        "setNo": 2,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "自重70×8",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       }
+      ],
+      "pausedAt": null,
+      "cont": false,
+      "restOn": true,
+      "add": 0,
+      "bw": 70,
+      "bwKg": 70,
+      "extra": null,
+      "done": [
+       {
+        "t": 45,
+        "at": 1765000045000,
+        "d": 35,
+        "ex": "杠铃卧推",
+        "w": 60,
+        "r": 8,
+        "rest": 120,
+        "add": 30
+       },
+       {
+        "t": 200,
+        "at": 1765000200000,
+        "d": 40,
+        "rb": 115,
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "rest": 90
+       },
+       {
+        "t": 310,
+        "at": 1765000370000,
+        "d": 60,
+        "rb": 50,
+        "lr": [
+         30,
+         30
+        ],
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "rest": 60
+       },
+       {
+        "t": 420,
+        "at": 1765000480000,
+        "d": 30,
+        "rb": 80,
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "rest": 60
+       },
+       {
+        "t": 440,
+        "at": 1765000500000,
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "rest": 120
+       },
+       {
+        "t": 540,
+        "at": 1765000600000,
+        "d": 30,
+        "rb": 70,
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "bw": 70,
+        "rest": 90
+       }
+      ]
+     },
+     "live": {
+      "ex": "引体向上",
+      "phase": "rest",
+      "setNo": 2,
+      "setOf": 2,
+      "startAt": 1765000060000,
+      "setAt": null,
+      "restAt": 1765000600000,
+      "restEnd": 1765000690000,
+      "endAt": 1765000722000,
+      "pausedSec": null,
+      "tgt": "自重70×8",
+      "lr": 0
+     }
+    },
+    {
+     "sec": 610,
+     "act": {
+      "act": "edit",
+      "at": 1765000610000,
+      "id": 1765000000000,
+      "ex": "引体向上",
+      "w": 10,
+      "r": 6
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "strength",
+      "name": "力量",
+      "strength": true,
+      "startedAt": 1765000000000,
+      "pausedMs": 60000,
+      "setAt": null,
+      "sideAt": null,
+      "lastT": 540,
+      "laps": 6,
+      "lastRest": 90,
+      "restSec": 90,
+      "queue": [
+       {
+        "ex": "引体向上",
+        "w": 10,
+        "r": 6,
+        "lr": false,
+        "setNo": 2,
+        "setOf": 2,
+        "rest": 90,
+        "sec": 32,
+        "tgt": "+10×6",
+        "pi": 2,
+        "k": "b",
+        "rec": 90
+       }
+      ],
+      "pausedAt": null,
+      "cont": false,
+      "restOn": true,
+      "add": 0,
+      "bw": 70,
+      "bwKg": 70,
+      "extra": null,
+      "done": [
+       {
+        "t": 45,
+        "at": 1765000045000,
+        "d": 35,
+        "ex": "杠铃卧推",
+        "w": 60,
+        "r": 8,
+        "rest": 120,
+        "add": 30
+       },
+       {
+        "t": 200,
+        "at": 1765000200000,
+        "d": 40,
+        "rb": 115,
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "rest": 90
+       },
+       {
+        "t": 310,
+        "at": 1765000370000,
+        "d": 60,
+        "rb": 50,
+        "lr": [
+         30,
+         30
+        ],
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "rest": 60
+       },
+       {
+        "t": 420,
+        "at": 1765000480000,
+        "d": 30,
+        "rb": 80,
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "rest": 60
+       },
+       {
+        "t": 440,
+        "at": 1765000500000,
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "rest": 120
+       },
+       {
+        "t": 540,
+        "at": 1765000600000,
+        "d": 30,
+        "rb": 70,
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "bw": 70,
+        "rest": 90
+       }
+      ]
+     },
+     "live": {
+      "ex": "引体向上",
+      "phase": "rest",
+      "setNo": 2,
+      "setOf": 2,
+      "startAt": 1765000060000,
+      "setAt": null,
+      "restAt": 1765000600000,
+      "restEnd": 1765000690000,
+      "endAt": 1765000732000,
+      "pausedSec": null,
+      "tgt": "+10×6",
+      "lr": 0
+     }
+    },
+    {
+     "sec": 700,
+     "act": {
+      "act": "lap",
+      "at": 1765000700000,
+      "id": 1765000000000,
+      "ex": "引体向上",
+      "w": 10,
+      "r": 6
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "strength",
+      "name": "力量",
+      "strength": true,
+      "startedAt": 1765000000000,
+      "pausedMs": 60000,
+      "setAt": null,
+      "sideAt": null,
+      "lastT": 640,
+      "laps": 7,
+      "lastRest": 90,
+      "restSec": 90,
+      "queue": [],
+      "pausedAt": null,
+      "cont": false,
+      "restOn": true,
+      "add": 0,
+      "bw": 70,
+      "bwKg": 70,
+      "extra": {
+       "ex": "引体向上",
+       "w": 10,
+       "r": 6,
+       "lr": false,
+       "setNo": 3,
+       "setOf": 2,
+       "rest": 90,
+       "sec": 32,
+       "tgt": "+10×6",
+       "pi": 2,
+       "k": "b",
+       "rec": 90
+      },
+      "done": [
+       {
+        "t": 45,
+        "at": 1765000045000,
+        "d": 35,
+        "ex": "杠铃卧推",
+        "w": 60,
+        "r": 8,
+        "rest": 120,
+        "add": 30
+       },
+       {
+        "t": 200,
+        "at": 1765000200000,
+        "d": 40,
+        "rb": 115,
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "rest": 90
+       },
+       {
+        "t": 310,
+        "at": 1765000370000,
+        "d": 60,
+        "rb": 50,
+        "lr": [
+         30,
+         30
+        ],
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "rest": 60
+       },
+       {
+        "t": 420,
+        "at": 1765000480000,
+        "d": 30,
+        "rb": 80,
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "rest": 60
+       },
+       {
+        "t": 440,
+        "at": 1765000500000,
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "rest": 120
+       },
+       {
+        "t": 540,
+        "at": 1765000600000,
+        "d": 30,
+        "rb": 70,
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "bw": 70,
+        "rest": 90
+       },
+       {
+        "t": 640,
+        "at": 1765000700000,
+        "ex": "引体向上",
+        "w": 10,
+        "r": 6,
+        "rest": 90
+       }
+      ]
+     },
+     "live": {
+      "ex": "引体向上",
+      "phase": "fin",
+      "setNo": 3,
+      "setOf": 2,
+      "startAt": 1765000060000,
+      "setAt": null,
+      "restAt": null,
+      "restEnd": null,
+      "endAt": null,
+      "pausedSec": null,
+      "tgt": "",
+      "lr": 0
+     }
+    },
+    {
+     "sec": 720,
+     "act": {
+      "act": "rest",
+      "at": 1765000720000,
+      "id": 1765000000000,
+      "sec": 20
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "strength",
+      "name": "力量",
+      "strength": true,
+      "startedAt": 1765000000000,
+      "pausedMs": 60000,
+      "setAt": null,
+      "sideAt": null,
+      "lastT": 640,
+      "laps": 7,
+      "lastRest": 110,
+      "restSec": 90,
+      "queue": [],
+      "pausedAt": null,
+      "cont": false,
+      "restOn": true,
+      "add": 20,
+      "bw": 70,
+      "bwKg": 70,
+      "extra": {
+       "ex": "引体向上",
+       "w": 10,
+       "r": 6,
+       "lr": false,
+       "setNo": 3,
+       "setOf": 2,
+       "rest": 90,
+       "sec": 32,
+       "tgt": "+10×6",
+       "pi": 2,
+       "k": "b",
+       "rec": 90
+      },
+      "done": [
+       {
+        "t": 45,
+        "at": 1765000045000,
+        "d": 35,
+        "ex": "杠铃卧推",
+        "w": 60,
+        "r": 8,
+        "rest": 120,
+        "add": 30
+       },
+       {
+        "t": 200,
+        "at": 1765000200000,
+        "d": 40,
+        "rb": 115,
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "rest": 90
+       },
+       {
+        "t": 310,
+        "at": 1765000370000,
+        "d": 60,
+        "rb": 50,
+        "lr": [
+         30,
+         30
+        ],
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "rest": 60
+       },
+       {
+        "t": 420,
+        "at": 1765000480000,
+        "d": 30,
+        "rb": 80,
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "rest": 60
+       },
+       {
+        "t": 440,
+        "at": 1765000500000,
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "rest": 120
+       },
+       {
+        "t": 540,
+        "at": 1765000600000,
+        "d": 30,
+        "rb": 70,
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "bw": 70,
+        "rest": 90
+       },
+       {
+        "t": 640,
+        "at": 1765000700000,
+        "ex": "引体向上",
+        "w": 10,
+        "r": 6,
+        "rest": 110,
+        "add": 20
+       }
+      ]
+     },
+     "live": {
+      "ex": "引体向上",
+      "phase": "fin",
+      "setNo": 3,
+      "setOf": 2,
+      "startAt": 1765000060000,
+      "setAt": null,
+      "restAt": null,
+      "restEnd": null,
+      "endAt": null,
+      "pausedSec": null,
+      "tgt": "",
+      "lr": 0
+     }
+    },
+    {
+     "sec": 800,
+     "act": {
+      "act": "setstart",
+      "at": 1765000800000,
+      "id": 1765000000000
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "strength",
+      "name": "力量",
+      "strength": true,
+      "startedAt": 1765000000000,
+      "pausedMs": 60000,
+      "setAt": 740,
+      "sideAt": null,
+      "lastT": 640,
+      "laps": 7,
+      "lastRest": 110,
+      "restSec": 90,
+      "queue": [],
+      "pausedAt": null,
+      "cont": false,
+      "restOn": true,
+      "add": 20,
+      "bw": 70,
+      "bwKg": 70,
+      "extra": {
+       "ex": "引体向上",
+       "w": 10,
+       "r": 6,
+       "lr": false,
+       "setNo": 3,
+       "setOf": 2,
+       "rest": 90,
+       "sec": 32,
+       "tgt": "+10×6",
+       "pi": 2,
+       "k": "b",
+       "rec": 90
+      },
+      "done": [
+       {
+        "t": 45,
+        "at": 1765000045000,
+        "d": 35,
+        "ex": "杠铃卧推",
+        "w": 60,
+        "r": 8,
+        "rest": 120,
+        "add": 30
+       },
+       {
+        "t": 200,
+        "at": 1765000200000,
+        "d": 40,
+        "rb": 115,
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "rest": 90
+       },
+       {
+        "t": 310,
+        "at": 1765000370000,
+        "d": 60,
+        "rb": 50,
+        "lr": [
+         30,
+         30
+        ],
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "rest": 60
+       },
+       {
+        "t": 420,
+        "at": 1765000480000,
+        "d": 30,
+        "rb": 80,
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "rest": 60
+       },
+       {
+        "t": 440,
+        "at": 1765000500000,
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "rest": 120
+       },
+       {
+        "t": 540,
+        "at": 1765000600000,
+        "d": 30,
+        "rb": 70,
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "bw": 70,
+        "rest": 90
+       },
+       {
+        "t": 640,
+        "at": 1765000700000,
+        "ex": "引体向上",
+        "w": 10,
+        "r": 6,
+        "rest": 110,
+        "add": 20
+       }
+      ]
+     },
+     "live": {
+      "ex": "引体向上",
+      "phase": "set",
+      "setNo": 3,
+      "setOf": 2,
+      "startAt": 1765000060000,
+      "setAt": 1765000800000,
+      "restAt": null,
+      "restEnd": null,
+      "endAt": null,
+      "pausedSec": null,
+      "tgt": "+10×6",
+      "lr": 0
+     }
+    },
+    {
+     "sec": 830,
+     "act": {
+      "act": "lap",
+      "at": 1765000830000,
+      "id": 1765000000000,
+      "ex": "引体向上",
+      "w": 10,
+      "r": 6
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "strength",
+      "name": "力量",
+      "strength": true,
+      "startedAt": 1765000000000,
+      "pausedMs": 60000,
+      "setAt": null,
+      "sideAt": null,
+      "lastT": 770,
+      "laps": 8,
+      "lastRest": 90,
+      "restSec": 90,
+      "queue": [],
+      "pausedAt": null,
+      "cont": false,
+      "restOn": true,
+      "add": 0,
+      "bw": 70,
+      "bwKg": 70,
+      "extra": {
+       "ex": "引体向上",
+       "w": 10,
+       "r": 6,
+       "lr": false,
+       "setNo": 4,
+       "setOf": 2,
+       "rest": 90,
+       "sec": 32,
+       "tgt": "+10×6",
+       "pi": 2,
+       "k": "b",
+       "rec": 90
+      },
+      "done": [
+       {
+        "t": 45,
+        "at": 1765000045000,
+        "d": 35,
+        "ex": "杠铃卧推",
+        "w": 60,
+        "r": 8,
+        "rest": 120,
+        "add": 30
+       },
+       {
+        "t": 200,
+        "at": 1765000200000,
+        "d": 40,
+        "rb": 115,
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "rest": 90
+       },
+       {
+        "t": 310,
+        "at": 1765000370000,
+        "d": 60,
+        "rb": 50,
+        "lr": [
+         30,
+         30
+        ],
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "rest": 60
+       },
+       {
+        "t": 420,
+        "at": 1765000480000,
+        "d": 30,
+        "rb": 80,
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "rest": 60
+       },
+       {
+        "t": 440,
+        "at": 1765000500000,
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "rest": 120
+       },
+       {
+        "t": 540,
+        "at": 1765000600000,
+        "d": 30,
+        "rb": 70,
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "bw": 70,
+        "rest": 90
+       },
+       {
+        "t": 640,
+        "at": 1765000700000,
+        "ex": "引体向上",
+        "w": 10,
+        "r": 6,
+        "rest": 110,
+        "add": 20
+       },
+       {
+        "t": 770,
+        "at": 1765000830000,
+        "d": 30,
+        "rb": 100,
+        "ex": "引体向上",
+        "w": 10,
+        "r": 6,
+        "rest": 90
+       }
+      ]
+     },
+     "live": {
+      "ex": "引体向上",
+      "phase": "fin",
+      "setNo": 4,
+      "setOf": 2,
+      "startAt": 1765000060000,
+      "setAt": null,
+      "restAt": null,
+      "restEnd": null,
+      "endAt": null,
+      "pausedSec": null,
+      "tgt": "",
+      "lr": 0
+     }
+    },
+    {
+     "sec": 900,
+     "act": {
+      "act": "pause",
+      "at": 1765000900000,
+      "id": 1765000000000
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "strength",
+      "name": "力量",
+      "strength": true,
+      "startedAt": 1765000000000,
+      "pausedMs": 60000,
+      "setAt": null,
+      "sideAt": null,
+      "lastT": 770,
+      "laps": 8,
+      "lastRest": 90,
+      "restSec": 90,
+      "queue": [],
+      "pausedAt": 1765000900000,
+      "cont": false,
+      "restOn": true,
+      "add": 0,
+      "bw": 70,
+      "bwKg": 70,
+      "extra": {
+       "ex": "引体向上",
+       "w": 10,
+       "r": 6,
+       "lr": false,
+       "setNo": 4,
+       "setOf": 2,
+       "rest": 90,
+       "sec": 32,
+       "tgt": "+10×6",
+       "pi": 2,
+       "k": "b",
+       "rec": 90
+      },
+      "done": [
+       {
+        "t": 45,
+        "at": 1765000045000,
+        "d": 35,
+        "ex": "杠铃卧推",
+        "w": 60,
+        "r": 8,
+        "rest": 120,
+        "add": 30
+       },
+       {
+        "t": 200,
+        "at": 1765000200000,
+        "d": 40,
+        "rb": 115,
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "rest": 90
+       },
+       {
+        "t": 310,
+        "at": 1765000370000,
+        "d": 60,
+        "rb": 50,
+        "lr": [
+         30,
+         30
+        ],
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "rest": 60
+       },
+       {
+        "t": 420,
+        "at": 1765000480000,
+        "d": 30,
+        "rb": 80,
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "rest": 60
+       },
+       {
+        "t": 440,
+        "at": 1765000500000,
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "rest": 120
+       },
+       {
+        "t": 540,
+        "at": 1765000600000,
+        "d": 30,
+        "rb": 70,
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "bw": 70,
+        "rest": 90
+       },
+       {
+        "t": 640,
+        "at": 1765000700000,
+        "ex": "引体向上",
+        "w": 10,
+        "r": 6,
+        "rest": 110,
+        "add": 20
+       },
+       {
+        "t": 770,
+        "at": 1765000830000,
+        "d": 30,
+        "rb": 100,
+        "ex": "引体向上",
+        "w": 10,
+        "r": 6,
+        "rest": 90
+       }
+      ]
+     },
+     "live": {
+      "ex": "引体向上",
+      "phase": "paused",
+      "setNo": 4,
+      "setOf": 2,
+      "startAt": 1765000060000,
+      "setAt": null,
+      "restAt": null,
+      "restEnd": null,
+      "endAt": null,
+      "pausedSec": 840,
+      "tgt": "+10×6",
+      "lr": 0
+     }
+    },
+    {
+     "sec": 960,
+     "act": {
+      "act": "edit",
+      "at": 1765000960000,
+      "id": 1765000000000,
+      "ex": "引体向上",
+      "w": 0,
+      "r": 5
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "strength",
+      "name": "力量",
+      "strength": true,
+      "startedAt": 1765000000000,
+      "pausedMs": 60000,
+      "setAt": null,
+      "sideAt": null,
+      "lastT": 770,
+      "laps": 8,
+      "lastRest": 90,
+      "restSec": 90,
+      "queue": [],
+      "pausedAt": 1765000900000,
+      "cont": false,
+      "restOn": true,
+      "add": 0,
+      "bw": 70,
+      "bwKg": 70,
+      "extra": {
+       "ex": "引体向上",
+       "w": 0,
+       "r": 5,
+       "lr": false,
+       "setNo": 4,
+       "setOf": 2,
+       "rest": 90,
+       "sec": 32,
+       "tgt": "自重70×5",
+       "pi": 2,
+       "k": "b",
+       "rec": 90
+      },
+      "done": [
+       {
+        "t": 45,
+        "at": 1765000045000,
+        "d": 35,
+        "ex": "杠铃卧推",
+        "w": 60,
+        "r": 8,
+        "rest": 120,
+        "add": 30
+       },
+       {
+        "t": 200,
+        "at": 1765000200000,
+        "d": 40,
+        "rb": 115,
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "rest": 90
+       },
+       {
+        "t": 310,
+        "at": 1765000370000,
+        "d": 60,
+        "rb": 50,
+        "lr": [
+         30,
+         30
+        ],
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "rest": 60
+       },
+       {
+        "t": 420,
+        "at": 1765000480000,
+        "d": 30,
+        "rb": 80,
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "rest": 60
+       },
+       {
+        "t": 440,
+        "at": 1765000500000,
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "rest": 120
+       },
+       {
+        "t": 540,
+        "at": 1765000600000,
+        "d": 30,
+        "rb": 70,
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "bw": 70,
+        "rest": 90
+       },
+       {
+        "t": 640,
+        "at": 1765000700000,
+        "ex": "引体向上",
+        "w": 10,
+        "r": 6,
+        "rest": 110,
+        "add": 20
+       },
+       {
+        "t": 770,
+        "at": 1765000830000,
+        "d": 30,
+        "rb": 100,
+        "ex": "引体向上",
+        "w": 10,
+        "r": 6,
+        "rest": 90
+       }
+      ]
+     },
+     "live": {
+      "ex": "引体向上",
+      "phase": "paused",
+      "setNo": 4,
+      "setOf": 2,
+      "startAt": 1765000120000,
+      "setAt": null,
+      "restAt": null,
+      "restEnd": null,
+      "endAt": null,
+      "pausedSec": 840,
+      "tgt": "自重70×5",
+      "lr": 0
+     }
+    },
+    {
+     "sec": 1000,
+     "act": {
+      "act": "resume",
+      "at": 1765001000000,
+      "id": 1765000000000
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "strength",
+      "name": "力量",
+      "strength": true,
+      "startedAt": 1765000000000,
+      "pausedMs": 160000,
+      "setAt": null,
+      "sideAt": null,
+      "lastT": 770,
+      "laps": 8,
+      "lastRest": 90,
+      "restSec": 90,
+      "queue": [],
+      "pausedAt": null,
+      "cont": false,
+      "restOn": true,
+      "add": 0,
+      "bw": 70,
+      "bwKg": 70,
+      "extra": {
+       "ex": "引体向上",
+       "w": 0,
+       "r": 5,
+       "lr": false,
+       "setNo": 4,
+       "setOf": 2,
+       "rest": 90,
+       "sec": 32,
+       "tgt": "自重70×5",
+       "pi": 2,
+       "k": "b",
+       "rec": 90
+      },
+      "done": [
+       {
+        "t": 45,
+        "at": 1765000045000,
+        "d": 35,
+        "ex": "杠铃卧推",
+        "w": 60,
+        "r": 8,
+        "rest": 120,
+        "add": 30
+       },
+       {
+        "t": 200,
+        "at": 1765000200000,
+        "d": 40,
+        "rb": 115,
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "rest": 90
+       },
+       {
+        "t": 310,
+        "at": 1765000370000,
+        "d": 60,
+        "rb": 50,
+        "lr": [
+         30,
+         30
+        ],
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "rest": 60
+       },
+       {
+        "t": 420,
+        "at": 1765000480000,
+        "d": 30,
+        "rb": 80,
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "rest": 60
+       },
+       {
+        "t": 440,
+        "at": 1765000500000,
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "rest": 120
+       },
+       {
+        "t": 540,
+        "at": 1765000600000,
+        "d": 30,
+        "rb": 70,
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "bw": 70,
+        "rest": 90
+       },
+       {
+        "t": 640,
+        "at": 1765000700000,
+        "ex": "引体向上",
+        "w": 10,
+        "r": 6,
+        "rest": 110,
+        "add": 20
+       },
+       {
+        "t": 770,
+        "at": 1765000830000,
+        "d": 30,
+        "rb": 100,
+        "ex": "引体向上",
+        "w": 10,
+        "r": 6,
+        "rest": 90
+       }
+      ]
+     },
+     "live": {
+      "ex": "引体向上",
+      "phase": "fin",
+      "setNo": 4,
+      "setOf": 2,
+      "startAt": 1765000160000,
+      "setAt": null,
+      "restAt": null,
+      "restEnd": null,
+      "endAt": null,
+      "pausedSec": null,
+      "tgt": "",
+      "lr": 0
+     }
+    },
+    {
+     "sec": 1010,
+     "act": {
+      "act": "lap",
+      "at": 1765001010000,
+      "id": 1765000000000,
+      "ex": "引体向上",
+      "w": 0,
+      "r": 5
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "strength",
+      "name": "力量",
+      "strength": true,
+      "startedAt": 1765000000000,
+      "pausedMs": 160000,
+      "setAt": null,
+      "sideAt": null,
+      "lastT": 850,
+      "laps": 9,
+      "lastRest": 90,
+      "restSec": 90,
+      "queue": [],
+      "pausedAt": null,
+      "cont": false,
+      "restOn": true,
+      "add": 0,
+      "bw": 70,
+      "bwKg": 70,
+      "extra": {
+       "ex": "引体向上",
+       "w": 0,
+       "r": 5,
+       "lr": false,
+       "setNo": 5,
+       "setOf": 2,
+       "rest": 90,
+       "sec": 32,
+       "tgt": "自重70×5",
+       "pi": 2,
+       "k": "b",
+       "rec": 90
+      },
+      "done": [
+       {
+        "t": 45,
+        "at": 1765000045000,
+        "d": 35,
+        "ex": "杠铃卧推",
+        "w": 60,
+        "r": 8,
+        "rest": 120,
+        "add": 30
+       },
+       {
+        "t": 200,
+        "at": 1765000200000,
+        "d": 40,
+        "rb": 115,
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "rest": 90
+       },
+       {
+        "t": 310,
+        "at": 1765000370000,
+        "d": 60,
+        "rb": 50,
+        "lr": [
+         30,
+         30
+        ],
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "rest": 60
+       },
+       {
+        "t": 420,
+        "at": 1765000480000,
+        "d": 30,
+        "rb": 80,
+        "ex": "单臂哑铃划船",
+        "w": 20,
+        "r": 10,
+        "rest": 60
+       },
+       {
+        "t": 440,
+        "at": 1765000500000,
+        "ex": "杠铃卧推",
+        "w": 62.5,
+        "r": 8,
+        "rest": 120
+       },
+       {
+        "t": 540,
+        "at": 1765000600000,
+        "d": 30,
+        "rb": 70,
+        "ex": "引体向上",
+        "w": 0,
+        "r": 8,
+        "bw": 70,
+        "rest": 90
+       },
+       {
+        "t": 640,
+        "at": 1765000700000,
+        "ex": "引体向上",
+        "w": 10,
+        "r": 6,
+        "rest": 110,
+        "add": 20
+       },
+       {
+        "t": 770,
+        "at": 1765000830000,
+        "d": 30,
+        "rb": 100,
+        "ex": "引体向上",
+        "w": 10,
+        "r": 6,
+        "rest": 90
+       },
+       {
+        "t": 850,
+        "at": 1765001010000,
+        "ex": "引体向上",
+        "w": 0,
+        "r": 5,
+        "bw": 70,
+        "rest": 90
+       }
+      ]
+     },
+     "live": {
+      "ex": "引体向上",
+      "phase": "fin",
+      "setNo": 5,
+      "setOf": 2,
+      "startAt": 1765000160000,
+      "setAt": null,
+      "restAt": null,
+      "restEnd": null,
+      "endAt": null,
+      "pausedSec": null,
+      "tgt": "",
+      "lr": 0
+     }
+    }
+   ],
+   "laps": [
+    {
+     "t": 45,
+     "at": 1765000045000,
+     "d": 35,
+     "ex": "杠铃卧推",
+     "w": 60,
+     "r": 8,
+     "rest": 120,
+     "add": 30
+    },
+    {
+     "t": 200,
+     "at": 1765000200000,
+     "d": 40,
+     "rb": 115,
+     "ex": "杠铃卧推",
+     "w": 62.5,
+     "r": 8,
+     "rest": 90
+    },
+    {
+     "t": 310,
+     "at": 1765000370000,
+     "d": 60,
+     "rb": 50,
+     "lr": [
+      30,
+      30
+     ],
+     "ex": "单臂哑铃划船",
+     "w": 20,
+     "r": 10,
+     "rest": 60
+    },
+    {
+     "t": 420,
+     "at": 1765000480000,
+     "d": 30,
+     "rb": 80,
+     "ex": "单臂哑铃划船",
+     "w": 20,
+     "r": 10,
+     "rest": 60
+    },
+    {
+     "t": 440,
+     "at": 1765000500000,
+     "ex": "杠铃卧推",
+     "w": 62.5,
+     "r": 8,
+     "rest": 120
+    },
+    {
+     "t": 540,
+     "at": 1765000600000,
+     "d": 30,
+     "rb": 70,
+     "ex": "引体向上",
+     "w": 0,
+     "r": 8,
+     "bw": 70,
+     "rest": 90
+    },
+    {
+     "t": 640,
+     "at": 1765000700000,
+     "ex": "引体向上",
+     "w": 10,
+     "r": 6,
+     "rest": 110,
+     "add": 20
+    },
+    {
+     "t": 770,
+     "at": 1765000830000,
+     "d": 30,
+     "rb": 100,
+     "ex": "引体向上",
+     "w": 10,
+     "r": 6,
+     "rest": 90
+    },
+    {
+     "t": 850,
+     "at": 1765001010000,
+     "ex": "引体向上",
+     "w": 0,
+     "r": 5,
+     "bw": 70,
+     "rest": 90
+    }
+   ]
+  },
+  {
+   "name": "连续：跑步，记圈、暂停",
+   "t0": 1765000000000,
+   "init": {
+    "id": 0,
+    "type": "run",
+    "name": "跑步",
+    "strength": false,
+    "startedAt": 0,
+    "pausedMs": 0,
+    "setAt": null,
+    "sideAt": null,
+    "lastT": null,
+    "laps": 0,
+    "lastRest": 0,
+    "restSec": 0,
+    "queue": [],
+    "pausedAt": null,
+    "cont": true,
+    "restOn": false,
+    "add": 0,
+    "bw": 0,
+    "bwKg": 0,
+    "extra": null,
+    "done": []
+   },
+   "steps": [
+    {
+     "sec": 0,
+     "act": {
+      "act": "start",
+      "at": 1765000000000,
+      "id": 1765000000000
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "run",
+      "name": "跑步",
+      "strength": false,
+      "startedAt": 1765000000000,
+      "pausedMs": 0,
+      "setAt": null,
+      "sideAt": null,
+      "lastT": null,
+      "laps": 0,
+      "lastRest": 0,
+      "restSec": 0,
+      "queue": [],
+      "pausedAt": null,
+      "cont": true,
+      "restOn": false,
+      "add": 0,
+      "bw": 0,
+      "bwKg": 0,
+      "extra": null,
+      "done": []
+     },
+     "live": {
+      "ex": "跑步",
+      "phase": "set",
+      "setNo": 1,
+      "setOf": 0,
+      "startAt": 1765000000000,
+      "setAt": 1765000000000,
+      "restAt": null,
+      "restEnd": null,
+      "endAt": null,
+      "pausedSec": null,
+      "tgt": "",
+      "lr": 0
+     }
+    },
+    {
+     "sec": 240,
+     "act": {
+      "act": "lap",
+      "at": 1765000240000,
+      "id": 1765000000000
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "run",
+      "name": "跑步",
+      "strength": false,
+      "startedAt": 1765000000000,
+      "pausedMs": 0,
+      "setAt": null,
+      "sideAt": null,
+      "lastT": 240,
+      "laps": 1,
+      "lastRest": 0,
+      "restSec": 0,
+      "queue": [],
+      "pausedAt": null,
+      "cont": true,
+      "restOn": false,
+      "add": 0,
+      "bw": 0,
+      "bwKg": 0,
+      "extra": null,
+      "done": [
+       {
+        "t": 240,
+        "at": 1765000240000
+       }
+      ]
+     },
+     "live": {
+      "ex": "跑步",
+      "phase": "set",
+      "setNo": 2,
+      "setOf": 0,
+      "startAt": 1765000000000,
+      "setAt": 1765000240000,
+      "restAt": null,
+      "restEnd": null,
+      "endAt": null,
+      "pausedSec": null,
+      "tgt": "",
+      "lr": 0
+     }
+    },
+    {
+     "sec": 300,
+     "act": {
+      "act": "pause",
+      "at": 1765000300000,
+      "id": 1765000000000
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "run",
+      "name": "跑步",
+      "strength": false,
+      "startedAt": 1765000000000,
+      "pausedMs": 0,
+      "setAt": null,
+      "sideAt": null,
+      "lastT": 240,
+      "laps": 1,
+      "lastRest": 0,
+      "restSec": 0,
+      "queue": [],
+      "pausedAt": 1765000300000,
+      "cont": true,
+      "restOn": false,
+      "add": 0,
+      "bw": 0,
+      "bwKg": 0,
+      "extra": null,
+      "done": [
+       {
+        "t": 240,
+        "at": 1765000240000
+       }
+      ]
+     },
+     "live": {
+      "ex": "跑步",
+      "phase": "paused",
+      "setNo": 2,
+      "setOf": 0,
+      "startAt": 1765000000000,
+      "setAt": null,
+      "restAt": null,
+      "restEnd": null,
+      "endAt": null,
+      "pausedSec": 300,
+      "tgt": "",
+      "lr": 0
+     }
+    },
+    {
+     "sec": 360,
+     "act": {
+      "act": "resume",
+      "at": 1765000360000,
+      "id": 1765000000000
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "run",
+      "name": "跑步",
+      "strength": false,
+      "startedAt": 1765000000000,
+      "pausedMs": 60000,
+      "setAt": null,
+      "sideAt": null,
+      "lastT": 240,
+      "laps": 1,
+      "lastRest": 0,
+      "restSec": 0,
+      "queue": [],
+      "pausedAt": null,
+      "cont": true,
+      "restOn": false,
+      "add": 0,
+      "bw": 0,
+      "bwKg": 0,
+      "extra": null,
+      "done": [
+       {
+        "t": 240,
+        "at": 1765000240000
+       }
+      ]
+     },
+     "live": {
+      "ex": "跑步",
+      "phase": "set",
+      "setNo": 2,
+      "setOf": 0,
+      "startAt": 1765000060000,
+      "setAt": 1765000300000,
+      "restAt": null,
+      "restEnd": null,
+      "endAt": null,
+      "pausedSec": null,
+      "tgt": "",
+      "lr": 0
+     }
+    },
+    {
+     "sec": 500,
+     "act": {
+      "act": "lap",
+      "at": 1765000500000,
+      "id": 1765000000000
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "run",
+      "name": "跑步",
+      "strength": false,
+      "startedAt": 1765000000000,
+      "pausedMs": 60000,
+      "setAt": null,
+      "sideAt": null,
+      "lastT": 440,
+      "laps": 2,
+      "lastRest": 0,
+      "restSec": 0,
+      "queue": [],
+      "pausedAt": null,
+      "cont": true,
+      "restOn": false,
+      "add": 0,
+      "bw": 0,
+      "bwKg": 0,
+      "extra": null,
+      "done": [
+       {
+        "t": 240,
+        "at": 1765000240000
+       },
+       {
+        "t": 440,
+        "at": 1765000500000
+       }
+      ]
+     },
+     "live": {
+      "ex": "跑步",
+      "phase": "set",
+      "setNo": 3,
+      "setOf": 0,
+      "startAt": 1765000060000,
+      "setAt": 1765000500000,
+      "restAt": null,
+      "restEnd": null,
+      "endAt": null,
+      "pausedSec": null,
+      "tgt": "",
+      "lr": 0
+     }
+    },
+    {
+     "sec": 520,
+     "act": {
+      "act": "rest",
+      "at": 1765000520000,
+      "id": 1765000000000,
+      "sec": 30
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "run",
+      "name": "跑步",
+      "strength": false,
+      "startedAt": 1765000000000,
+      "pausedMs": 60000,
+      "setAt": null,
+      "sideAt": null,
+      "lastT": 440,
+      "laps": 2,
+      "lastRest": 0,
+      "restSec": 0,
+      "queue": [],
+      "pausedAt": null,
+      "cont": true,
+      "restOn": false,
+      "add": 30,
+      "bw": 0,
+      "bwKg": 0,
+      "extra": null,
+      "done": [
+       {
+        "t": 240,
+        "at": 1765000240000
+       },
+       {
+        "t": 440,
+        "at": 1765000500000,
+        "add": 30
+       }
+      ]
+     },
+     "live": {
+      "ex": "跑步",
+      "phase": "set",
+      "setNo": 3,
+      "setOf": 0,
+      "startAt": 1765000060000,
+      "setAt": 1765000500000,
+      "restAt": null,
+      "restEnd": null,
+      "endAt": null,
+      "pausedSec": null,
+      "tgt": "",
+      "lr": 0
+     }
+    }
+   ],
+   "laps": [
+    {
+     "t": 240,
+     "at": 1765000240000
+    },
+    {
+     "t": 440,
+     "at": 1765000500000,
+     "add": 30
+    }
+   ]
+  },
+  {
+   "name": "分组：爬楼，开始这组、记一组、多休息、直接记",
+   "t0": 1765000000000,
+   "init": {
+    "id": 0,
+    "type": "stairs",
+    "name": "爬楼",
+    "strength": false,
+    "startedAt": 0,
+    "pausedMs": 0,
+    "setAt": null,
+    "sideAt": null,
+    "lastT": null,
+    "laps": 0,
+    "lastRest": 0,
+    "restSec": 90,
+    "queue": [],
+    "pausedAt": null,
+    "cont": false,
+    "restOn": true,
+    "add": 0,
+    "bw": 0,
+    "bwKg": 0,
+    "extra": null,
+    "done": []
+   },
+   "steps": [
+    {
+     "sec": 0,
+     "act": {
+      "act": "start",
+      "at": 1765000000000,
+      "id": 1765000000000
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "stairs",
+      "name": "爬楼",
+      "strength": false,
+      "startedAt": 1765000000000,
+      "pausedMs": 0,
+      "setAt": null,
+      "sideAt": null,
+      "lastT": null,
+      "laps": 0,
+      "lastRest": 0,
+      "restSec": 90,
+      "queue": [],
+      "pausedAt": null,
+      "cont": false,
+      "restOn": true,
+      "add": 0,
+      "bw": 0,
+      "bwKg": 0,
+      "extra": null,
+      "done": []
+     },
+     "live": {
+      "ex": "爬楼",
+      "phase": "ready",
+      "setNo": 1,
+      "setOf": 0,
+      "startAt": 1765000000000,
+      "setAt": null,
+      "restAt": null,
+      "restEnd": null,
+      "endAt": null,
+      "pausedSec": null,
+      "tgt": "",
+      "lr": 0
+     }
+    },
+    {
+     "sec": 20,
+     "act": {
+      "act": "setstart",
+      "at": 1765000020000,
+      "id": 1765000000000
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "stairs",
+      "name": "爬楼",
+      "strength": false,
+      "startedAt": 1765000000000,
+      "pausedMs": 0,
+      "setAt": 20,
+      "sideAt": null,
+      "lastT": null,
+      "laps": 0,
+      "lastRest": 0,
+      "restSec": 90,
+      "queue": [],
+      "pausedAt": null,
+      "cont": false,
+      "restOn": true,
+      "add": 0,
+      "bw": 0,
+      "bwKg": 0,
+      "extra": null,
+      "done": []
+     },
+     "live": {
+      "ex": "爬楼",
+      "phase": "set",
+      "setNo": 1,
+      "setOf": 0,
+      "startAt": 1765000000000,
+      "setAt": 1765000020000,
+      "restAt": null,
+      "restEnd": null,
+      "endAt": null,
+      "pausedSec": null,
+      "tgt": "",
+      "lr": 0
+     }
+    },
+    {
+     "sec": 80,
+     "act": {
+      "act": "lap",
+      "at": 1765000080000,
+      "id": 1765000000000
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "stairs",
+      "name": "爬楼",
+      "strength": false,
+      "startedAt": 1765000000000,
+      "pausedMs": 0,
+      "setAt": null,
+      "sideAt": null,
+      "lastT": 80,
+      "laps": 1,
+      "lastRest": 90,
+      "restSec": 90,
+      "queue": [],
+      "pausedAt": null,
+      "cont": false,
+      "restOn": true,
+      "add": 0,
+      "bw": 0,
+      "bwKg": 0,
+      "extra": null,
+      "done": [
+       {
+        "t": 80,
+        "at": 1765000080000,
+        "d": 60
+       }
+      ]
+     },
+     "live": {
+      "ex": "爬楼",
+      "phase": "rest",
+      "setNo": 2,
+      "setOf": 0,
+      "startAt": 1765000000000,
+      "setAt": null,
+      "restAt": 1765000080000,
+      "restEnd": 1765000170000,
+      "endAt": null,
+      "pausedSec": null,
+      "tgt": "",
+      "lr": 0
+     }
+    },
+    {
+     "sec": 90,
+     "act": {
+      "act": "rest",
+      "at": 1765000090000,
+      "id": 1765000000000,
+      "sec": 10
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "stairs",
+      "name": "爬楼",
+      "strength": false,
+      "startedAt": 1765000000000,
+      "pausedMs": 0,
+      "setAt": null,
+      "sideAt": null,
+      "lastT": 80,
+      "laps": 1,
+      "lastRest": 100,
+      "restSec": 90,
+      "queue": [],
+      "pausedAt": null,
+      "cont": false,
+      "restOn": true,
+      "add": 10,
+      "bw": 0,
+      "bwKg": 0,
+      "extra": null,
+      "done": [
+       {
+        "t": 80,
+        "at": 1765000080000,
+        "d": 60,
+        "add": 10
+       }
+      ]
+     },
+     "live": {
+      "ex": "爬楼",
+      "phase": "rest",
+      "setNo": 2,
+      "setOf": 0,
+      "startAt": 1765000000000,
+      "setAt": null,
+      "restAt": 1765000080000,
+      "restEnd": 1765000180000,
+      "endAt": null,
+      "pausedSec": null,
+      "tgt": "",
+      "lr": 0
+     }
+    },
+    {
+     "sec": 200,
+     "act": {
+      "act": "setstart",
+      "at": 1765000200000,
+      "id": 1765000000000
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "stairs",
+      "name": "爬楼",
+      "strength": false,
+      "startedAt": 1765000000000,
+      "pausedMs": 0,
+      "setAt": 200,
+      "sideAt": null,
+      "lastT": 80,
+      "laps": 1,
+      "lastRest": 100,
+      "restSec": 90,
+      "queue": [],
+      "pausedAt": null,
+      "cont": false,
+      "restOn": true,
+      "add": 10,
+      "bw": 0,
+      "bwKg": 0,
+      "extra": null,
+      "done": [
+       {
+        "t": 80,
+        "at": 1765000080000,
+        "d": 60,
+        "add": 10
+       }
+      ]
+     },
+     "live": {
+      "ex": "爬楼",
+      "phase": "set",
+      "setNo": 2,
+      "setOf": 0,
+      "startAt": 1765000000000,
+      "setAt": 1765000200000,
+      "restAt": null,
+      "restEnd": null,
+      "endAt": null,
+      "pausedSec": null,
+      "tgt": "",
+      "lr": 0
+     }
+    },
+    {
+     "sec": 260,
+     "act": {
+      "act": "lap",
+      "at": 1765000260000,
+      "id": 1765000000000
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "stairs",
+      "name": "爬楼",
+      "strength": false,
+      "startedAt": 1765000000000,
+      "pausedMs": 0,
+      "setAt": null,
+      "sideAt": null,
+      "lastT": 260,
+      "laps": 2,
+      "lastRest": 90,
+      "restSec": 90,
+      "queue": [],
+      "pausedAt": null,
+      "cont": false,
+      "restOn": true,
+      "add": 0,
+      "bw": 0,
+      "bwKg": 0,
+      "extra": null,
+      "done": [
+       {
+        "t": 80,
+        "at": 1765000080000,
+        "d": 60,
+        "add": 10
+       },
+       {
+        "t": 260,
+        "at": 1765000260000,
+        "d": 60,
+        "rb": 120
+       }
+      ]
+     },
+     "live": {
+      "ex": "爬楼",
+      "phase": "rest",
+      "setNo": 3,
+      "setOf": 0,
+      "startAt": 1765000000000,
+      "setAt": null,
+      "restAt": 1765000260000,
+      "restEnd": 1765000350000,
+      "endAt": null,
+      "pausedSec": null,
+      "tgt": "",
+      "lr": 0
+     }
+    },
+    {
+     "sec": 400,
+     "act": {
+      "act": "lap",
+      "at": 1765000400000,
+      "id": 1765000000000
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "stairs",
+      "name": "爬楼",
+      "strength": false,
+      "startedAt": 1765000000000,
+      "pausedMs": 0,
+      "setAt": null,
+      "sideAt": null,
+      "lastT": 400,
+      "laps": 3,
+      "lastRest": 90,
+      "restSec": 90,
+      "queue": [],
+      "pausedAt": null,
+      "cont": false,
+      "restOn": true,
+      "add": 0,
+      "bw": 0,
+      "bwKg": 0,
+      "extra": null,
+      "done": [
+       {
+        "t": 80,
+        "at": 1765000080000,
+        "d": 60,
+        "add": 10
+       },
+       {
+        "t": 260,
+        "at": 1765000260000,
+        "d": 60,
+        "rb": 120
+       },
+       {
+        "t": 400,
+        "at": 1765000400000
+       }
+      ]
+     },
+     "live": {
+      "ex": "爬楼",
+      "phase": "rest",
+      "setNo": 4,
+      "setOf": 0,
+      "startAt": 1765000000000,
+      "setAt": null,
+      "restAt": 1765000400000,
+      "restEnd": 1765000490000,
+      "endAt": null,
+      "pausedSec": null,
+      "tgt": "",
+      "lr": 0
+     }
+    }
+   ],
+   "laps": [
+    {
+     "t": 80,
+     "at": 1765000080000,
+     "d": 60,
+     "add": 10
+    },
+    {
+     "t": 260,
+     "at": 1765000260000,
+     "d": 60,
+     "rb": 120
+    },
+    {
+     "t": 400,
+     "at": 1765000400000
+    }
+   ]
+  }
+ ]
+}

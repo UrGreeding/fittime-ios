@@ -1,0 +1,265 @@
+import Foundation
+
+/// 网页给原生计时页的补充信息（widget 消息里的 t）：今天练什么、还要多久、加量建议 / 最佳、重量一档加多少
+struct TimerInfo: Equatable {
+    var title = ""
+    var ico = ""
+    var est = 0             // 按计划还要几秒
+    var hint = ""
+    var ws = 2.5            // 重量 ＋ − 一档
+    var room = false        // 在「一起练」：计时页用网页的
+    var viewing = false     // 只在看别的设备的训练：用网页的
+    var restDay = false     // 日常记今天休息
+    var type = ""           // 选的运动
+    var types: [Choice] = []
+    var day = ""            // 选的训练日（力量）
+    var sug = ""            // 建议练的那天
+    var days: [Choice] = []
+    var hf = true           // 设置里「外框显示这一小时的进度」：圆环里的内圈
+    // App 2.0 起网页多给的
+    var all = false         // 网页支持：一起练、只看别的设备也用原生页
+    var sum = ""            // 「今日 32 分钟 · 本周 130 / 150 · 连续 3 天」
+    var rw = ""             // 日常记今天为什么休息
+    var auth = ""           // 「这台服务器需要登录」的说明（空 = 不用）
+    var rm: Room?           // 在「一起练」的房间里
+    var rc = false          // 可以开房间 / 加入（网页上有「一起练」卡片）
+    var vn = ""             // 只在看哪台设备的训练
+
+    struct Choice: Equatable, Hashable { var id: String; var name: String; var ico = "" }
+    struct Room: Equatable { var code = "", turn = ""; var mine = false, tog = false; var ahead = 0 }
+
+    static func from(_ v: Any?) -> TimerInfo? {
+        guard let d = v as? [String: Any] else { return nil }
+        let n = { (k: String) in (d[k] as? NSNumber)?.doubleValue }
+        let list = { (k: String) in (d[k] as? [[String: Any]] ?? []).compactMap { o -> Choice? in
+            guard let id = o["id"] as? String, !id.isEmpty else { return nil }
+            return Choice(id: id, name: o["name"] as? String ?? id, ico: o["ico"] as? String ?? "")
+        } }
+        return TimerInfo(title: d["title"] as? String ?? "", ico: d["ico"] as? String ?? "", est: Int(n("est") ?? 0), hint: d["hint"] as? String ?? "",
+                         ws: max(0.5, n("ws") ?? 2.5), room: (d["room"] as? Bool) ?? false, viewing: (d["viewing"] as? Bool) ?? false,
+                         restDay: (d["restDay"] as? Bool) ?? false, type: d["type"] as? String ?? "", types: list("types"),
+                         day: d["day"] as? String ?? "", sug: d["sug"] as? String ?? "", days: list("days"), hf: (d["hf"] as? Bool) ?? true,
+                         all: (d["all"] as? Bool) ?? false, sum: d["sum"] as? String ?? "", rw: d["rw"] as? String ?? "", auth: d["auth"] as? String ?? "",
+                         rm: (d["rm"] as? [String: Any]).map { r in Room(code: r["code"] as? String ?? "", turn: r["turn"] as? String ?? "", mine: (r["mine"] as? Bool) ?? false,
+                                                                          tog: (r["tog"] as? Bool) ?? false, ahead: (r["ahead"] as? NSNumber)?.intValue ?? 0) },
+                         rc: (d["rc"] as? Bool) ?? false, vn: d["vn"] as? String ?? "")
+    }
+}
+
+/// 计时页上点了什么
+enum TimerCommand: Equatable {
+    case act(SessionAct)
+    case finish             // 结束：交给网页的结束面板
+    case web                // 还没做成原生的（选运动 / 训练日、计划、全部组）：先打开网页的计时页
+    case bump(weight: Bool, up: Bool) // 重量 / 次数 ＋ −（按住连续）：按点的那一刻的值算
+    case type               // 点重量次数的数字：直接输入（老写法：弹框，留着兜底）
+    case setValue(weight: Bool, v: Double) // 在重量 / 次数框里直接改（App 2.1：点了就是键盘）
+    case pickType(String)   // 开始前选运动
+    case pickDay(String)    // 选训练日
+    case pickEx(String)     // 计划面板里换动作（做完的也行）
+    case editSet(Int)       // 全部组里改一组（网页的「修改这一组」：重量次数、实际用时、组前休息）
+    case deleteSet(Int)     // 删掉一组
+    case alwaysWeb          // 以后都用网页的计时页（再点一下底部「计时」换回来）
+    case takeover           // 只在看别的设备：在这台继续
+    case login              // 登录提示条：登录 / 只在本机记录
+    case localOnly
+    case room(String)       // 一起练：轮到我（take）
+    case panel(Bool)        // 计划面板开 / 关（网页那块整个展开）
+    case openPanel          // 还没有当前动作：打开计划面板选一个
+}
+
+/// 计时页这一刻要显示的全部内容：由训练状态 + 时间算出来（纯逻辑，单元测试直接测，界面只管画）
+struct TimerFace: Equatable {
+    enum Tint: String { case gray, blue, purple, green, orange, red }
+    struct Button: Equatable { var title: String; var cmd: TimerCommand; var tint: Tint }
+
+    var subtitle = ""           // 标题下面：「推（胸、肩） · 已练 18:42」
+    var ring: Tint = .gray
+    var progress = 0.0          // 外圈走了多少（0...1）：这一组 / 这次休息
+    var hue: Double?            // 休息倒数时外圈的颜色（剩下的比例：1 青 → 黄 → 0 橙，和网页专注模式一样）；最后 10 秒 ring = red
+    var inner: Double?          // 内圈还剩多少（0...1）：整个训练（有计划时）或这一小时；nil = 不画
+    var innerText = ""          // 圆里最下面一行：「预计还要 24 分钟」「计划全部完成 🏁」
+    var bigTint: Tint?          // 大数字的颜色（休息够了：绿）
+    var top = "", big = "00:00", bottom = ""
+    var dim = false             // 暂停：数字变暗
+    var cardTitle = "", cardCount = ""
+    var weight: String?         // 「60 kg」「自重」；nil = 不显示重量次数
+    var reps: String?
+    var hint = ""
+    var adds = false            // +10 / +20 / +30 秒
+    var main: Button?
+    var row: [Button] = []
+    var link: Button?           // 「忘了点开始？直接记一组」
+    var footLeft = "", footRight = ""
+    var sum = ""                // 标题下面第二行：今日 / 本周 / 连续
+    var roomLine = ""           // 「👥 房间 4821 · 轮到：小明」；没在房间时「👥 一起练」
+    var take = false            // 房间那行后面放「轮到我」
+    var ro = false              // 只在看别的设备
+
+    static func == (a: TimerFace, b: TimerFace) -> Bool {
+        a.subtitle == b.subtitle && a.ring == b.ring && a.progress == b.progress && a.hue == b.hue && a.inner == b.inner && a.innerText == b.innerText && a.bigTint == b.bigTint && a.top == b.top && a.big == b.big && a.bottom == b.bottom
+            && a.dim == b.dim && a.cardTitle == b.cardTitle && a.cardCount == b.cardCount && a.weight == b.weight && a.reps == b.reps
+            && a.hint == b.hint && a.adds == b.adds && a.main == b.main && a.row == b.row && a.link == b.link
+            && a.footLeft == b.footLeft && a.footRight == b.footRight && a.sum == b.sum && a.roomLine == b.roomLine && a.take == b.take && a.ro == b.ro
+    }
+
+    /// 01:05、1:02:03
+    static func clock(_ s: Int) -> String {
+        let s = max(0, s)
+        return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%02d:%02d", s / 60, s % 60)
+    }
+
+    /// 「32 分钟」「1 小时 5 分」（照网页 fmtEst）
+    static func est(_ sec: Int) -> String {
+        let m = max(1, Int((Double(sec) / 60).rounded()))
+        return m >= 60 ? "\(m / 60) 小时" + (m % 60 > 0 ? " \(m % 60) 分" : "") : "\(m) 分钟"
+    }
+
+    static func num(_ v: Double) -> String { v == v.rounded() && abs(v) < 1e9 ? String(Int(v)) : String(v) }
+
+    static func make(_ s: OfflineSession?, info: TimerInfo, plan: [PlanItem], now: Date) -> TimerFace {
+        var f = TimerFace()
+        let title = info.title.isEmpty ? (s?.name ?? "") : info.title
+        f.sum = info.sum
+        if let r = info.rm {
+            f.roomLine = "👥 房间 \(r.code) · " + (!r.tog ? "等朋友加入" : r.mine ? "轮到你了" : "轮到：\(r.turn)" + (r.ahead > 1 ? " · 你前面还有 \(r.ahead) 人" : ""))
+            f.take = r.tog && !r.mine
+        } else if info.rc { f.roomLine = "👥 一起练" }
+        guard let s = s, s.started else { // 还没开始
+            f.subtitle = info.restDay ? "日常记今天休息" : "今天：\(title)"
+            f.top = "还没开始"; f.bottom = info.est > 0 ? "按计划约 \(est(info.est))" : ""
+            f.cardTitle = [info.ico, s?.name ?? title].filter { !$0.isEmpty }.joined(separator: " ")
+            f.cardCount = plan.isEmpty ? "" : "计划 \(plan.count) 个动作 · \(plan.reduce(0) { $0 + $1.sets }) 组"
+            if s?.strength == true, let q = s?.current { f.cardTitle = "第一个：\(q.ex)"; f.cardCount = q.tgt ?? "" }
+            f.main = Button(title: "开始训练", cmd: .act(.start), tint: .green)
+            if s?.can(.start) != true { f.main = Button(title: "开始训练", cmd: .web, tint: .green) }
+            if info.restDay { // 日常记今天休息：和网页一样写为什么，想练就选一天（选了就能开始）
+                f.top = "今天休息"; f.bottom = ""
+                f.cardTitle = "😌 今天休息"; f.cardCount = ""
+                f.hint = "日常记今天休息（\(info.rw.isEmpty ? "休息日" : info.rw)），不用练。还是要练就在下面选一天"
+                f.main = nil
+            }
+            if info.all && info.type == "strength" { f.footLeft = "计划和模板 ›" } // 换分化方案、模板、改计划、选别的动作
+            return f
+        }
+        let total = s.sec(now)
+        let cur = s.strength ? s.head : nil
+        let phase = s.paused ? "paused" : (s.setAt != nil || s.isCont) ? "set" : s.finished ? "fin" : s.laps > 0 ? "rest" : "ready"
+        let done = s.done ?? []
+        let unit = s.isCont ? "圈" : "组"
+        f.subtitle = "\(title) · " + (s.paused ? "已暂停 \(clock(total))" : "已练 \(clock(total))")
+
+        // 上一组 / 上一圈用了多久：同一个动作最近一组的用时
+        let prevD: Int? = {
+            if s.isCont, let l = done.last { return l.t - (done.dropLast().last?.t ?? 0) }
+            return done.last { $0.d != nil && (cur == nil || $0.ex == cur?.ex) }?.d
+        }()
+        let setNo = cur?.setNo ?? s.laps + 1
+        let setName = s.strength ? "第 \(setNo) 组 · \(cur?.ex ?? "")" : "第 \(setNo) \(unit)"
+
+        switch phase {
+        case "set":
+            let from = s.setAt ?? (s.lastT ?? 0), el = total - from
+            let left = s.strength && cur?.lr == true && s.sideAt == nil
+            f.ring = left ? .purple : .blue
+            f.progress = min(1, Double(el) / Double(max(1, prevD ?? cur?.sec ?? 60)))
+            f.top = s.strength ? setName + (cur?.lr == true ? (s.sideAt == nil ? " · 左边" : " · 右边") : "") : setName
+            f.big = clock(el)
+            f.bottom = prevD.map { "上\(unit) \(clock($0))" } ?? "总时长 \(clock(total))"
+        case "rest":
+            let el = total - (s.lastT ?? 0), len = s.lastRest
+            if len > 0 {
+                let left = len - el
+                f.ring = left < 0 ? .green : left <= 10 ? .red : .blue
+                f.progress = left >= 0 ? Double(left) / Double(len) : 1
+                if left > 10 { f.hue = f.progress }
+                if left < 0 { f.bigTint = .green }
+                f.top = left >= 0 ? "休息还剩" : "休息够了"
+                f.big = left >= 0 ? clock(left) : "+" + clock(-left)
+                f.bottom = "共 \(clock(len))"
+            } else {
+                f.top = "已休息"; f.big = clock(el); f.bottom = "总时长 \(clock(total))"
+            }
+            if let r = info.rm, r.tog { // 一起练：休息到轮到我为止（和网页一样）
+                f.hue = nil; f.bigTint = r.mine ? .green : nil
+                f.ring = r.mine ? .green : .blue; f.progress = r.mine ? 1 : 0
+                f.top = r.mine ? "轮到你了" : "等 \(r.turn) 做完"; f.big = clock(el)
+                f.bottom = r.mine ? "开始第 \(setNo) 组" : "已休息"
+            }
+        case "paused":
+            f.ring = .orange; f.progress = 1; f.dim = true; f.top = "已暂停"
+            if let a = s.setAt { f.big = clock(total - a); f.bottom = setName } else { f.big = clock(total); f.bottom = "总时长" }
+        case "fin":
+            f.ring = .green; f.progress = 1; f.top = "计划做完了"; f.big = clock(total); f.bottom = "总时长"
+        default: // ready
+            f.top = s.strength ? "准备第 \(setNo) 组" : "准备开始"; f.big = clock(total); f.bottom = "总时长"
+        }
+
+        // 内圈：整个训练还剩多少 = 1 − 已练 ÷（已练 + 照计划预计还要），全做完就没了；没有计划可估的（有氧、没排计划）是这一小时还剩多少
+        if info.hf {
+            if s.strength && !plan.isEmpty {
+                let all = plan.allSatisfy { $0.done >= $0.sets }, rem = all ? 0 : info.est
+                f.inner = all ? 0 : 1 - min(1, Double(total) / Double(max(1, total + rem)))
+                f.innerText = all ? "计划全部完成 🏁" : "预计还要 \(est(rem))"
+            } else {
+                f.inner = 1 - Double(total % 3600) / 3600
+            }
+        }
+
+        // 卡片：动作、第几组、重量次数
+        if s.strength {
+            if phase == "fin" && !s.paused {
+                f.cardTitle = "今天的计划做完了"; f.cardCount = "共 \(s.laps) 组"
+                if let c = cur { f.hint = "想再练：\(c.ex) 第 \(c.setNo) 组" + ((c.tgt ?? "").isEmpty ? "" : " · \(c.tgt!)") }
+            } else if let c = cur {
+                f.cardTitle = phase == "rest" ? "下一组：\(c.ex)" : c.ex
+                f.cardCount = c.setOf > 0 ? "第 \(c.setNo) / \(c.setOf) 组" : "第 \(c.setNo) 组"
+                let st = c.k == "s"
+                f.weight = c.w > 0 ? "\(num(c.w)) kg" : (c.k == "b" || st ? "自重" : "0 kg")
+                f.reps = c.r > 0 ? "\(num(c.r)) \(st ? "秒" : "次")" : "— \(st ? "秒" : "次")"
+                f.hint = info.hint
+            }
+        } else {
+            f.cardTitle = [info.ico, s.name].filter { !$0.isEmpty }.joined(separator: " ")
+            f.cardCount = s.isCont ? "连续 · \(s.laps) 圈" : "分组 · \(s.laps) 组" + (s.restSec > 0 ? " · 休息 \(clock(s.restSec))" : "")
+        }
+
+        // 按钮
+        let pause = Button(title: "暂停", cmd: .act(.pause), tint: .gray)
+        let finish = Button(title: "结束", cmd: .finish, tint: .red)
+        if s.paused {
+            f.main = Button(title: "继续", cmd: .act(.resume), tint: .orange); f.row = [finish]
+        } else if phase == "set" {
+            if s.isCont { f.main = Button(title: "记一圈", cmd: .act(.lap), tint: .blue) }
+            else if s.can(.side) { f.main = Button(title: "换右边", cmd: .act(.side), tint: .purple) }
+            else if s.strength && s.head != nil && !s.can(.lap) { f.main = Button(title: "填好次数再记一组", cmd: .type, tint: .blue) } // 没填次数：直接弹出来填
+            else { f.main = Button(title: "做完，记一组", cmd: .act(.lap), tint: .blue) }
+            f.row = [pause, finish]
+        } else if phase == "fin" {
+            f.main = Button(title: "结束训练", cmd: .finish, tint: .green)
+            f.row = s.can(.setstart) ? [Button(title: "再练一组", cmd: .act(.setstart), tint: .gray), pause] : [pause]
+        } else {
+            f.main = s.can(.setstart) ? Button(title: "开始第 \(setNo) 组", cmd: .act(.setstart), tint: .blue) : (s.head == nil && info.all ? Button(title: "先选一个动作", cmd: .openPanel, tint: .blue) : Button(title: "填好次数再开始", cmd: s.head != nil ? .type : .web, tint: .gray))
+            f.row = [pause, finish]
+            if s.can(.lap) { f.link = Button(title: "忘了点开始？直接记一组", cmd: .act(.lap), tint: .blue) }
+        }
+        f.adds = phase == "rest" && s.lastRest > 0 && !s.paused && info.rm?.tog != true
+
+        // 最下面一行
+        if s.strength, !plan.isEmpty {
+            let doneEx = plan.filter { $0.done >= $0.sets }.count
+            f.footLeft = "计划 \(doneEx) / \(plan.count)" + (info.est > 0 && phase != "fin" ? " · 还要约 \(est(info.est))" : "") + " ›"
+        }
+        else if s.strength && info.all { f.footLeft = "计划 ›" }
+        if s.laps > 0 { f.footRight = "全部\(unit) ›" }
+
+        // 只在看别的设备：照样走，什么都不能点，只有「在这台继续」
+        if s.ro == true {
+            f.ro = true
+            f.subtitle = "在「\(info.vn.isEmpty ? "另一台设备" : info.vn)」上训练 · 这台只看"
+            f.main = Button(title: "在这台继续", cmd: .takeover, tint: .blue)
+            f.row = []; f.link = nil; f.adds = false; f.weight = nil; f.reps = nil; f.take = false
+        }
+        return f
+    }
+}

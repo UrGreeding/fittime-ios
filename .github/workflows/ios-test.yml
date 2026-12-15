@@ -1,0 +1,48 @@
+# （公开仓库 UrGreeding/fittime-ios 用，原件在主仓库 ios-ci/workflows/）iPhone App 开发中的单元测试（不编译安装包、不发布）：推到 ios-native* 分支、改了 ios/ 时跑；也可以在 Actions 页面手动运行。
+# 原生计时页的状态机和网页对拍；原生计时页各个状态的截图传成附件 snaps（ios/FitTimeTests/parity.json，由 tests/e2e/nativeparity.mjs 生成）。
+name: iOS 测试
+
+on:
+  push:
+    branches: ['ios-native*']
+    paths: ['ios/**', '.github/workflows/ios-test.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: ios-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: 生成 Xcode 工程
+        working-directory: ios
+        run: |
+          brew install xcodegen >/dev/null
+          xcodegen generate --quiet
+          xcodebuild -version
+      - name: 单元测试（模拟器）
+        working-directory: ios
+        run: |
+          dev=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          d = json.load(sys.stdin)["devices"]
+          ks = sorted((k for k in d if "iOS" in k), key=lambda k: [int(x) for x in k.rsplit("iOS-", 1)[-1].split("-")])
+          print(next(x["udid"] for k in reversed(ks) for x in d[k] if x["name"].startswith("iPhone")))')
+          echo "模拟器 $dev"
+          set -o pipefail
+          export TEST_RUNNER_SNAP_DIR="$PWD/snaps"   # 原生计时页截图（TimerViewTests.testSnapshots）
+          xcodebuild test -project FitTime.xcodeproj -scheme FitTime -destination "id=$dev" 2>&1 | tee test.log | grep -E "Executed|error:|failed|TEST (SUCCEEDED|FAILED)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: snaps
+          path: ios/snaps
+          if-no-files-found: warn
+      - name: 失败时的详细输出
+        if: failure()
+        working-directory: ios
+        run: grep -E "error|XCTAssert|failed" test.log | head -150 || true

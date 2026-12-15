@@ -1,0 +1,796 @@
+import SwiftUI
+
+/// 原生计时页的数据：网页给的训练状态 + 补充信息 + 今天的计划；点了什么交给 send
+@MainActor
+final class TimerModel: ObservableObject {
+    @Published var session: OfflineSession?
+    @Published var info = TimerInfo()
+    @Published var plan: [PlanItem] = []
+    /// App 2.0：网页计时页上的计划面板、一起练的卡片，翻译成一串原生的行（web/native.js 的 tp）；nil = 网页上没有这块
+    @Published var panel: [MNode]?
+    @Published var room: [MNode]?
+    /// 要打开计划面板（「先选一个动作」）
+    @Published var showPanel = false
+    /// 正在重量 / 次数框里打字（键盘开着）：显示键盘上方的「完成」
+    @Published var editing = false
+    /// 收键盘（不管焦点在哪个框）
+    func endEditing() { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
+    /// 面板里点了 / 改了：回到网页的同一个元素上做（ftMirror）
+    var act: (String, String, Any?) -> Void = { _, _, _ in }
+    /// 截图测试用：固定时间（平时 nil = 跟着走）
+    var fixedNow: Date?
+    var send: (TimerCommand) -> Void = { _ in }
+
+    func face(_ now: Date) -> TimerFace { TimerFace.make(session, info: info, plan: plan, now: fixedNow ?? now) }
+}
+
+extension TimerFace.Tint {
+    var color: Color {
+        switch self {
+        case .gray: return Color(.systemGray3)
+        case .blue: return Color(.systemBlue)
+        case .purple: return Color(.systemPurple)
+        case .green: return Color(.systemGreen)
+        case .orange: return Color(.systemOrange)
+        case .red: return Color(.systemRed)
+        }
+    }
+}
+
+/// 计时页：上面标题，中间圆环，下面当前动作卡片（重量次数 ＋ −）、大按钮、暂停 / 结束、计划。
+/// 「计划 ›」「全部组 ›」从下面拉出面板；右上角进专注模式（只留圆环和大按钮，标签栏藏起来）
+struct TimerView: View {
+    @ObservedObject var m: TimerModel
+    @State private var sheet: TimerSheet?
+    @State private var focus = false
+    @State private var auto = FocusAuto()
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            // 键盘出来时页面不跟着缩（不然顶上一排、圆环都被压变形）；输入框在卡片里，键盘挡不到
+            TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
+                content(m.face(ctx.date))
+            }
+            .ignoresSafeArea(.keyboard, edges: .bottom)
+            if m.editing { doneBar }
+        }
+        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .sheet(item: $sheet) { s in
+            Group {
+                switch s {
+                case .plan:
+                    if m.panel != nil { PanelSheet(m: m, close: { sheet = nil }) } else { PlanSheet(m: m, close: { sheet = nil }) }
+                case .sets: SetsSheet(m: m)
+                case .room: RoomSheet(m: m, close: { sheet = nil })
+                }
+            }
+            .modifier(Detents())
+        }
+        .fullScreenCover(isPresented: $focus) { FocusView(m: m, close: { focus = false; auto.closed() }, onSize: { orient($0) }) }
+        // iPhone 训练中横过来：自动进专注模式；转回竖屏自动退出（只退自动进的那次）。iPad 不自动
+        .background(GeometryReader { g in
+            Color.clear
+                .onAppear { orient(g.size) }
+                .onChange(of: g.size) { orient($0) }
+        })
+        .onChange(of: m.session?.started == true) { on in
+            if !on { focus = false; sheet = nil; auto = FocusAuto() } else { orient(nil) }
+        }
+        .onChange(of: m.showPanel) { on in if on { m.showPanel = false; focus = false; sheet = .plan } }
+    }
+
+    @State private var lastSize: CGSize = .zero
+    private func orient(_ size: CGSize?) {
+        if let size = size { lastSize = size }
+        guard lastSize != .zero else { return }
+        let want = auto.update(phone: UIDevice.current.userInterfaceIdiom == .phone, land: lastSize.width > lastSize.height,
+                               started: m.session?.started == true && m.session != nil, focus: focus)
+        if let w = want, w != focus { if w { sheet = nil; m.endEditing() }; focus = w }
+    }
+
+    /// 键盘上方一条「完成」（跟着键盘走）
+    private var doneBar: some View {
+        HStack {
+            Spacer()
+            Button { m.endEditing() } label: { Text("完成").font(.body.weight(.semibold)).padding(.horizontal, 16).frame(height: 44) }
+        }
+        .background(.bar)
+        .transition(.opacity)
+    }
+
+    /// 排版跟着屏幕：横屏（iPhone 横过来、iPad 横屏）左右两栏 —— 左边圆环，右边动作卡片和按钮（同网页平板横屏）；
+    /// 竖屏一列，iPad 竖屏太宽时内容最宽 640、居中
+    @ViewBuilder private func content(_ f: TimerFace) -> some View {
+        GeometryReader { g in
+            if g.size.width > g.size.height && g.size.width >= 600 {
+                wide(f, g.size)
+            } else {
+                tall(f).frame(maxWidth: 640).frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    private func wide(_ f: TimerFace, _ size: CGSize) -> some View {
+        let short = size.height < 500 // iPhone 横屏：顶上一行小标题
+        let side = min(460, max(320, size.width * 0.44))
+        return VStack(spacing: 0) {
+            header(f, compact: short)
+            HStack(alignment: .center, spacing: short ? 20 : 32) {
+                VStack(spacing: 10) {
+                    GeometryReader { r in
+                        TimerRing(f: f, size: max(120, min(r.size.width - 8, r.size.height - 8, short ? 300 : 520)))
+                            .frame(width: r.size.width, height: r.size.height)
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture { if m.editing { m.endEditing() } }
+                    if !f.roomLine.isEmpty { roomStrip(f) }
+                }
+                .frame(maxWidth: .infinity)
+                // 放得下就竖着居中；放不下（iPhone 横屏）只有右边这一栏上下滑
+                ViewThatFits(in: .vertical) {
+                    controls(f)
+                    ScrollView(showsIndicators: false) { controls(f).padding(.vertical, 8) }
+                }
+                .frame(width: side)
+                .frame(maxHeight: .infinity)
+            }
+            .padding(.top, short ? 4 : 12)
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 10)
+    }
+
+    /// 右边一栏：登录提示、动作卡片 / 开始前选运动、加时间、按钮
+    private func controls(_ f: TimerFace) -> some View {
+        VStack(spacing: 0) {
+            if !m.info.auth.isEmpty && m.session?.started != true { authBanner.padding(.bottom, 10) }
+            if m.session?.started == true { card(f) } else { StartCard(m: m, f: f) }
+            buttons(f)
+        }
+    }
+
+    @ViewBuilder private func buttons(_ f: TimerFace) -> some View {
+        if f.adds { AddsRow(m: m).padding(.top, 10) }
+        if let b = f.main { MainButton(m: m, b: b).padding(.top, 12) }
+        if !f.row.isEmpty {
+            HStack(spacing: 10) { ForEach(f.row, id: \.title) { RowButton(m: m, b: $0) } }.padding(.top, 10)
+        }
+        if let l = f.link {
+            Button { m.send(l.cmd) } label: { Text(l.title).font(.body.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 44) }
+                .foregroundColor(.accentColor)
+                .background(Color.accentColor.opacity(0.16), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .padding(.top, 10)
+        }
+        foot(f).padding(.top, 10)
+    }
+
+    @ViewBuilder private func tall(_ f: TimerFace) -> some View {
+        VStack(spacing: 0) {
+            header(f)
+            if !m.info.auth.isEmpty && m.session?.started != true { authBanner.padding(.top, 8) }
+            GeometryReader { g in
+                TimerRing(f: f, size: max(120, min(ringSize(f), g.size.height - 20)))
+                    .frame(width: g.size.width, height: g.size.height)
+            }
+            .frame(minHeight: 140)
+            .contentShape(Rectangle())
+            .onTapGesture { if m.editing { m.endEditing() } } // 点圆环那块也收键盘
+            if !f.roomLine.isEmpty { roomStrip(f).padding(.bottom, 10) }
+            if m.session?.started == true { card(f) } else { StartCard(m: m, f: f) }
+            buttons(f)
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 10)
+    }
+
+    private func header(_ f: TimerFace, compact: Bool = false) -> some View {
+        HStack(alignment: compact ? .center : .top) {
+            if compact { // iPhone 横屏：标题和副标题一行，省出高度给圆环
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text("训练").font(.title2.bold())
+                    Text([f.subtitle, f.sum].filter { !$0.isEmpty }.joined(separator: " · ")).font(.subheadline).foregroundColor(.secondary).lineLimit(1).minimumScaleFactor(0.8).monospacedDigit()
+                }
+            } else {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("训练").font(.largeTitle.bold())
+                Text(f.subtitle).font(.subheadline).foregroundColor(.secondary).lineLimit(1).monospacedDigit()
+                if !f.sum.isEmpty { Text(f.sum).font(.footnote).foregroundColor(.secondary).lineLimit(1).minimumScaleFactor(0.8).monospacedDigit() }
+            }
+            }
+            Spacer()
+            if m.session?.started == true && !f.ro {
+                Button { focus = true } label: {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right").font(.body.weight(.semibold)).frame(width: 40, height: 40)
+                        .background(Color(.systemGray5), in: Circle())
+                }
+                .accessibilityLabel("专注模式")
+            }
+            Menu {
+                Button { m.send(.web) } label: { Label("这次用网页的计时页", systemImage: "safari") }
+                Button { m.send(.alwaysWeb) } label: { Label("一直用网页的（点两下「计时」换回来）", systemImage: "arrow.uturn.backward") }
+            } label: {
+                Image(systemName: "ellipsis").font(.body.weight(.semibold)).frame(width: 40, height: 40)
+                    .background(Color(.systemGray5), in: Circle())
+            }
+            .accessibilityLabel("更多")
+        }
+        .padding(.top, compact ? 8 : 39)
+    }
+
+    /// 圆环大小：多了一行（顶上三个数、一起练、登录提示）就小一点，整页不挤
+    private func ringSize(_ f: TimerFace) -> CGFloat {
+        let started = m.session?.started == true
+        var s: CGFloat = started && !f.sum.isEmpty ? 220 : 236
+        if !f.roomLine.isEmpty { s -= started ? 24 : 12 }
+        if !m.info.auth.isEmpty && !started { s = min(s, 200) }
+        return s
+    }
+
+    /// 「这台服务器需要登录」：点「登录」去设置里的云端同步
+    private var authBanner: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("这台服务器需要登录").font(.subheadline.weight(.semibold))
+            Text(m.info.auth).font(.footnote).foregroundColor(.secondary).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                Button { m.send(.login) } label: { Text("登录").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 44) }
+                    .foregroundColor(.white).background(Color(.systemBlue), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                Button { m.send(.localOnly) } label: { Text("只在本机记录").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 44) }
+                    .foregroundColor(.accentColor).background(Color.accentColor.opacity(0.16), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    /// 一起练：房间号、轮到谁；点开是房间卡片（每个人在做什么、轮到我 / 跳过 / 离开）
+    private func roomStrip(_ f: TimerFace) -> some View {
+        HStack(spacing: 10) {
+            Button { if m.room != nil { sheet = .room } } label: {
+                HStack {
+                    Text(f.roomLine).font(.subheadline.weight(.semibold)).foregroundColor(.primary).lineLimit(1).minimumScaleFactor(0.8)
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundColor(.secondary)
+                }
+                .frame(maxWidth: .infinity, minHeight: 40)
+                .contentShape(Rectangle())
+            }
+            if f.take {
+                Button { m.send(.room("take")) } label: { Text("轮到我").font(.subheadline.weight(.semibold)).padding(.horizontal, 12).frame(height: 34) }
+                    .foregroundColor(.white).background(Color(.systemBlue), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+        }
+        .padding(.horizontal, 14)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    private func card(_ f: TimerFace) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(f.cardTitle).font(.headline).lineLimit(1)
+                Spacer()
+                Text(f.cardCount).font(.subheadline).foregroundColor(.secondary).monospacedDigit()
+            }
+            if let w = f.weight, let r = f.reps {
+                HStack(spacing: 10) {
+                    WeightStepper(m: m, value: w, weight: true)
+                    WeightStepper(m: m, value: r, weight: false)
+                }
+            }
+            if !f.hint.isEmpty { Text(f.hint).font(.footnote).foregroundColor(.secondary).lineLimit(2) }
+        }
+        .padding(14)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    /// 最下面「计划」「全部组」：灰底按钮（和暂停 / 结束同一种），点开面板
+    @ViewBuilder private func foot(_ f: TimerFace) -> some View {
+        if !f.footLeft.isEmpty || !f.footRight.isEmpty {
+            HStack(spacing: 10) {
+                if !f.footLeft.isEmpty { FootButton(title: f.footLeft) { sheet = .plan } }
+                if !f.footRight.isEmpty { FootButton(title: f.footRight) { sheet = .sets }.frame(width: 104) } // 「全部组」固定宽，计划占剩下的
+            }
+        }
+    }
+}
+
+enum TimerSheet: String, Identifiable { case plan, sets, room; var id: String { rawValue } }
+
+/// 面板先拉到一半，往上拉满（iOS 16）
+struct Detents: ViewModifier {
+    func body(content: Content) -> some View { content.presentationDetents([.medium, .large]).presentationDragIndicator(.visible) }
+}
+
+/// 圆环 + 中间三行字
+struct TimerRing: View {
+    let f: TimerFace
+    let size: CGFloat
+    @Environment(\.colorScheme) private var scheme
+
+    /// 外圈颜色：休息倒数时跟着剩下的比例 青 → 黄 → 橙（网页 restHue：hsl(25 + 165 × 剩下, 85%, 55%)，浅色时调深）
+    private var outer: Color {
+        guard let h = f.hue else { return f.ring.color }
+        return Color(hue: (25 + 165 * max(0, min(1, h))) / 360, saturation: scheme == .light ? 0.9 : 0.75, brightness: scheme == .light ? 0.6 : 0.93)
+    }
+    private var innerColor: Color { scheme == .light ? Color(red: 0x7c / 255, green: 0x5c / 255, blue: 0xdb / 255) : Color(red: 0xa7 / 255, green: 0x8b / 255, blue: 0xfa / 255) }
+
+    var body: some View {
+        let line = size * 0.055, big = size * 0.235
+        let hasInner = f.inner != nil, iw = size * 0.032, gap = size * 0.03
+        let innerSize = size - 2 * (line + gap) - iw
+        ZStack {
+            // 外圈：这一组 / 这次休息（分 4 段）
+            Circle().stroke(Color(.systemGray5), lineWidth: line)
+            Circle().trim(from: 0, to: f.progress)
+                .stroke(outer, style: StrokeStyle(lineWidth: line, lineCap: .butt))
+                .rotationEffect(.degrees(-90))
+                .animation(.linear(duration: 0.5), value: f.progress)
+            Ticks(n: 4, width: line).stroke(Color(.systemGroupedBackground), lineWidth: max(2, size * 0.011))
+            // 内圈：整个训练还剩多少（分 6 段）
+            if let inner = f.inner {
+                Group {
+                    Circle().stroke(Color(.systemGray6), lineWidth: iw)
+                    Circle().trim(from: 0, to: max(0, min(1, inner)))
+                        .stroke(innerColor, style: StrokeStyle(lineWidth: iw, lineCap: .butt))
+                        .rotationEffect(.degrees(-90))
+                        .animation(.linear(duration: 0.5), value: inner)
+                    Ticks(n: 6, width: iw).stroke(Color(.systemGroupedBackground), lineWidth: max(2, size * 0.011))
+                }
+                .frame(width: innerSize, height: innerSize)
+            }
+            VStack(spacing: 3) {
+                Text(f.top).font(.system(size: size * 0.064)).foregroundColor(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                Text(f.big)
+                    .font(.system(size: big, weight: .bold, design: .rounded)).monospacedDigit()
+                    .foregroundColor(f.bigTint?.color ?? (f.ring == .red ? Color.red : f.ring == .orange && !f.dim ? f.ring.color : f.ring != .gray && size > 260 ? Color.green : .primary))
+                    .opacity(f.dim ? 0.45 : 1).lineLimit(1).minimumScaleFactor(0.5)
+                Text(f.bottom).font(.system(size: size * 0.052)).foregroundColor(.secondary).monospacedDigit().lineLimit(1)
+                if hasInner && !f.innerText.isEmpty {
+                    Text(f.innerText).font(.system(size: size * 0.048)).foregroundColor(innerColor).lineLimit(1).minimumScaleFactor(0.7)
+                }
+            }
+            .padding(.horizontal, size * (hasInner ? 0.17 : 0.13))
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+/// 圆环上的分段细缝：从顶上开始等分 n 份
+struct Ticks: Shape {
+    let n: Int
+    let width: CGFloat
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        let c = CGPoint(x: r.midX, y: r.midY), rad = min(r.width, r.height) / 2
+        for i in 0..<n {
+            let a = Double(i) / Double(n) * 2 * .pi - .pi / 2
+            let d = CGPoint(x: cos(a), y: sin(a))
+            p.move(to: CGPoint(x: c.x + d.x * (rad - width / 2 - 1), y: c.y + d.y * (rad - width / 2 - 1)))
+            p.addLine(to: CGPoint(x: c.x + d.x * (rad + width / 2 + 1), y: c.y + d.y * (rad + width / 2 + 1)))
+        }
+        return p
+    }
+}
+
+/// 开始前：选运动、选训练日（力量），下面是绿色「开始训练」
+struct StartCard: View {
+    @ObservedObject var m: TimerModel
+    let f: TimerFace
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(f.cardTitle).font(.headline).lineLimit(1)
+                Spacer()
+                Text(f.cardCount).font(.subheadline).foregroundColor(.secondary)
+            }
+            if !f.hint.isEmpty { Text(f.hint).font(.subheadline).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true) }
+            if m.info.types.count > 1 {
+                Text("运动").font(.footnote).foregroundColor(.secondary)
+                pills(m.info.types.map { ($0.id, [$0.ico, $0.name].filter { !$0.isEmpty }.joined(separator: " ")) }, on: m.info.type) { m.send(.pickType($0)) }
+            }
+            if !m.info.days.isEmpty {
+                Text("训练日").font(.footnote).foregroundColor(.secondary)
+                pills(m.info.days.map { ($0.id, $0.name + ($0.id == m.info.sug ? " · 建议" : "")) }, on: m.info.day) { m.send(.pickDay($0)) }
+            }
+        }
+        .padding(14)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    private func pills(_ list: [(String, String)], on: String, tap: @escaping (String) -> Void) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(list, id: \.0) { item in
+                    Button { tap(item.0) } label: {
+                        Text(item.1).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 34)
+                            .foregroundColor(item.0 == on ? .white : .primary)
+                            .background(item.0 == on ? Color(.systemBlue) : Color(.tertiarySystemGroupedBackground), in: Capsule())
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// − 60 kg ＋：点一下一档，按住连续加；点中间的数字直接输入
+struct WeightStepper: View {
+    @ObservedObject var m: TimerModel
+    let value: String
+    let weight: Bool
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    /// 「60 kg」→ 数字 60、单位 kg；「自重」「— 次」→ 空的数字（占位字「自重」/「0」）
+    private var parts: (num: String, unit: String, ph: String) {
+        let p = value.split(separator: " ").map(String.init)
+        let unit = p.count > 1 ? p.last! : (weight ? "kg" : "")
+        let n = p.first.flatMap { Double($0) != nil ? $0 : nil } ?? ""
+        return (n, unit, value == "自重" ? "自重" : "0")
+    }
+    var body: some View {
+        HStack(spacing: 0) {
+            RepeatButton(action: { m.endEditing(); m.send(.bump(weight: weight, up: false)) }) { Image(systemName: "minus").frame(width: 44, height: 44) }
+            // 点数字就是键盘（不弹框）：数字居中，单位在后面；收键盘时记下
+            HStack(spacing: 4) {
+                TextField(parts.ph, text: $text)
+                    .keyboardType(weight ? .decimalPad : .numberPad)
+                    .multilineTextAlignment(.center)
+                    .fixedSize()
+                    .focused($focused)
+                if !parts.unit.isEmpty && !(text.isEmpty && value == "自重") { Text(parts.unit).foregroundColor(.secondary) }
+            }
+            .font(.body.weight(.semibold)).monospacedDigit().foregroundColor(.primary)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
+            .onTapGesture { focused = true }
+            RepeatButton(action: { m.endEditing(); m.send(.bump(weight: weight, up: true)) }) { Image(systemName: "plus").frame(width: 44, height: 44) }
+        }
+        .onAppear { text = parts.num }
+        .onChange(of: value) { _ in if !focused { text = parts.num } }
+        .onChange(of: focused) { f in
+            m.editing = f
+            if f { return }
+            let v = Double(text.replacingOccurrences(of: ",", with: ".")) ?? 0
+            if text != parts.num { m.send(.setValue(weight: weight, v: v)) }
+        }
+
+        .foregroundColor(.accentColor)
+        .font(.title3.weight(.semibold))
+        .background(Color(.tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+}
+
+struct AddsRow: View {
+    @ObservedObject var m: TimerModel
+    var focus = false // 专注模式：大一点、按内容宽度（网页专注模式的样子）
+    var body: some View {
+        HStack(spacing: 10) {
+            ForEach([10, 20, 30], id: \.self) { n in
+                Button { m.send(.act(.rest(n))) } label: {
+                    Text("+\(n)秒").font(focus ? .body.weight(.bold) : .subheadline.weight(.semibold)).foregroundColor(focus ? .primary : .accentColor)
+                        .padding(.horizontal, focus ? 18 : 0)
+                        .frame(maxWidth: focus ? nil : .infinity).frame(height: focus ? 42 : 38)
+                }
+                .background(Color(.systemGray5), in: Capsule())
+            }
+        }
+    }
+}
+
+struct MainButton: View {
+    @ObservedObject var m: TimerModel
+    let b: TimerFace.Button
+    var height: CGFloat = 56
+    var corner: CGFloat = 14
+    var big = false
+    var body: some View {
+        Button { m.send(b.cmd) } label: {
+            Text(b.title).font(big ? .system(size: 22, weight: .bold) : .title3.bold()).frame(maxWidth: .infinity).frame(height: height)
+                .foregroundColor(b.tint == .orange || b.tint == .green ? .black : .white)
+        }
+        .background(b.tint == .gray ? Color(.systemGray3) : b.tint.color, in: RoundedRectangle(cornerRadius: corner, style: .continuous))
+    }
+}
+
+/// 计时页最下面打开面板的按钮：灰底白字，去掉「›」
+struct FootButton: View {
+    let title: String
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Text(title.replacingOccurrences(of: " ›", with: "").replacingOccurrences(of: "›", with: ""))
+                .font(.subheadline.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
+                .foregroundColor(.primary).padding(.horizontal, 10).frame(maxWidth: .infinity).frame(height: 40)
+        }
+        .background(Color(.systemGray5), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+}
+
+struct RowButton: View {
+    @ObservedObject var m: TimerModel
+    let b: TimerFace.Button
+    var height: CGFloat = 46
+    var corner: CGFloat = 12
+    var body: some View {
+        Button { m.send(b.cmd) } label: {
+            Text(b.title).font(.body.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75).frame(maxWidth: .infinity).frame(height: height)
+                .foregroundColor(b.tint == .red ? Color(.systemRed) : .accentColor)
+        }
+        .background(Color(.systemGray5), in: RoundedRectangle(cornerRadius: corner, style: .continuous))
+    }
+}
+
+/// 计划面板：今天的动作、做了几组；点一个换过去
+struct PlanSheet: View {
+    @ObservedObject var m: TimerModel
+    var close: () -> Void = {}
+    var body: some View {
+        NavigationView {
+            List {
+                if m.info.est > 0 { Section { Text("按计划还要约 \(TimerFace.est(m.info.est))").foregroundColor(.secondary) } }
+                Section {
+                    ForEach(m.plan, id: \.ex) { it in
+                        let cur = m.session?.head?.ex == it.ex, done = it.done >= it.sets
+                        Button {
+                            if !cur { m.send(.pickEx(it.ex)) }
+                            close()
+                        } label: {
+                            HStack {
+                                Image(systemName: done ? "checkmark.circle.fill" : cur ? "play.circle.fill" : "circle")
+                                    .foregroundColor(done ? Color(.systemGreen) : cur ? Color(.systemBlue) : Color(.systemGray3))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(it.ex).foregroundColor(.primary).fontWeight(cur ? .semibold : .regular)
+                                    if let t = m.session?.queue.first(where: { $0.ex == it.ex })?.tgt, !t.isEmpty, !done {
+                                        Text(t).font(.footnote).foregroundColor(.secondary)
+                                    }
+                                }
+                                Spacer()
+                                Text("\(it.done) / \(it.sets) 组").foregroundColor(.secondary).monospacedDigit()
+                            }
+                        }
+                    }
+                } footer: { Text("点一个动作换过去；改计划在网页的「计划」里") }
+            }
+            .navigationTitle("今天的计划")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成", action: close).fontWeight(.semibold) } }
+        }
+    }
+}
+
+/// App 2.0：计划面板 = 网页计时页上那块翻译过来（分化方案、训练日、模板、计划、编辑、选别的动作、＋ 动作）。
+/// 开着时网页那块整个展开；点一个动作换过去后收起
+struct PanelSheet: View {
+    @ObservedObject var m: TimerModel
+    var close: () -> Void = {}
+    var body: some View {
+        NavigationStack {
+            MirrorForm(nodes: m.panel ?? [], act: { r, op, v in
+                m.act(r, op, v)
+                if op == "click", (m.panel ?? []).contains(where: { $0.k == "item" && $0.c?.r == r }) { close() }
+            })
+            .navigationTitle(m.session?.started == true ? "今天的计划" : "计划和模板")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成", action: close).fontWeight(.semibold) } }
+        }
+        .onAppear { m.send(.panel(true)) }
+        .onDisappear { m.send(.panel(false)) }
+    }
+}
+
+/// App 2.0：一起练的房间卡片（翻译过来的）：房间号、轮到谁、每个人在做什么、开房间 / 加入 / 轮到我 / 跳过 / 离开
+struct RoomSheet: View {
+    @ObservedObject var m: TimerModel
+    var close: () -> Void = {}
+    var body: some View {
+        NavigationStack {
+            MirrorForm(nodes: m.room ?? [], act: m.act)
+                .navigationTitle("一起练")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成", action: close).fontWeight(.semibold) } }
+        }
+        .onChange(of: m.room == nil) { gone in if gone { close() } }
+    }
+}
+
+/// 这次已记的组：左滑删除，点一下改重量次数；当前动作分不分左右也在这
+struct SetsSheet: View {
+    @ObservedObject var m: TimerModel
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationView {
+            List {
+                if let s = m.session, s.strength, let h = s.head, h.k != "s" {
+                    Section {
+                        Toggle("「\(h.ex)」分左右做", isOn: Binding(get: { h.lr }, set: { m.send(.act(.lr($0))) }))
+                    } footer: { Text("单臂、单腿的动作：先做左边，点「换右边」，右边做完再记一组") }
+                }
+                Section {
+                    ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
+                        Button { if r.strength { m.send(.editSet(r.i)) } } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(r.title).foregroundColor(.primary)
+                                    if !r.sub.isEmpty { Text(r.sub).font(.footnote).foregroundColor(.secondary).monospacedDigit() }
+                                }
+                                Spacer()
+                                Text(r.value).foregroundColor(.secondary).monospacedDigit()
+                            }
+                        }
+                        .swipeActions { Button(role: .destructive) { m.send(.deleteSet(r.i)) } label: { Label("删除", systemImage: "trash") } }
+                    }
+                } footer: { Text(rows.isEmpty ? "还没记" : "左滑删除" + (m.session?.strength == true ? (m.info.all ? "，点一下改重量次数、实际用时和休息" : "，点一下改重量次数") : "")) }
+            }
+            .navigationTitle(m.session?.isCont == true ? "这次的圈" : "这次已记的组")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() }.fontWeight(.semibold) } }
+        }
+    }
+
+    struct Row { var i: Int; var title: String; var sub: String; var value: String; var strength: Bool }
+
+    /// 最新的在上面
+    var rows: [Row] {
+        guard let s = m.session else { return [] }
+        let done = s.done ?? []
+        var n: [String: Int] = [:]
+        var out: [Row] = []
+        for (i, d) in done.enumerated() {
+            let ex = d.ex ?? ""
+            n[ex, default: 0] += 1
+            var sub: [String] = []
+            if let x = d.d { sub.append("用时 \(TimerFace.clock(x))" + (d.lr.map { "（左 \(TimerFace.clock($0.first ?? 0)) 右 \(TimerFace.clock($0.last ?? 0))）" } ?? "")) }
+            else if !s.isCont { sub.append("直接记的 · 第 \(TimerFace.clock(d.t))") }
+            if let rb = d.rb { sub.append("前面休息 \(TimerFace.clock(rb))") }
+            if s.strength {
+                let w = d.w ?? 0, r = TimerFace.num(d.r ?? 0)
+                let bwEx = (s.queue + [s.extra].compactMap { $0 }).first { $0.ex == ex }?.k == "b" // 自重动作加的负重写「+10×6」
+                let v = w > 0 ? (bwEx ? "+" : "") + "\(TimerFace.num(w))×\(r)" : (d.bw ?? 0) > 0 ? "自重\(TimerFace.num(d.bw!))×\(r)" : "自重×\(r)"
+                out.append(Row(i: i, title: "\(ex) 第 \(n[ex]!) 组", sub: sub.joined(separator: " · "), value: v, strength: true))
+            } else {
+                let lap = d.t - (i > 0 ? done[i - 1].t : 0)
+                out.append(Row(i: i, title: "第 \(i + 1) \(s.isCont ? "圈" : "组")", sub: sub.joined(separator: " · "), value: TimerFace.clock(s.isCont ? lap : d.d ?? lap), strength: false))
+            }
+        }
+        return out.reversed()
+    }
+}
+
+/// 专注模式（照网页的专注模式）：总时长、大圆环、圆环下面「退出专注模式」、动作名大字 + 「这组 60 kg × 8」小胶囊、
+/// 加时间、大按钮。竖屏从上到下排；横屏左右两栏：左边圆环 + 退出，右边总时长、动作、加时、按钮。屏幕常亮（训练中本来就常亮）
+struct FocusView: View {
+    @ObservedObject var m: TimerModel
+    var close: () -> Void = {}
+    var onSize: (CGSize) -> Void = { _ in } // 转屏：告诉计时页（横屏自动专注、转回竖屏退出）
+    var body: some View {
+        GeometryReader { geo in
+            let _ = DispatchQueue.main.async { [s = geo.size] in onSize(s) }
+            TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
+                let f = m.face(ctx.date)
+                let w = geo.size.width, h = geo.size.height
+                if w > h { // 横屏：左右两栏，各自居中
+                    let ring = max(160, min(h - 70, (w - 100) * 0.5, 600))
+                    HStack(alignment: .center, spacing: 40) {
+                        VStack(spacing: 10) { TimerRing(f: f, size: ring); exitButton }
+                        VStack(spacing: 0) {
+                            total(f, ctx.date, small: h < 500)
+                            exercise(f).padding(.top, 10)
+                            if f.adds { AddsRow(m: m, focus: true).padding(.top, 10) }
+                            buttons(f, small: h < 500).padding(.top, 14)
+                        }
+                        .frame(maxWidth: 400)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.horizontal, 24)
+                } else {
+                    let ring = max(160, min(w - 36, h * 0.42, 380))
+                    VStack(spacing: 0) {
+                        total(f, ctx.date, small: false).padding(.top, 8)
+                        Spacer(minLength: 8)
+                        TimerRing(f: f, size: ring)
+                        exitButton.padding(.top, 12)
+                        exercise(f).padding(.top, 18)
+                        if f.adds { AddsRow(m: m, focus: true).padding(.top, 14) }
+                        Spacer(minLength: 12)
+                        buttons(f, small: false)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 22)
+                    .padding(.bottom, 8)
+                }
+            }
+        }
+        .background(Color(.systemBackground).ignoresSafeArea())
+    }
+
+    private var exitButton: some View {
+        Button(action: close) {
+            Text("退出专注模式").font(.body.weight(.semibold)).foregroundColor(.primary)
+                .padding(.horizontal, 22).frame(height: 42)
+                .background(Color(.systemGray5), in: Capsule())
+        }
+    }
+    private func total(_ f: TimerFace, _ now: Date, small: Bool) -> some View {
+        VStack(spacing: 0) {
+            Text("总时长").font(small ? .caption : .subheadline).foregroundColor(.secondary)
+            Text(TimerFace.clock(m.session?.sec(m.fixedNow ?? now) ?? 0)).font(.system(size: small ? 26 : 34, weight: .bold)).monospacedDigit()
+        }
+    }
+    @ViewBuilder private func exercise(_ f: TimerFace) -> some View {
+        if m.session?.strength == true, !f.cardTitle.isEmpty {
+            VStack(spacing: 6) {
+                Text(f.cardTitle).font(.system(size: 28, weight: .bold)).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.7)
+                HStack(spacing: 10) {
+                    if !f.cardCount.isEmpty { Text(f.cardCount).foregroundColor(.secondary) }
+                    if let w = f.weight, let r = f.reps {
+                        Text("这组 \(w) × \(r)").fontWeight(.bold).padding(.horizontal, 14).padding(.vertical, 5)
+                            .background(Color(.systemGray5), in: Capsule())
+                    }
+                }
+                .font(.system(size: 18)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+            }
+        }
+    }
+    /// 按钮：主按钮整行（高 64），别的两个一排（高 52），和网页专注模式一样
+    @ViewBuilder private func buttons(_ f: TimerFace, small: Bool) -> some View {
+        VStack(spacing: 10) {
+            if let b = f.main { MainButton(m: m, b: b, height: small ? 52 : 64, corner: 18, big: true) }
+            if !f.row.isEmpty {
+                // 两个一排；单出来的那个占满一行
+                ForEach(Array(stride(from: 0, to: f.row.count, by: 2)), id: \.self) { i in
+                    HStack(spacing: 10) {
+                        ForEach(f.row[i..<min(i + 2, f.row.count)], id: \.title) { RowButton(m: m, b: $0, height: small ? 44 : 52, corner: 16) }
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: 520)
+    }
+}
+
+/// 点一下做一次；按住 0.45 秒后每 0.1 秒做一次，松手停
+struct RepeatButton<Label: View>: View {
+    let action: () -> Void
+    @ViewBuilder let label: () -> Label
+    @State private var pressed = false
+    @State private var timer: Timer?
+
+    var body: some View {
+        label()
+            .opacity(pressed ? 0.45 : 1)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { _ in
+                    guard !pressed else { return }
+                    pressed = true
+                    action()
+                    timer = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: false) { _ in
+                        timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in action() }
+                    }
+                }
+                .onEnded { _ in
+                    pressed = false
+                    timer?.invalidate(); timer = nil
+                })
+            .onDisappear { timer?.invalidate(); timer = nil }
+    }
+}
+
+/// iPhone 横屏自动专注：横过来（训练中）进专注；转回竖屏只退出自动进的那次；在横屏里自己点了「退出专注模式」，
+/// 这次横屏就不再自动进，转回竖屏再横过来才会。返回 nil = 不动，true / false = 进 / 退
+struct FocusAuto: Equatable {
+    var entered = false   // 这次专注是横过来自动进的
+    var declined = false  // 横屏里自己退出了：等转回竖屏
+    mutating func update(phone: Bool, land: Bool, started: Bool, focus: Bool) -> Bool? {
+        guard phone else { return nil }
+        if !land {
+            declined = false
+            if entered { entered = false; return focus ? false : nil }
+            return nil
+        }
+        if started && !focus && !declined { entered = true; return true }
+        return nil
+    }
+    /// 点了「退出专注模式」
+    mutating func closed() { if entered { entered = false; declined = true } }
+}
