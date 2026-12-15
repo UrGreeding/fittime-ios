@@ -198,6 +198,7 @@ struct TimerView: View {
             }
             }
             Spacer()
+            if let c = f.sync { syncPill(f.syncText, c) }
             if m.session?.started == true && !f.ro {
                 Button { focus = true } label: {
                     Image(systemName: "arrow.up.left.and.arrow.down.right").font(.body.weight(.semibold)).frame(width: 40, height: 40)
@@ -209,10 +210,25 @@ struct TimerView: View {
         .padding(.top, compact ? 8 : 39)
     }
 
+    /// 顶上的同步状态（和网页顶栏一样：点 + 字），点了去设置的「云端同步」
+    private func syncPill(_ t: String, _ c: TimerFace.Tint) -> some View {
+        Button { m.send(.openSync) } label: {
+            HStack(spacing: 6) {
+                Circle().fill(c == .green ? Color.green : c == .orange ? Color.orange : c == .red ? Color.red : Color.gray).frame(width: 8, height: 8)
+                Text(t).font(.footnote.weight(.medium)).foregroundColor(.secondary).lineLimit(1)
+            }
+            .padding(.horizontal, 12).frame(height: 32)
+            .background(Color(.systemGray5), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("同步：\(t)")
+    }
+
     /// 圆环大小：多了一行（顶上三个数、一起练、登录提示）就小一点，整页不挤
     private func ringSize(_ f: TimerFace) -> CGFloat {
         let started = m.session?.started == true
-        var s: CGFloat = started && !f.sum.isEmpty ? 220 : 236
+        if !started { return !m.info.auth.isEmpty ? 140 : 168 } // 还没开始：圆里只有「还没开始 00:00」，小一点给下面的卡片让地方（2.7）
+        var s: CGFloat = !f.sum.isEmpty ? 220 : 236
         if !f.roomLine.isEmpty { s -= started ? 24 : 12 }
         if !m.info.auth.isEmpty && !started { s = min(s, 200) }
         return s
@@ -283,6 +299,7 @@ struct TimerView: View {
                 }
             }
             if !f.hint.isEmpty { Text(f.hint).font(.footnote).foregroundColor(.secondary).lineLimit(2) }
+            if !f.next.isEmpty { Label(f.next, systemImage: "arrow.turn.down.right").font(.footnote).foregroundColor(.secondary).lineLimit(1) }
         }
         .padding(14)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -388,7 +405,8 @@ struct StartCard: View {
                 Spacer()
                 Text(f.cardCount).font(.subheadline).foregroundColor(.secondary)
             }
-            if !f.hint.isEmpty { Text(f.hint).font(.subheadline).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true) }
+            if !f.hint.isEmpty { Text(f.hint).font(.footnote).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true) }
+            if !f.carry.isEmpty { Text(f.carry).font(.subheadline.weight(.medium)).foregroundColor(.green).fixedSize(horizontal: false, vertical: true) }
             if m.info.types.count > 1 {
                 Text("运动").font(.footnote).foregroundColor(.secondary)
                 pills(m.info.types.map { ($0.id, [$0.ico, $0.name].filter { !$0.isEmpty }.joined(separator: " ")) }, on: m.info.type) { m.send(.pickType($0)) }
@@ -402,9 +420,9 @@ struct StartCard: View {
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
+    /// 一排放不下就换行（2.7：以前横着滑，最后一个被切掉看不到）
     private func pills(_ list: [(String, String)], on: String, tap: @escaping (String) -> Void) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+        FlowLayout(spacing: 8) {
                 ForEach(list, id: \.0) { item in
                     Button { tap(item.0) } label: {
                         Text(item.1).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 34)
@@ -412,8 +430,34 @@ struct StartCard: View {
                             .background(item.0 == on ? Color(.systemBlue) : Color(.tertiarySystemGroupedBackground), in: Capsule())
                     }
                 }
-            }
         }
+    }
+}
+
+/// 从左往右排，一行放不下就换下一行
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 8
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let rows = arrange(proposal.width ?? .infinity, subviews)
+        return CGSize(width: rows.map(\.w).max() ?? 0, height: rows.reduce(0) { $0 + $1.h } + spacing * CGFloat(max(0, rows.count - 1)))
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in arrange(bounds.width, subviews) {
+            var x = bounds.minX
+            for i in row.items { let s = subviews[i].sizeThatFits(.unspecified); subviews[i].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(s)); x += s.width + spacing }
+            y += row.h + spacing
+        }
+    }
+    private func arrange(_ width: CGFloat, _ subviews: Subviews) -> [(items: [Int], w: CGFloat, h: CGFloat)] {
+        var rows: [(items: [Int], w: CGFloat, h: CGFloat)] = []
+        for (i, v) in subviews.enumerated() {
+            let s = v.sizeThatFits(.unspecified)
+            if let last = rows.last, last.w + spacing + s.width <= width {
+                rows[rows.count - 1].items.append(i); rows[rows.count - 1].w += spacing + s.width; rows[rows.count - 1].h = max(last.h, s.height)
+            } else { rows.append(([i], s.width, s.height)) }
+        }
+        return rows
     }
 }
 

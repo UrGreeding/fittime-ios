@@ -260,6 +260,8 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
             native("setdel", ["i": i])
         case .finish:
             web.evaluateJavaScript("window.ftAppAction ? window.ftAppAction('finish') : null") { [weak self] _, _ in self?.refreshTimer() }
+        case .openSync:
+            root?.go("settings", sec: "sync")
         case .webStart:
             web.evaluateJavaScript("window.ftAppAction ? window.ftAppAction('start') : null") { [weak self] _, _ in self?.refreshTimer() }
         }

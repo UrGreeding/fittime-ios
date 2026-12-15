@@ -45,10 +45,11 @@ final class TimerViewTests: XCTestCase {
         let t0 = Date(timeIntervalSince1970: 1_765_000_000)
         let at = { (sec: Double) in t0.addingTimeInterval(sec) }
         var push = TimerInfo(title: "推（胸、肩）", ico: "🏋️", est: 1920, hint: "上次 60kg×8 都做满了 → 建议加到 62.5 kg · 最佳 60 kg", ws: 2.5)
-        push.pg = .init(text: "上次（3天前 60kg 3 组 8/8/8）都做满了 → 建议加到 62.5 kg", up: true, w: 62.5, r: 8); push.best = "最佳 60 kg" // App 2.6：单独一行 +「用这个」
+        push.nx = "上斜哑铃卧推"; push.sy = "busy"; push.syt = "同步中" // App 2.7：下一个动作、顶上同步状态
+        push.pg = .init(text: "上次（3天前 60kg 3 组 8/8/8）都做满了 → 建议加到 62.5 kg", short: "上次 8/8/8 做满 → 加到 62.5 kg", up: true, w: 62.5, r: 8); push.best = "最佳 60 kg" // App 2.6：单独一行 +「用这个」
         let row = TimerInfo(title: "推（胸、肩）", ico: "🏋️", est: 1500, hint: "", ws: 1)
         return [
-            Shot(name: "01-开始前", s: s0, now: at(0), info: Self.startInfo),
+            Shot(name: "01-开始前", s: s0, now: at(0), info: Self.startInfo27),
             Shot(name: "02-开始了还没做组", s: st[0], now: at(190), info: push),
             Shot(name: "03-做一组", s: st[10], now: at(51), info: push),
             Shot(name: "04-分左右-左边", s: st[310], now: at(326), info: row),
@@ -62,6 +63,10 @@ final class TimerViewTests: XCTestCase {
         ]
     }
 
+    // App 2.7：开始前训练日下面那行（今天已练一部分）+ 顶上「已同步」
+    static let startInfo27: TimerInfo = {
+        var i = startInfo; i.dh = ["胸 · 肩 · 三头", "日常记今天：推（胸、肩）", "今天已练 4 组，接着练剩下的"]; i.sy = "ok"; i.syt = "已同步"; return i
+    }()
     static let startInfo = TimerInfo(title: "推（胸、肩）", ico: "🏋️", est: 2700, type: "strength",
         types: [.init(id: "strength", name: "力量", ico: "🏋️"), .init(id: "run", name: "跑步", ico: "🏃"), .init(id: "stairs", name: "爬楼", ico: "🪜")],
         day: "push", sug: "push", days: [.init(id: "push", name: "推（胸、肩）"), .init(id: "pull", name: "拉（背、二头）"), .init(id: "legs", name: "腿")])

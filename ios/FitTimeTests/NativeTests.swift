@@ -246,6 +246,28 @@ final class NativeTests: XCTestCase {
         XCTAssertEqual(TimerFace.make(s, info: info, plan: [], now: Date(timeIntervalSince1970: 1_700_000_120)).hint, "旧的一行 · 最佳 60 kg", "老网页：照旧")
     }
 
+    // App 2.7：开始前那行、下一个动作、同步状态
+    func testHints() throws {
+        var info = TimerInfo(title: "推")
+        info.dh = ["胸 · 肩", "今天已练 4 组，接着练剩下的"]; info.nx = "哑铃推举"; info.sy = "err"; info.syt = "离线"
+        let pre = TimerFace.make(OfflineSession.from(session(started: false)), info: info, plan: [], now: Date(timeIntervalSince1970: 1_700_000_000))
+        XCTAssertEqual(pre.hint, "胸 · 肩"); XCTAssertEqual(pre.carry, "今天已练 4 组，接着练剩下的", "今天已练：绿字单独一行")
+        XCTAssertEqual(pre.sync, .red); XCTAssertEqual(pre.syncText, "离线")
+        var rc = info; rc.dh = ["胸 · 肩", "日常记今天：推", "上次：拉（2 天前）"]
+        XCTAssertEqual(TimerFace.make(OfflineSession.from(session(started: false)), info: rc, plan: [], now: Date(timeIntervalSince1970: 1_700_000_000)).hint, "胸 · 肩 · 上次：拉（2 天前）", "日常记今天和顶上重复：不要")
+        let s = try XCTUnwrap(OfflineSession.from(session()))
+        var t = TimerFace.make(s, info: info, plan: [], now: Date(timeIntervalSince1970: 1_700_000_120))
+        XCTAssertEqual([t.hint, t.next], ["下一个：哑铃推举", ""], "2.7：下一个并进小字那行")
+        info.best = "最佳 60 kg"; info.pg = .init(text: "上次（3天前 60kg 3 组 8/8/8）都做满了 → 建议加到 62.5 kg", short: "上次 8/8/8 做满 → 加到 62.5 kg", up: true, w: 62.5, r: 8)
+        t = TimerFace.make(s, info: info, plan: [], now: Date(timeIntervalSince1970: 1_700_000_120))
+        XCTAssertEqual([t.prog, t.hint], ["📈 上次 8/8/8 做满 → 加到 62.5 kg", "最佳 60 kg · 下一个：哑铃推举"], "短的建议一行；最佳和下一个一行")
+        var inSet = s; _ = inSet.apply("setstart", now: Date(timeIntervalSince1970: 1_700_000_200))
+        XCTAssertEqual(TimerFace.make(inSet, info: info, plan: [], now: Date(timeIntervalSince1970: 1_700_000_210)).bottom, "", "做组中圆里不再写总时长（顶上有已练多久）")
+        info.pg = nil; info.best = ""
+        info.syt = ""; info.dh = []; info.nx = ""
+        XCTAssertNil(TimerFace.make(s, info: info, plan: [], now: Date(timeIntervalSince1970: 1_700_000_120)).sync, "老网页：不显示")
+    }
+
     func testOfflineStartAndPause() throws {
         var s = try XCTUnwrap(OfflineSession.from(session(started: false)))
         XCTAssertEqual(s.okActs, ["start"])

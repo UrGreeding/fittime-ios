@@ -26,8 +26,12 @@ struct TimerInfo: Equatable {
     var vn = ""             // 只在看哪台设备的训练
     var pg: Prog?           // App 2.6：加重建议单独一行（📈 加重是绿字）+「用这个」
     var best = ""           // 「最佳 80 kg」（有 pg 时 hint 换成它）
+    var dh: [String] = []   // App 2.7：开始前训练日下面那行（练哪些部位、日常记今天 / 上次、今天已练 N 组）
+    var nx = ""             // 训练中计划里的下一个动作
+    var sy = ""             // 同步状态：ok / busy / err / ""（本机）
+    var syt = ""            // 「已同步」「同步中」「离线」「本机」
 
-    struct Prog: Equatable { var text = ""; var up = false; var w = 0.0, r = 0.0 }
+    struct Prog: Equatable { var text = ""; var short = ""; var up = false; var w = 0.0, r = 0.0 }
 
     struct Choice: Equatable, Hashable { var id: String; var name: String; var ico = "" }
     struct Room: Equatable { var code = "", turn = ""; var mine = false, tog = false; var ahead = 0 }
@@ -47,9 +51,10 @@ struct TimerInfo: Equatable {
                          rm: (d["rm"] as? [String: Any]).map { r in Room(code: r["code"] as? String ?? "", turn: r["turn"] as? String ?? "", mine: (r["mine"] as? Bool) ?? false,
                                                                           tog: (r["tog"] as? Bool) ?? false, ahead: (r["ahead"] as? NSNumber)?.intValue ?? 0) },
                          rc: (d["rc"] as? Bool) ?? false, vn: d["vn"] as? String ?? "",
-                         pg: (d["pg"] as? [String: Any]).flatMap { p in (p["t"] as? String).map { Prog(text: $0, up: (p["up"] as? Bool) ?? false,
+                         pg: (d["pg"] as? [String: Any]).flatMap { p in (p["t"] as? String).map { Prog(text: $0, short: p["s"] as? String ?? "", up: (p["up"] as? Bool) ?? false,
                                                                     w: (p["w"] as? NSNumber)?.doubleValue ?? 0, r: (p["r"] as? NSNumber)?.doubleValue ?? 0) } },
-                         best: d["best"] as? String ?? "")
+                         best: d["best"] as? String ?? "", dh: (d["dh"] as? [Any] ?? []).compactMap { $0 as? String },
+                         nx: d["nx"] as? String ?? "", sy: (d["sy"] as? [String: Any])?["s"] as? String ?? "", syt: (d["sy"] as? [String: Any])?["t"] as? String ?? "")
     }
 }
 
@@ -72,6 +77,7 @@ enum TimerCommand: Equatable {
     case room(String)       // 一起练：轮到我（take）
     case panel(Bool)        // 计划面板开 / 关（网页那块整个展开）
     case openPanel          // 还没有当前动作：打开计划面板选一个
+    case openSync           // 点顶上的同步状态：去设置的「云端同步」
 }
 
 /// 计时页这一刻要显示的全部内容：由训练状态 + 时间算出来（纯逻辑，单元测试直接测，界面只管画）
@@ -95,6 +101,10 @@ struct TimerFace: Equatable {
     var prog = ""               // 加重建议（网页 #exProg）：「📈 上次……都做满了 → 建议加到 62.5 kg」
     var progUp = false          // 建议加重：绿字（保持：橙字）
     var useProg: Button?        // 输入的不是建议的数：「用这个」
+    var next = ""               // 「下一个动作：哑铃推举」（老网页；2.7 起并进 hint：「最佳 60 kg · 下一个：哑铃推举」）
+    var carry = ""              // 开始前：「今天已练 4 组，接着练剩下的」（绿字单独一行）
+    var sync: Tint?             // 顶上同步状态的点（nil = 不显示）
+    var syncText = ""
     var adds = false            // +10 / +20 / +30 秒
     var main: Button?
     var row: [Button] = []
@@ -108,7 +118,7 @@ struct TimerFace: Equatable {
     static func == (a: TimerFace, b: TimerFace) -> Bool {
         a.subtitle == b.subtitle && a.ring == b.ring && a.progress == b.progress && a.hue == b.hue && a.inner == b.inner && a.innerText == b.innerText && a.bigTint == b.bigTint && a.top == b.top && a.big == b.big && a.bottom == b.bottom
             && a.dim == b.dim && a.cardTitle == b.cardTitle && a.cardCount == b.cardCount && a.weight == b.weight && a.reps == b.reps
-            && a.hint == b.hint && a.prog == b.prog && a.progUp == b.progUp && a.useProg == b.useProg && a.adds == b.adds && a.main == b.main && a.row == b.row && a.link == b.link
+            && a.hint == b.hint && a.prog == b.prog && a.progUp == b.progUp && a.useProg == b.useProg && a.next == b.next && a.carry == b.carry && a.sync == b.sync && a.syncText == b.syncText && a.adds == b.adds && a.main == b.main && a.row == b.row && a.link == b.link
             && a.footLeft == b.footLeft && a.footRight == b.footRight && a.sum == b.sum && a.roomLine == b.roomLine && a.take == b.take && a.ro == b.ro
     }
 
@@ -130,6 +140,7 @@ struct TimerFace: Equatable {
         var f = TimerFace()
         let title = info.title.isEmpty ? (s?.name ?? "") : info.title
         f.sum = info.sum
+        if !info.syt.isEmpty { f.syncText = info.syt; f.sync = ["ok": .green, "busy": .orange, "err": .red][info.sy] ?? .gray }
         if let r = info.rm {
             f.roomLine = "👥 房间 \(r.code) · " + (!r.tog ? "等朋友加入" : r.mine ? "轮到你了" : "轮到：\(r.turn)" + (r.ahead > 1 ? " · 你前面还有 \(r.ahead) 人" : ""))
             f.take = r.tog && !r.mine
@@ -147,6 +158,11 @@ struct TimerFace: Equatable {
                 f.cardTitle = "😌 今天休息"; f.cardCount = ""
                 f.hint = "日常记今天休息（\(info.rw.isEmpty ? "休息日" : info.rw)），不用练。还是要练就在下面选一天"
                 f.main = nil
+            }
+            if !info.restDay && !info.dh.isEmpty { // 网页训练日下面那行：部位 · 上次练的；「日常记今天」和顶上重复不要；今天已练的绿字单独一行
+                let parts = info.dh.filter { !$0.hasPrefix("日常记今天") }
+                f.carry = parts.first { $0.contains("今天已练") } ?? ""
+                f.hint = parts.filter { !$0.contains("今天已练") }.joined(separator: " · ")
             }
             if info.all && info.type == "strength" { f.footLeft = "计划和模板 ›" } // 换分化方案、模板、改计划、选别的动作
             return f
@@ -174,7 +190,7 @@ struct TimerFace: Equatable {
             f.progress = min(1, Double(el) / Double(max(1, prevD ?? cur?.sec ?? 60)))
             f.top = s.strength ? setName + (cur?.lr == true ? (s.sideAt == nil ? " · 左边" : " · 右边") : "") : setName
             f.big = clock(el)
-            f.bottom = prevD.map { "上\(unit) \(clock($0))" } ?? "总时长 \(clock(total))"
+            f.bottom = prevD.map { "上\(unit) \(clock($0))" } ?? "" // 已练多久顶上有了，不重复
         case "rest":
             let el = total - (s.lastT ?? 0), len = s.lastRest
             if len > 0 {
@@ -187,7 +203,7 @@ struct TimerFace: Equatable {
                 f.big = left >= 0 ? clock(left) : "+" + clock(-left)
                 f.bottom = "共 \(clock(len))"
             } else {
-                f.top = "已休息"; f.big = clock(el); f.bottom = "总时长 \(clock(total))"
+                f.top = "已休息"; f.big = clock(el); f.bottom = ""
             }
             if let r = info.rm, r.tog { // 一起练：休息到轮到我为止（和网页一样）
                 f.hue = nil; f.bigTint = r.mine ? .green : nil
@@ -227,9 +243,13 @@ struct TimerFace: Equatable {
                 f.weight = c.w > 0 ? "\(num(c.w)) kg" : (c.k == "b" || st ? "自重" : "0 kg")
                 f.reps = c.r > 0 ? "\(num(c.r)) \(st ? "秒" : "次")" : "— \(st ? "秒" : "次")"
                 f.hint = info.hint
+                if !info.nx.isEmpty && phase != "fin" { f.next = "下一个动作：\(info.nx)" }
+                if info.pg != nil || !info.best.isEmpty || !info.dh.isEmpty || !info.syt.isEmpty { // 2.7 的网页：最佳和下一个并成一行
+                    f.hint = [info.pg == nil ? info.hint : info.best, f.next.isEmpty ? "" : "下一个：\(info.nx)"].filter { !$0.isEmpty }.joined(separator: " · ")
+                    f.next = ""
+                }
                 if let p = info.pg {
-                    f.hint = info.best
-                    f.prog = (p.up ? "📈 " : "") + p.text; f.progUp = p.up
+                    f.prog = (p.up ? "📈 " : "") + (p.short.isEmpty ? p.text : p.short); f.progUp = p.up
                     if (p.w != c.w || p.r != c.r) && s.can(.edit(w: p.w, r: p.r)) { f.useProg = Button(title: "用这个", cmd: .act(.edit(w: p.w, r: p.r)), tint: .blue) }
                 }
             }
