@@ -211,6 +211,41 @@ final class NativeTests: XCTestCase {
         XCTAssertTrue(s.finished); XCTAssertEqual(s.extra?.setNo, 3); XCTAssertEqual(s.done?.count, 4)
     }
 
+    // 控制中心 / 操作按钮的「下一步」（App 2.6）
+    func testNextAct() throws {
+        let t0 = Date(timeIntervalSince1970: 1_700_000_000)
+        var s = try XCTUnwrap(OfflineSession.from(session(started: false)))
+        XCTAssertEqual(s.nextAct, .start, "没开始：开始训练")
+        s = try XCTUnwrap(OfflineSession.from(session()))
+        XCTAssertEqual(s.nextAct, .setstart, "休息中：开始这组")
+        _ = s.apply("setstart", now: t0.addingTimeInterval(200))
+        XCTAssertEqual(s.nextAct, .lap, "做组中（不分左右）：记一组")
+        _ = s.apply("lap", now: t0.addingTimeInterval(240)); _ = s.apply("lap", now: t0.addingTimeInterval(300))
+        _ = s.apply("setstart", now: t0.addingTimeInterval(420))
+        XCTAssertEqual(s.nextAct, .side, "分左右的左边：换右边")
+        _ = s.apply("side", now: t0.addingTimeInterval(450))
+        XCTAssertEqual(s.nextAct, .lap, "右边：记一组")
+        _ = s.apply("pause", now: t0.addingTimeInterval(460))
+        XCTAssertEqual(s.nextAct, .resume, "暂停中：继续")
+        s.ro = true
+        XCTAssertNil(s.nextAct, "只在看别的设备：不做")
+    }
+
+    // 加重建议单独一行（App 2.6）：网页给 pg 时 hint 只剩「最佳」，数不一样才有「用这个」（= 改重量次数）
+    func testProgLine() throws {
+        let s = try XCTUnwrap(OfflineSession.from(session()))
+        var info = TimerInfo(title: "推", hint: "旧的一行 · 最佳 60 kg")
+        info.pg = .init(text: "上次都做满了 → 建议加到 62.5 kg", up: true, w: 62.5, r: 8); info.best = "最佳 60 kg"
+        var f = TimerFace.make(s, info: info, plan: [], now: Date(timeIntervalSince1970: 1_700_000_120))
+        XCTAssertEqual(f.prog, "📈 上次都做满了 → 建议加到 62.5 kg"); XCTAssertTrue(f.progUp); XCTAssertEqual(f.hint, "最佳 60 kg")
+        XCTAssertEqual(f.useProg?.cmd, .act(.edit(w: 62.5, r: 8)))
+        info.pg = .init(text: "差一点 → 保持 60 kg", up: false, w: 60, r: 8)
+        f = TimerFace.make(s, info: info, plan: [], now: Date(timeIntervalSince1970: 1_700_000_120))
+        XCTAssertFalse(f.progUp); XCTAssertNil(f.useProg, "已经是建议的数：不放「用这个」")
+        info.pg = nil
+        XCTAssertEqual(TimerFace.make(s, info: info, plan: [], now: Date(timeIntervalSince1970: 1_700_000_120)).hint, "旧的一行 · 最佳 60 kg", "老网页：照旧")
+    }
+
     func testOfflineStartAndPause() throws {
         var s = try XCTUnwrap(OfflineSession.from(session(started: false)))
         XCTAssertEqual(s.okActs, ["start"])

@@ -205,14 +205,6 @@ struct TimerView: View {
                 }
                 .accessibilityLabel("专注模式")
             }
-            Menu {
-                Button { m.send(.web) } label: { Label("这次用网页的计时页", systemImage: "safari") }
-                Button { m.send(.alwaysWeb) } label: { Label("一直用网页的（点两下「计时」换回来）", systemImage: "arrow.uturn.backward") }
-            } label: {
-                Image(systemName: "ellipsis").font(.body.weight(.semibold)).frame(width: 40, height: 40)
-                    .background(Color(.systemGray5), in: Circle())
-            }
-            .accessibilityLabel("更多")
         }
         .padding(.top, compact ? 8 : 39)
     }
@@ -275,6 +267,19 @@ struct TimerView: View {
                 HStack(spacing: 10) {
                     WeightStepper(m: m, value: w, weight: true)
                     WeightStepper(m: m, value: r, weight: false)
+                }
+            }
+            if !f.prog.isEmpty {
+                HStack(alignment: .center, spacing: 10) {
+                    Text(f.prog).font(.footnote).foregroundColor(f.progUp ? .green : .orange).fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if let b = f.useProg {
+                        SwiftUI.Button { m.send(b.cmd) } label: {
+                            Text(b.title).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 34)
+                                .background(Color.accentColor.opacity(0.15), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        }
+                        .buttonStyle(.plain).foregroundColor(.accentColor)
+                    }
                 }
             }
             if !f.hint.isEmpty { Text(f.hint).font(.footnote).foregroundColor(.secondary).lineLimit(2) }

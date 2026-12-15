@@ -62,7 +62,54 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
         load()
     }
 
-    private func load() { web.load(URLRequest(url: server)) }
+    private func load() { offline = false; web.load(URLRequest(url: server)) }
+
+    // MARK: 离开家也能用（App 2.6）：联网时把整页网页（/app-offline.html）存到手机里；连不上服务器时用它打开，
+    // 网址还当作服务器的地址（本机存的训练、设置照样读得到），照常练、照常记；回到前台能连上了（又没在训练）就换回真的网页同步
+
+    private(set) var offline = false
+    private var offlineTimer: Timer?
+    private static var offlineFile: URL? {
+        try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true).appendingPathComponent("offline.html")
+    }
+    private static let offlineServerKey = "offline.server"
+
+    /// 网页正常打开后：存一份最新的整页（服务器老、没有这个地址就算了）
+    private func saveOffline() {
+        guard !offline, let file = Self.offlineFile else { return }
+        let src = server
+        var req = URLRequest(url: src.appendingPathComponent("app-offline.html")); req.timeoutInterval = 20; req.cachePolicy = .reloadIgnoringLocalCacheData
+        URLSession.shared.dataTask(with: req) { data, resp, _ in
+            guard (resp as? HTTPURLResponse)?.statusCode == 200, let data = data, data.count > 10_000,
+                  let html = String(data: data, encoding: .utf8), html.contains("ft-offline") else { return }
+            try? data.write(to: file, options: .atomic)
+            UserDefaults.standard.set(src.absoluteString, forKey: Self.offlineServerKey)
+        }.resume()
+    }
+
+    /// 连不上：有存的那份（同一个服务器的）就用它打开，返回 true
+    private func openOffline() -> Bool {
+        guard !offline, let file = Self.offlineFile, UserDefaults.standard.string(forKey: Self.offlineServerKey) == server.absoluteString,
+              let html = try? String(contentsOf: file, encoding: .utf8) else { return false }
+        offline = true
+        web.loadSimulatedRequest(URLRequest(url: server), responseHTML: html)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            self?.root?.toast("没连上家里的服务器，先用手机里存的 FitTime；能连上时自动同步")
+        }
+        offlineTimer?.invalidate()
+        offlineTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in self?.tryOnline() }
+        return true
+    }
+
+    /// 离线中：服务器能连上了、又没在训练，换回真的网页（本机记的会同步上去）
+    private func tryOnline() {
+        guard offline, root?.model.session?.started != true else { return }
+        var req = URLRequest(url: server.appendingPathComponent("api/health")); req.timeoutInterval = 5; req.cachePolicy = .reloadIgnoringLocalCacheData
+        URLSession.shared.dataTask(with: req) { [weak self] _, resp, _ in
+            guard (resp as? HTTPURLResponse)?.statusCode == 200 else { return }
+            DispatchQueue.main.async { guard let self = self, self.offline else { return }; self.offlineTimer?.invalidate(); self.load() }
+        }.resume()
+    }
 
     // MARK: 切后台 / 锁屏：问网页现在有哪些提醒，排成本机通知；回到前台取消（网页自己响）
 
@@ -79,6 +126,7 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
     }
 
     @objc private func didBecomeActive() {
+        tryOnline()
         app.schedule([])
         UIApplication.shared.isIdleTimerDisabled = awake
         flushPending()
@@ -210,12 +258,10 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
             break // RootController 自己打开计划面板
         case .deleteSet(let i):
             native("setdel", ["i": i])
-        case .alwaysWeb:
-            root?.setAlwaysWeb(true)
         case .finish:
             web.evaluateJavaScript("window.ftAppAction ? window.ftAppAction('finish') : null") { [weak self] _, _ in self?.refreshTimer() }
-        case .web:
-            root?.openWebTimer()
+        case .webStart:
+            web.evaluateJavaScript("window.ftAppAction ? window.ftAppAction('start') : null") { [weak self] _, _ in self?.refreshTimer() }
         }
     }
 
@@ -317,6 +363,7 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
         }
         flushTries = 0; flushPending()
         if pendingAction != nil { actionTries = 0; runPending() }
+        saveOffline()
     }
 
     // MARK: 打开网址：自己服务器的在 App 里，别的（下载、外链）交给 Safari
@@ -343,6 +390,7 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
     private func failed(_ error: Error) {
         let e = error as NSError
         if e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled { return }
+        if !offline && openOffline() { return } // 离开家：用手机里存的那份
         guard presentedViewController == nil else { return }
         let a = UIAlertController(title: "连不上 FitTime 服务器",
                                   message: "\(e.localizedDescription)\n\n确认手机连上了家里的网络（或 ZeroTier），也可以改一下服务器地址：",

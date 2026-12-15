@@ -93,7 +93,9 @@ final class AppState {
     // MARK: 锁屏 / 小组件 / 通知上的按钮：照网页给的「接下来每一组」自己往下走
 
     func run(_ act: String) async -> Bool {
-        guard var s = session, let p = s.apply(act) else { return false }
+        guard var s = session else { return false }
+        let act = act == "next" ? (s.nextAct?.name ?? "") : act // 控制中心 / 操作按钮：做现在该做的那一步
+        guard let p = s.apply(act) else { return false }
         session = s; pending.append(p); persist()
         if act == "lap" { widget.countLap(p.ex) }
         let live = s.live()

@@ -189,6 +189,15 @@ struct OfflineSession: Codable, Equatable {
     func at(_ s: Int) -> Date { Date(timeIntervalSince1970: (startedAt + pausedMs + Double(s) * 1000) / 1000) }
 
     /// 现在能不能做这个（锁屏 / 小组件上的按钮名）
+    /// 控制中心 / 操作按钮的「下一步」（App 2.6）：没开始 → 开始；暂停 → 继续；做组中 → 换右边 / 记一组；休息中 → 开始这组
+    var nextAct: SessionAct? {
+        if ro == true { return nil }
+        if !started { return can(.start) ? .start : nil }
+        if paused { return .resume }
+        for a in setAt != nil ? [SessionAct.side, .lap] : [.setstart, .lap] where can(a) { return a }
+        return nil
+    }
+
     func can(_ act: String) -> Bool { SessionAct(act).map { can($0) } ?? false }
 
     func can(_ a: SessionAct) -> Bool {

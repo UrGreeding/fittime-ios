@@ -22,9 +22,7 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
     private(set) var tabIndex = 0
     private(set) var nativeTabs = false
     /// 点了「还没做成原生的」：计时标签先显示网页的计时页，再点一下计时标签回原生
-    private var webTimer = false
     /// 菜单里选了「一直用网页的计时页」（点两下底部「计时」换回来）
-    private(set) var alwaysWeb = UserDefaults.standard.bool(forKey: "timer.web")
     /// 现在弹着的网页弹窗（翻译成原生的），按打开顺序
     private var shown: [(id: String, vc: UIViewController)] = []
     private var syncing = false
@@ -36,6 +34,7 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
 
     @MainActor init(web: UIViewController) {
         self.web = web
+        UserDefaults.standard.removeObject(forKey: "timer.web") // 2.6 起没有「一直用网页的」了
         let m = TimerModel()
         model = m
         host = UIHostingController(rootView: TimerView(m: m))
@@ -142,13 +141,12 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
         model.session = session
         if let i = info { model.info = i }
         model.plan = plan
-        if session == nil || session?.started == false { webTimer = false }
         refresh()
     }
 
     /// 计时标签上显示原生页吗
     var showsNative: Bool {
-        guard nativeTabs, tabIndex == 0, !webTimer, !alwaysWeb else { return false }
+        guard nativeTabs, tabIndex == 0 else { return false }
         guard model.info.all || (!model.info.room && !model.info.viewing) else { return false }
         return model.session != nil || pages.ready // 1.8：结束面板填着、日常记今天休息时也是原生页（面板盖在上面）
     }
@@ -188,7 +186,6 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
     }
 
     func tabBar(_ tabBar: UITabBar, didSelect item: UITabBarItem) {
-        if item.tag == 0 && tabIndex == 0 { webTimer = false; setAlwaysWeb(false) } // 再点一下计时：回原生
         if item.tag == 3 && tabIndex == 3 { pages.setPath = [] }                      // 再点一下设置：回一级
         select(item.tag, tellWeb: true)
     }
@@ -198,19 +195,6 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
         guard let i = Self.views.firstIndex(of: v) else { return }
         if i == 3 { pages.setPath = sec.isEmpty ? [] : [sec] }
         select(i, tellWeb: true)
-    }
-
-    /// 计时页上「还没做成原生的」：打开网页的计时页
-    func openWebTimer() {
-        webTimer = true; tabIndex = 0; bar.selectedItem = bar.items?.first
-        wvc?.show("timer")
-        refresh()
-    }
-
-    func setAlwaysWeb(_ on: Bool) {
-        alwaysWeb = on; UserDefaults.standard.set(on, forKey: "timer.web")
-        if on { wvc?.show("timer") }
-        refresh()
     }
 
     func setLight(_ light: Bool) {

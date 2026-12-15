@@ -24,6 +24,10 @@ struct TimerInfo: Equatable {
     var rm: Room?           // 在「一起练」的房间里
     var rc = false          // 可以开房间 / 加入（网页上有「一起练」卡片）
     var vn = ""             // 只在看哪台设备的训练
+    var pg: Prog?           // App 2.6：加重建议单独一行（📈 加重是绿字）+「用这个」
+    var best = ""           // 「最佳 80 kg」（有 pg 时 hint 换成它）
+
+    struct Prog: Equatable { var text = ""; var up = false; var w = 0.0, r = 0.0 }
 
     struct Choice: Equatable, Hashable { var id: String; var name: String; var ico = "" }
     struct Room: Equatable { var code = "", turn = ""; var mine = false, tog = false; var ahead = 0 }
@@ -42,7 +46,10 @@ struct TimerInfo: Equatable {
                          all: (d["all"] as? Bool) ?? false, sum: d["sum"] as? String ?? "", rw: d["rw"] as? String ?? "", auth: d["auth"] as? String ?? "",
                          rm: (d["rm"] as? [String: Any]).map { r in Room(code: r["code"] as? String ?? "", turn: r["turn"] as? String ?? "", mine: (r["mine"] as? Bool) ?? false,
                                                                           tog: (r["tog"] as? Bool) ?? false, ahead: (r["ahead"] as? NSNumber)?.intValue ?? 0) },
-                         rc: (d["rc"] as? Bool) ?? false, vn: d["vn"] as? String ?? "")
+                         rc: (d["rc"] as? Bool) ?? false, vn: d["vn"] as? String ?? "",
+                         pg: (d["pg"] as? [String: Any]).flatMap { p in (p["t"] as? String).map { Prog(text: $0, up: (p["up"] as? Bool) ?? false,
+                                                                    w: (p["w"] as? NSNumber)?.doubleValue ?? 0, r: (p["r"] as? NSNumber)?.doubleValue ?? 0) } },
+                         best: d["best"] as? String ?? "")
     }
 }
 
@@ -50,7 +57,7 @@ struct TimerInfo: Equatable {
 enum TimerCommand: Equatable {
     case act(SessionAct)
     case finish             // 结束：交给网页的结束面板
-    case web                // 还没做成原生的（选运动 / 训练日、计划、全部组）：先打开网页的计时页
+    case webStart           // 原生状态机开始不了（少见）：叫网页开始（App 2.6 起不再打开网页的计时页）
     case bump(weight: Bool, up: Bool) // 重量 / 次数 ＋ −（按住连续）：按点的那一刻的值算
     case type               // 点重量次数的数字：直接输入（老写法：弹框，留着兜底）
     case setValue(weight: Bool, v: Double) // 在重量 / 次数框里直接改（App 2.1：点了就是键盘）
@@ -59,7 +66,6 @@ enum TimerCommand: Equatable {
     case pickEx(String)     // 计划面板里换动作（做完的也行）
     case editSet(Int)       // 全部组里改一组（网页的「修改这一组」：重量次数、实际用时、组前休息）
     case deleteSet(Int)     // 删掉一组
-    case alwaysWeb          // 以后都用网页的计时页（再点一下底部「计时」换回来）
     case takeover           // 只在看别的设备：在这台继续
     case login              // 登录提示条：登录 / 只在本机记录
     case localOnly
@@ -86,6 +92,9 @@ struct TimerFace: Equatable {
     var weight: String?         // 「60 kg」「自重」；nil = 不显示重量次数
     var reps: String?
     var hint = ""
+    var prog = ""               // 加重建议（网页 #exProg）：「📈 上次……都做满了 → 建议加到 62.5 kg」
+    var progUp = false          // 建议加重：绿字（保持：橙字）
+    var useProg: Button?        // 输入的不是建议的数：「用这个」
     var adds = false            // +10 / +20 / +30 秒
     var main: Button?
     var row: [Button] = []
@@ -99,7 +108,7 @@ struct TimerFace: Equatable {
     static func == (a: TimerFace, b: TimerFace) -> Bool {
         a.subtitle == b.subtitle && a.ring == b.ring && a.progress == b.progress && a.hue == b.hue && a.inner == b.inner && a.innerText == b.innerText && a.bigTint == b.bigTint && a.top == b.top && a.big == b.big && a.bottom == b.bottom
             && a.dim == b.dim && a.cardTitle == b.cardTitle && a.cardCount == b.cardCount && a.weight == b.weight && a.reps == b.reps
-            && a.hint == b.hint && a.adds == b.adds && a.main == b.main && a.row == b.row && a.link == b.link
+            && a.hint == b.hint && a.prog == b.prog && a.progUp == b.progUp && a.useProg == b.useProg && a.adds == b.adds && a.main == b.main && a.row == b.row && a.link == b.link
             && a.footLeft == b.footLeft && a.footRight == b.footRight && a.sum == b.sum && a.roomLine == b.roomLine && a.take == b.take && a.ro == b.ro
     }
 
@@ -132,7 +141,7 @@ struct TimerFace: Equatable {
             f.cardCount = plan.isEmpty ? "" : "计划 \(plan.count) 个动作 · \(plan.reduce(0) { $0 + $1.sets }) 组"
             if s?.strength == true, let q = s?.current { f.cardTitle = "第一个：\(q.ex)"; f.cardCount = q.tgt ?? "" }
             f.main = Button(title: "开始训练", cmd: .act(.start), tint: .green)
-            if s?.can(.start) != true { f.main = Button(title: "开始训练", cmd: .web, tint: .green) }
+            if s?.can(.start) != true { f.main = Button(title: "开始训练", cmd: .webStart, tint: .green) }
             if info.restDay { // 日常记今天休息：和网页一样写为什么，想练就选一天（选了就能开始）
                 f.top = "今天休息"; f.bottom = ""
                 f.cardTitle = "😌 今天休息"; f.cardCount = ""
@@ -218,6 +227,11 @@ struct TimerFace: Equatable {
                 f.weight = c.w > 0 ? "\(num(c.w)) kg" : (c.k == "b" || st ? "自重" : "0 kg")
                 f.reps = c.r > 0 ? "\(num(c.r)) \(st ? "秒" : "次")" : "— \(st ? "秒" : "次")"
                 f.hint = info.hint
+                if let p = info.pg {
+                    f.hint = info.best
+                    f.prog = (p.up ? "📈 " : "") + p.text; f.progUp = p.up
+                    if (p.w != c.w || p.r != c.r) && s.can(.edit(w: p.w, r: p.r)) { f.useProg = Button(title: "用这个", cmd: .act(.edit(w: p.w, r: p.r)), tint: .blue) }
+                }
             }
         } else {
             f.cardTitle = [info.ico, s.name].filter { !$0.isEmpty }.joined(separator: " ")
@@ -239,7 +253,7 @@ struct TimerFace: Equatable {
             f.main = Button(title: "结束训练", cmd: .finish, tint: .green)
             f.row = s.can(.setstart) ? [Button(title: "再练一组", cmd: .act(.setstart), tint: .gray), pause] : [pause]
         } else {
-            f.main = s.can(.setstart) ? Button(title: "开始第 \(setNo) 组", cmd: .act(.setstart), tint: .blue) : (s.head == nil && info.all ? Button(title: "先选一个动作", cmd: .openPanel, tint: .blue) : Button(title: "填好次数再开始", cmd: s.head != nil ? .type : .web, tint: .gray))
+            f.main = s.can(.setstart) ? Button(title: "开始第 \(setNo) 组", cmd: .act(.setstart), tint: .blue) : (s.head == nil && info.all ? Button(title: "先选一个动作", cmd: .openPanel, tint: .blue) : Button(title: "填好次数再开始", cmd: s.head != nil ? .type : .openPanel, tint: .gray))
             f.row = [pause, finish]
             if s.can(.lap) { f.link = Button(title: "忘了点开始？直接记一组", cmd: .act(.lap), tint: .blue) }
         }

@@ -44,7 +44,8 @@ final class TimerViewTests: XCTestCase {
         let (s0, st) = try walk(0), (_, run) = try walk(1), (_, stairs) = try walk(2)
         let t0 = Date(timeIntervalSince1970: 1_765_000_000)
         let at = { (sec: Double) in t0.addingTimeInterval(sec) }
-        let push = TimerInfo(title: "推（胸、肩）", ico: "🏋️", est: 1920, hint: "上次 60kg×8 都做满了 → 建议加到 62.5 kg · 最佳 60 kg", ws: 2.5)
+        var push = TimerInfo(title: "推（胸、肩）", ico: "🏋️", est: 1920, hint: "上次 60kg×8 都做满了 → 建议加到 62.5 kg · 最佳 60 kg", ws: 2.5)
+        push.pg = .init(text: "上次（3天前 60kg 3 组 8/8/8）都做满了 → 建议加到 62.5 kg", up: true, w: 62.5, r: 8); push.best = "最佳 60 kg" // App 2.6：单独一行 +「用这个」
         let row = TimerInfo(title: "推（胸、肩）", ico: "🏋️", est: 1500, hint: "", ws: 1)
         return [
             Shot(name: "01-开始前", s: s0, now: at(0), info: Self.startInfo),
