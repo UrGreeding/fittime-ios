@@ -48,7 +48,8 @@ struct TimerView: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             // 键盘出来时页面不跟着缩（不然顶上一排、圆环都被压变形）；输入框在卡片里，键盘挡不到
-            TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
+            // 训练中每 0.5 秒刷新；没开始 / 暂停时没有走动的数字，30 秒一次就够（省电：不然开着 App 不练也一直重算整页）
+            TimelineView(.periodic(from: .now, by: Self.tick(m.session))) { ctx in
                 content(m.face(ctx.date))
             }
             .ignoresSafeArea(.keyboard, edges: .bottom)
@@ -80,6 +81,8 @@ struct TimerView: View {
     }
 
     @State private var lastSize: CGSize = .zero
+    static func tick(_ s: OfflineSession?) -> TimeInterval { s?.started == true && s?.paused != true ? 0.5 : 30 }
+
     private func orient(_ size: CGSize?) {
         if let size = size { lastSize = size }
         guard lastSize != .zero else { return }
@@ -352,10 +355,10 @@ struct TimerRing: View {
             if let inner = f.inner {
                 Group {
                     Circle().stroke(Color(.systemGray6), lineWidth: iw)
-                    Circle().trim(from: 0, to: max(0, min(1, inner)))
+                    // 内圈走得慢：不加动画、按千分之一跳（看不出来；加动画会一直按屏幕刷新率重画，费电）
+                    Circle().trim(from: 0, to: (max(0, min(1, inner)) * 1000).rounded() / 1000)
                         .stroke(innerColor, style: StrokeStyle(lineWidth: iw, lineCap: .butt))
                         .rotationEffect(.degrees(-90))
-                        .animation(.linear(duration: 0.5), value: inner)
                     Ticks(n: 6, width: iw).stroke(Color(.systemGroupedBackground), lineWidth: max(2, size * 0.011))
                 }
                 .frame(width: innerSize, height: innerSize)
@@ -713,7 +716,6 @@ struct FocusView: View {
     var onSize: (CGSize) -> Void = { _ in } // 转屏：告诉计时页（横屏自动专注、转回竖屏退出）
     var body: some View {
         GeometryReader { geo in
-            let _ = DispatchQueue.main.async { [s = geo.size] in onSize(s) }
             TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
                 let f = m.face(ctx.date)
                 let w = geo.size.width, h = geo.size.height
@@ -748,6 +750,9 @@ struct FocusView: View {
                     .padding(.bottom, 8)
                 }
             }
+            // 只在尺寸变了（转屏）时报，不是每次刷新都报
+            .onAppear { onSize(geo.size) }
+            .onChange(of: geo.size) { onSize($0) }
         }
         .background(Color(.systemBackground).ignoresSafeArea())
     }

@@ -173,6 +173,16 @@ final class TimerViewTests: XCTestCase {
         XCTAssertEqual(rows.first(where: { $0.title == "单臂哑铃划船 第 1 组" })?.sub, "用时 01:00（左 00:30 右 00:30） · 前面休息 00:50")
     }
 
+    func testTick() throws {
+        XCTAssertEqual(TimerView.tick(nil), 30, "没有训练：30 秒刷新一次")
+        let idle = try XCTUnwrap(OfflineSession.from(["id": 0, "type": "strength", "name": "力量", "strength": true, "startedAt": 0, "pausedMs": 0, "laps": 0, "lastRest": 0, "restSec": 60, "queue": []]))
+        XCTAssertEqual(TimerView.tick(idle), 30, "还没开始：30 秒")
+        var s = idle; s.id = 1_700_000_000_000; s.startedAt = 1_700_000_000_000
+        XCTAssertEqual(TimerView.tick(s), 0.5, "训练中：0.5 秒")
+        s.pausedAt = 1_700_000_100_000
+        XCTAssertEqual(TimerView.tick(s), 30, "暂停：30 秒")
+    }
+
     func testFocusAuto() {
         var a = FocusAuto()
         XCTAssertNil(a.update(phone: true, land: true, started: false, focus: false), "还没开始：横屏不进")
