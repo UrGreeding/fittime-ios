@@ -173,6 +173,29 @@ final class NativeTests: XCTestCase {
                 "lastRest": started ? 90 : 0, "restSec": 60, "queue": q]
     }
 
+    func testSiriText() throws {
+        XCTAssertEqual(SiriText.spoken("60×8"), "60 公斤 8 次")
+        XCTAssertEqual(SiriText.spoken("62.5×10"), "62.5 公斤 10 次")
+        XCTAssertEqual(SiriText.spoken("自重70×8"), "自重70 8 次")
+        XCTAssertEqual(SiriText.dur(45), "45 秒"); XCTAssertEqual(SiriText.dur(70), "1 分 10 秒"); XCTAssertEqual(SiriText.dur(120), "2 分钟")
+        let idle = try XCTUnwrap(OfflineSession.from(session(started: false)))
+        XCTAssertEqual(SiriText.status(idle, title: "推（胸、肩）"), "今天：推（胸、肩），还没开始。")
+        XCTAssertEqual(SiriText.status(nil, restDay: true), "今天是休息日，还没开始训练。")
+        var s = try XCTUnwrap(OfflineSession.from(session()))
+        let t0 = Date(timeIntervalSince1970: 1_700_000_000)
+        XCTAssertEqual(SiriText.status(s, now: t0.addingTimeInterval(120)), "还要休息 1 分 10 秒，下一组杠铃卧推第 2 组，60 公斤 8 次。")
+        XCTAssertEqual(SiriText.status(s, now: t0.addingTimeInterval(195)), "休息够了，开始杠铃卧推第 2 组，60 公斤 8 次。")
+        _ = s.apply("setstart", now: t0.addingTimeInterval(200))
+        XCTAssertEqual(SiriText.status(s, now: t0.addingTimeInterval(210)), "正在做杠铃卧推第 2 组，60 公斤 8 次。")
+        XCTAssertEqual(SiriText.did("lap") + "x", "记好了一组。x")
+        XCTAssertNil(SiriText.blocked(s))
+        s.rm = true
+        XCTAssertEqual(SiriText.blocked(s), "一起练时 Siri 只报状态，请在 App 里点。")
+        s.rm = nil; s.ro = true
+        XCTAssertEqual(SiriText.blocked(s), "这台手机在看别的设备上的训练，Siri 不能操作。")
+        XCTAssertEqual(SiriText.blocked(nil), "FitTime 还没准备好，先打开一次 App。")
+    }
+
     func testOfflineSession() throws {
         var s = try XCTUnwrap(OfflineSession.from(session()))
         let t0 = Date(timeIntervalSince1970: 1_700_000_000)

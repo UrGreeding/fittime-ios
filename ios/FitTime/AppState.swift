@@ -13,6 +13,11 @@ final class AppState {
     private(set) var widget: WidgetData
     private(set) var session: OfflineSession?
     private(set) var pending: [PendingAct]
+    /// 今天的训练日（网页给的计时页标题，例「推（胸、肩）」）：Siri 开始训练前问的时候说
+    var dayTitle: String {
+        get { defaults.string(forKey: "siri.day") ?? "" }
+        set { defaults.set(newValue, forKey: "siri.day") }
+    }
     private let defaults = UserDefaults.standard
 
     private init() {
@@ -33,6 +38,7 @@ final class AppState {
     func pageWidget(_ v: Any?) {
         guard let d = v as? [String: Any], let p = WidgetData.plan(d) else { return }
         if let info = p.info { widget.info = info }
+        if let t = TimerInfo.from(d["t"])?.title, !t.isEmpty { dayTitle = t }
         if pending.isEmpty {
             widget.day = p.day; widget.rest = p.rest; widget.items = p.items
             session = OfflineSession.from(d["s"]); persist()
