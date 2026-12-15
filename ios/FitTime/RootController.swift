@@ -197,10 +197,15 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
         select(i, tellWeb: true)
     }
 
-    func setLight(_ light: Bool) {
-        overrideUserInterfaceStyle = light ? .light : .dark
-        view.window?.overrideUserInterfaceStyle = light ? .light : .dark // 弹出来的面板、提示框也跟着
+    /// follow = 设置里选的是「跟随系统」：不锁深浅色（锁了的话网页问到的「系统是深色还是浅色」就是锁的那个，
+    /// 从深色切回跟随系统会一直切不回来，手机自己变深浅色也不跟；2.9 以前只有重开 App 才对）
+    func setLight(_ light: Bool, follow: Bool = false) {
+        let style = Self.style(light: light, follow: follow)
+        overrideUserInterfaceStyle = style
+        view.window?.overrideUserInterfaceStyle = style // 弹出来的面板、提示框也跟着
     }
+
+    static func style(light: Bool, follow: Bool) -> UIUserInterfaceStyle { follow ? .unspecified : light ? .light : .dark }
 
     // MARK: 网页的弹窗 → 原生的面板 / 提示框（按打开顺序一层盖一层；网页关了这边也关）
 

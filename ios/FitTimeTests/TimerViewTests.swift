@@ -173,6 +173,13 @@ final class TimerViewTests: XCTestCase {
         XCTAssertEqual(rows.first(where: { $0.title == "单臂哑铃划船 第 1 组" })?.sub, "用时 01:00（左 00:30 右 00:30） · 前面休息 00:50")
     }
 
+    func testThemeStyle() {
+        XCTAssertEqual(RootController.style(light: true, follow: true), .unspecified, "跟随系统：不锁，跟着手机变")
+        XCTAssertEqual(RootController.style(light: false, follow: true), .unspecified)
+        XCTAssertEqual(RootController.style(light: true, follow: false), .light)
+        XCTAssertEqual(RootController.style(light: false, follow: false), .dark)
+    }
+
     func testTick() throws {
         XCTAssertEqual(TimerView.tick(nil), 30, "没有训练：30 秒刷新一次")
         let idle = try XCTUnwrap(OfflineSession.from(["id": 0, "type": "strength", "name": "力量", "strength": true, "startedAt": 0, "pausedMs": 0, "laps": 0, "lastRest": 0, "restSec": 60, "queue": []]))

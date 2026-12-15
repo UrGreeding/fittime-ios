@@ -193,7 +193,7 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
             root?.go(d["v"] as? String ?? "", sec: d["sec"] as? String ?? "")
         case "theme":
             light = (d["light"] as? Bool) ?? false
-            root?.setLight(light)
+            root?.setLight(light, follow: (d["mode"] as? String) == "system")
             let bg = light ? Self.lightBg : Self.darkBg
             web.backgroundColor = bg; web.scrollView.backgroundColor = bg; view.window?.backgroundColor = bg
             setNeedsStatusBarAppearanceUpdate()

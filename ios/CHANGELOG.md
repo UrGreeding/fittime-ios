@@ -3,6 +3,12 @@
 App 是个壳：里面打开 FitTime 网页，网页的功能更新不用重新安装。这里只记 App 壳本身的版本（ios/project.yml 的 MARKETING_VERSION）。
 编译发布只在用户要求时：bash scripts/ios-release.sh
 
+## [2.10] - 2026-12-15
+
+### 修复
+
+- **设置里切回「跟随系统」颜色不变、手机变深浅色 App 不跟**（以前要退出重开才对）：以前每次换主题都把窗口锁成深色或浅色，选跟随系统时网页问到的是锁的那个颜色。现在网页（1.35.53 起）告诉 App 选的是跟随系统，App 就不锁（overrideUserInterfaceStyle = .unspecified）。选深色 / 浅色照旧固定。旧网页配新 App、新网页配旧 App 都和原来一样。
+
 ## [2.9] - 2026-12-15
 
 ### 修改
