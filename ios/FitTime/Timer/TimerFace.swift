@@ -77,7 +77,8 @@ enum TimerCommand: Equatable {
     case room(String)       // 一起练：轮到我（take）
     case panel(Bool)        // 计划面板开 / 关（网页那块整个展开）
     case openPanel          // 还没有当前动作：打开计划面板选一个
-    case openSync           // 点顶上的同步状态：去设置的「云端同步」
+    case openSync           // 同步状态菜单里的「同步设置」：去设置的「云端同步」
+    case syncNow            // 同步状态菜单里的「立即同步」（2.12）
 }
 
 /// 计时页这一刻要显示的全部内容：由训练状态 + 时间算出来（纯逻辑，单元测试直接测，界面只管画）
@@ -93,6 +94,7 @@ struct TimerFace: Equatable {
     var innerText = ""          // 圆里最下面一行：「预计还要 24 分钟」「计划全部完成 🏁」
     var bigTint: Tint?          // 大数字的颜色（休息够了：绿）
     var top = "", big = "00:00", bottom = ""
+    var side = ""             // 分左右的动作：「左边」「右边」，在圆里 top 上面单独一行（2.12，以前接在 top 后面会挤出圆）
     var dim = false             // 暂停：数字变暗
     var cardTitle = "", cardCount = ""
     var weight: String?         // 「60 kg」「自重」；nil = 不显示重量次数
@@ -172,7 +174,8 @@ struct TimerFace: Equatable {
         let phase = s.paused ? "paused" : (s.setAt != nil || s.isCont) ? "set" : s.finished ? "fin" : s.laps > 0 ? "rest" : "ready"
         let done = s.done ?? []
         let unit = s.isCont ? "圈" : "组"
-        f.subtitle = "\(title) · " + (s.paused ? "已暂停 \(clock(total))" : "已练 \(clock(total))")
+        let pausedSec = Int(((s.pausedMs + (s.pausedAt.map { now.timeIntervalSince1970 * 1000 - $0 } ?? 0)) / 1000).rounded()) // 暂停总时长（2.12）
+        f.subtitle = "\(title) · 已练 \(clock(total))" // 暂停多久在圆里大字写，这行不重复（有同步标签时放不下）
 
         // 上一组 / 上一圈用了多久：同一个动作最近一组的用时
         let prevD: Int? = {
@@ -188,7 +191,8 @@ struct TimerFace: Equatable {
             let left = s.strength && cur?.lr == true && s.sideAt == nil
             f.ring = left ? .purple : .blue
             f.progress = min(1, Double(el) / Double(max(1, prevD ?? cur?.sec ?? 60)))
-            f.top = s.strength ? setName + (cur?.lr == true ? (s.sideAt == nil ? " · 左边" : " · 右边") : "") : setName
+            f.top = setName
+            if s.strength && cur?.lr == true { f.side = s.sideAt == nil ? "左边" : "右边" }
             f.big = clock(el)
             f.bottom = prevD.map { "上\(unit) \(clock($0))" } ?? "" // 已练多久顶上有了，不重复
         case "rest":
@@ -212,8 +216,9 @@ struct TimerFace: Equatable {
                 f.bottom = r.mine ? "开始第 \(setNo) 组" : "已休息"
             }
         case "paused":
-            f.ring = .orange; f.progress = 1; f.dim = true; f.top = "已暂停"
-            if let a = s.setAt { f.big = clock(total - a); f.bottom = setName } else { f.big = clock(total); f.bottom = "总时长" }
+            // 暂停：大数字是暂停总时长（这次 + 以前暂停过的），下面一行是这组 / 已练多久（2.12）
+            f.ring = .orange; f.progress = 1; f.top = "已暂停"; f.big = clock(pausedSec)
+            f.bottom = s.setAt.map { "\(setName) \(clock(total - $0))" } ?? "已练 \(clock(total))"
         case "fin":
             f.ring = .green; f.progress = 1; f.top = "计划做完了"; f.big = clock(total); f.bottom = "总时长"
         default: // ready
@@ -240,7 +245,8 @@ struct TimerFace: Equatable {
                 f.cardTitle = phase == "rest" ? "下一组：\(c.ex)" : c.ex
                 f.cardCount = c.setOf > 0 ? "第 \(c.setNo) / \(c.setOf) 组" : "第 \(c.setNo) 组"
                 let st = c.k == "s"
-                f.weight = c.w > 0 ? "\(num(c.w)) kg" : (c.k == "b" || st ? "自重" : "0 kg")
+                // 重量 0 就是自重（和网页、全部组一样，不管认不认得这个动作名）；自重动作加的负重写「+10 kg」
+                f.weight = c.w > 0 ? (c.k == "b" ? "+" : "") + "\(num(c.w)) kg" : "自重"
                 f.reps = c.r > 0 ? "\(num(c.r)) \(st ? "秒" : "次")" : "— \(st ? "秒" : "次")"
                 f.hint = info.hint
                 if !info.nx.isEmpty && phase != "fin" { f.next = "下一个动作：\(info.nx)" }

@@ -81,7 +81,7 @@ struct TimerView: View {
     }
 
     @State private var lastSize: CGSize = .zero
-    static func tick(_ s: OfflineSession?) -> TimeInterval { s?.started == true && s?.paused != true ? 0.5 : 30 }
+    static func tick(_ s: OfflineSession?) -> TimeInterval { s?.started != true ? 30 : s?.paused == true ? 1 : 0.5 } // 暂停：每秒走暂停总时长
 
     private func orient(_ size: CGSize?) {
         if let size = size { lastSize = size }
@@ -201,26 +201,32 @@ struct TimerView: View {
             }
             }
             Spacer()
-            if let c = f.sync { syncPill(f.syncText, c) }
-            if m.session?.started == true && !f.ro {
-                Button { focus = true } label: {
-                    Image(systemName: "arrow.up.left.and.arrow.down.right").font(.body.weight(.semibold)).frame(width: 40, height: 40)
-                        .background(Color(.systemGray5), in: Circle())
+            HStack(alignment: .center, spacing: 8) { // 同步和专注按钮一样高、在一条线上（2.12）
+                if let c = f.sync { syncPill(f.syncText, c) }
+                if m.session?.started == true && !f.ro {
+                    Button { focus = true } label: {
+                        Image(systemName: "arrow.up.left.and.arrow.down.right").font(.body.weight(.semibold)).frame(width: 36, height: 36)
+                            .background(Color(.systemGray5), in: Circle())
+                    }
+                    .accessibilityLabel("专注模式")
                 }
-                .accessibilityLabel("专注模式")
             }
+            .padding(.top, compact ? 0 : 3)
         }
         .padding(.top, compact ? 8 : 39)
     }
 
-    /// 顶上的同步状态（和网页顶栏一样：点 + 字），点了去设置的「云端同步」
+    /// 顶上的同步状态（和网页顶栏一样：点 + 字）。点了是个小菜单：立即同步 / 同步设置（2.12，以前直接跳设置）
     private func syncPill(_ t: String, _ c: TimerFace.Tint) -> some View {
-        Button { m.send(.openSync) } label: {
+        Menu {
+            Button { m.send(.syncNow) } label: { Label("立即同步", systemImage: "arrow.triangle.2.circlepath") }
+            Button { m.send(.openSync) } label: { Label("同步设置", systemImage: "gearshape") }
+        } label: {
             HStack(spacing: 6) {
                 Circle().fill(c == .green ? Color.green : c == .orange ? Color.orange : c == .red ? Color.red : Color.gray).frame(width: 8, height: 8)
                 Text(t).font(.footnote.weight(.medium)).foregroundColor(.secondary).lineLimit(1)
             }
-            .padding(.horizontal, 12).frame(height: 32)
+            .padding(.horizontal, 12).frame(height: 36)
             .background(Color(.systemGray5), in: Capsule())
         }
         .buttonStyle(.plain)
@@ -230,7 +236,7 @@ struct TimerView: View {
     /// 圆环大小：多了一行（顶上三个数、一起练、登录提示）就小一点，整页不挤
     private func ringSize(_ f: TimerFace) -> CGFloat {
         let started = m.session?.started == true
-        if !started { return !m.info.auth.isEmpty ? 140 : 168 } // 还没开始：圆里只有「还没开始 00:00」，小一点给下面的卡片让地方（2.7）
+        if !started { return !m.info.auth.isEmpty ? 176 : 208 } // 2.12：大一点 // 还没开始：圆里只有「还没开始 00:00」，小一点给下面的卡片让地方（2.7）
         var s: CGFloat = !f.sum.isEmpty ? 220 : 236
         if !f.roomLine.isEmpty { s -= started ? 24 : 12 }
         if !m.info.auth.isEmpty && !started { s = min(s, 200) }
@@ -364,6 +370,7 @@ struct TimerRing: View {
                 .frame(width: innerSize, height: innerSize)
             }
             VStack(spacing: 3) {
+                if !f.side.isEmpty { Text(f.side).font(.system(size: size * 0.058, weight: .semibold)).foregroundColor(f.ring.color).lineLimit(1) }
                 Text(f.top).font(.system(size: size * 0.064)).foregroundColor(.secondary).lineLimit(1).minimumScaleFactor(0.7)
                 Text(f.big)
                     .font(.system(size: big, weight: .bold, design: .rounded)).monospacedDigit()
@@ -714,6 +721,7 @@ struct FocusView: View {
     @ObservedObject var m: TimerModel
     var close: () -> Void = {}
     var onSize: (CGSize) -> Void = { _ in } // 转屏：告诉计时页（横屏自动专注、转回竖屏退出）
+    @State private var editing = false // 点「这组 60 kg × 8」：小面板里 − ＋ 改重量次数（2.12）
     var body: some View {
         GeometryReader { geo in
             TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
@@ -777,8 +785,18 @@ struct FocusView: View {
                 HStack(spacing: 10) {
                     if !f.cardCount.isEmpty { Text(f.cardCount).foregroundColor(.secondary) }
                     if let w = f.weight, let r = f.reps {
-                        Text("这组 \(w) × \(r)").fontWeight(.bold).padding(.horizontal, 14).padding(.vertical, 5)
+                        let canEdit = m.session?.started == true && !f.ro
+                        Button { editing = true } label: {
+                            HStack(spacing: 6) {
+                                Text("这组 \(w) × \(r)").fontWeight(.bold)
+                                if canEdit { Image(systemName: "pencil").font(.system(size: 14, weight: .semibold)).foregroundColor(.secondary) }
+                            }
+                            .padding(.horizontal, 14).padding(.vertical, 5)
                             .background(Color(.systemGray5), in: Capsule())
+                        }
+                        .buttonStyle(.plain).disabled(!canEdit)
+                        .accessibilityLabel("改这组的重量次数")
+                        .sheet(isPresented: $editing) { FocusEdit(m: m) }
                     }
                 }
                 .font(.system(size: 18)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
@@ -847,4 +865,44 @@ struct FocusAuto: Equatable {
     }
     /// 点了「退出专注模式」
     mutating func closed() { if entered { entered = false; declined = true } }
+}
+
+/// 专注模式里改这一组的重量次数（2.12）：两行 − 数字 ＋，和计时页的 ＋ − 一样（按一下一档），改了马上生效；「完成」关掉
+struct FocusEdit: View {
+    @ObservedObject var m: TimerModel
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+            let f = m.face(ctx.date)
+            VStack(spacing: 18) {
+                HStack {
+                    Text("这一组").font(.headline)
+                    Spacer()
+                    Button("完成") { dismiss() }.font(.body.weight(.semibold))
+                }
+                Text(m.session?.head?.ex ?? f.cardTitle).font(.title3.bold()).lineLimit(1).minimumScaleFactor(0.7)
+                row("重量", f.weight ?? "", weight: true)
+                row(f.reps?.hasSuffix("秒") == true ? "时长" : "次数", f.reps ?? "", weight: false)
+            }
+            .padding(20)
+        }
+        .presentationDetents([.height(300)])
+    }
+    private func row(_ name: String, _ v: String, weight: Bool) -> some View {
+        HStack(spacing: 12) {
+            Text(name).font(.body).foregroundColor(.secondary).frame(width: 44, alignment: .leading)
+            step("minus", weight: weight, up: false)
+            Text(v).font(.system(size: 26, weight: .bold, design: .rounded)).monospacedDigit()
+                .frame(maxWidth: .infinity).lineLimit(1).minimumScaleFactor(0.6)
+            step("plus", weight: weight, up: true)
+        }
+    }
+    private func step(_ icon: String, weight: Bool, up: Bool) -> some View {
+        Button { m.send(.bump(weight: weight, up: up)) } label: {
+            Image(systemName: icon).font(.system(size: 20, weight: .bold)).frame(width: 56, height: 48)
+                .background(Color(.systemGray5), in: RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel((up ? "加" : "减") + (weight ? "重量" : "次数"))
+    }
 }

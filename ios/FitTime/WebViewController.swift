@@ -209,11 +209,10 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
 
     func perform(_ act: String?) {
         guard let act = act, act != "open" else { return }
-        Task { @MainActor in
-            if await app.run(act) { flushPending(); return }
-            pendingAction = act; actionTries = 0
-            runPending()
-        }
+        // 小组件 / 实时活动 / 灵动岛 / 通知点进来：只用 App 自己的状态机（和锁屏按钮同一套），不再叫后台网页去点它的按钮（2.12）。
+        // 刚打开 App、训练状态还没读到时等一下再做（最多 10 秒）；做不了就只是打开计时页
+        pendingAction = act; actionTries = 0
+        runPending()
     }
 
     // MARK: 原生计时页（App 1.7）：点了什么先照「接下来每一组」算出要交给网页的操作，网页记下后马上要一份最新状态
@@ -265,6 +264,10 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
             web.evaluateJavaScript("window.ftAppAction ? window.ftAppAction('finish') : null") { [weak self] _, _ in self?.refreshTimer() }
         case .openSync:
             root?.go("settings", sec: "sync")
+        case .syncNow:
+            web.evaluateJavaScript("window.ftNative ? window.ftNative('sync') : false") { [weak self] v, _ in
+                if (v as? Bool) != true { self?.root?.go("settings", sec: "sync") } // 老网页：没有立即同步就去设置
+            }
         case .webStart:
             web.evaluateJavaScript("window.ftAppAction ? window.ftAppAction('start') : null") { [weak self] _, _ in self?.refreshTimer() }
         }
@@ -355,9 +358,13 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
     private func runPending() {
         guard let act = pendingAction else { return }
         actionTries += 1
-        web.evaluateJavaScript("window.ftAppAction ? window.ftAppAction('\(act)') : null") { [weak self] v, _ in
-            guard let self = self, self.pendingAction == act else { return }
-            if v is Bool || self.actionTries >= 20 { self.pendingAction = nil; return }
+        Task { @MainActor in
+            guard self.pendingAction == act else { return }
+            if self.app.session != nil || self.actionTries >= 20 {
+                self.pendingAction = nil
+                if await self.app.run(act) { self.flushPending() }
+                return
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.runPending() }
         }
     }

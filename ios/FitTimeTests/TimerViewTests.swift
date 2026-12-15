@@ -78,12 +78,13 @@ final class TimerViewTests: XCTestCase {
         XCTAssertEqual([f(1).top, f(1).big, f(1).main?.title], ["准备第 1 组", "03:10", "开始第 1 组"])
         XCTAssertEqual([f(2).top, f(2).big, f(2).main?.title, f(2).weight, f(2).reps], ["第 1 组 · 杠铃卧推", "00:41", "做完，记一组", "60 kg", "8 次"])
         XCTAssertEqual(f(2).ring, .blue)
-        XCTAssertEqual([f(3).top, f(3).main?.title], ["第 1 组 · 单臂哑铃划船 · 左边", "换右边"]); XCTAssertEqual(f(3).ring, .purple)
+        XCTAssertEqual([f(3).top, f(3).side, f(3).main?.title], ["第 1 组 · 单臂哑铃划船", "左边", "换右边"]); XCTAssertEqual(f(3).ring, .purple)
+        XCTAssertEqual(f(2).side, "", "不分左右：没有左右那行")
         // 45 秒记的第 1 组，休息 90 + 多加 30 秒，第 100 秒：还剩 65 秒
         XCTAssertEqual([f(4).top, f(4).big, f(4).bottom, f(4).cardTitle, f(4).main?.title], ["休息还剩", "01:05", "共 02:00", "下一组：杠铃卧推", "开始第 2 组"])
         XCTAssertTrue(f(4).adds); XCTAssertEqual(f(4).link?.title, "忘了点开始？直接记一组")
         XCTAssertEqual([f(5).top, f(5).big], ["休息够了", "+00:15"]); XCTAssertEqual(f(5).ring, .green); XCTAssertEqual(f(5).bigTint, .green)
-        XCTAssertEqual([f(6).top, f(6).main?.title], ["已暂停", "继续"]); XCTAssertTrue(f(6).dim); XCTAssertEqual(f(6).row.map { $0.title }, ["结束"])
+        XCTAssertEqual([f(6).top, f(6).main?.title], ["已暂停", "继续"]); XCTAssertFalse(f(6).subtitle.contains("暂停"), f(6).subtitle); XCTAssertEqual(f(6).row.map { $0.title }, ["结束"])
         XCTAssertEqual([f(7).top, f(7).main?.title, f(7).cardTitle], ["计划做完了", "结束训练", "今天的计划做完了"])
         XCTAssertEqual(f(7).row.map { $0.title }, ["再练一组", "暂停"])
         XCTAssertEqual([f(8).top, f(8).main?.title, f(8).cardTitle], ["第 2 圈", "记一圈", "🏃 跑步"])
@@ -143,6 +144,7 @@ final class TimerViewTests: XCTestCase {
             ("15-专注-做组", st[10], 51, false, { AnyView(FocusView(m: $0)) }),
             ("16-专注-横屏-休息", st[60], 100, true, { AnyView(FocusView(m: $0)) }),
             ("17-专注-横屏-做组", st[10], 51, true, { AnyView(FocusView(m: $0)) }),
+            ("18-专注-改这一组", st[60], 100, false, { AnyView(FocusEdit(m: $0)) }),
         ]
         for (name, s, sec, land, make) in views {
             let m = TimerModel()
@@ -180,6 +182,21 @@ final class TimerViewTests: XCTestCase {
         XCTAssertEqual(RootController.style(light: false, follow: false), .dark)
     }
 
+    // 2.12：暂停时大数字是暂停总时长（以前暂停过的 + 这次）；重量 0 不管动作名都写「自重」；自重动作加负重写「+10 kg」
+    func testPauseAndBodyweight() throws {
+        let t0 = 1_700_000_000_000.0
+        let q: [[String: Any]] = [["ex": "辅助引体", "w": 0, "r": 8, "lr": false, "setNo": 1, "setOf": 3, "rest": 90, "sec": 40, "tgt": ""]]
+        var s = try XCTUnwrap(OfflineSession.from(["id": t0, "type": "strength", "name": "力量", "strength": true, "startedAt": t0, "pausedMs": 60_000,
+                                                   "laps": 0, "lastRest": 0, "restSec": 90, "queue": q]))
+        s.pausedAt = t0 + 600_000 // 第 10 分钟暂停（之前暂停过 1 分钟）
+        let f = TimerFace.make(s, info: TimerInfo(title: "拉"), plan: [], now: Date(timeIntervalSince1970: (t0 + 645_000) / 1000))
+        XCTAssertEqual([f.top, f.big, f.bottom], ["已暂停", "01:45", "已练 09:00"], "暂停总时长 = 60 + 45 秒；已练扣掉暂停")
+        XCTAssertEqual(f.subtitle, "拉 · 已练 09:00")
+        XCTAssertEqual(f.weight, "自重", "重量 0：自重（不认得的动作名也一样）")
+        var b = s; b.pausedAt = nil; b.queue[0].w = 10; b.queue[0].k = "b"
+        XCTAssertEqual(TimerFace.make(b, info: TimerInfo(title: "拉"), plan: [], now: Date(timeIntervalSince1970: (t0 + 645_000) / 1000)).weight, "+10 kg")
+    }
+
     func testTick() throws {
         XCTAssertEqual(TimerView.tick(nil), 30, "没有训练：30 秒刷新一次")
         let idle = try XCTUnwrap(OfflineSession.from(["id": 0, "type": "strength", "name": "力量", "strength": true, "startedAt": 0, "pausedMs": 0, "laps": 0, "lastRest": 0, "restSec": 60, "queue": []]))
@@ -187,7 +204,7 @@ final class TimerViewTests: XCTestCase {
         var s = idle; s.id = 1_700_000_000_000; s.startedAt = 1_700_000_000_000
         XCTAssertEqual(TimerView.tick(s), 0.5, "训练中：0.5 秒")
         s.pausedAt = 1_700_000_100_000
-        XCTAssertEqual(TimerView.tick(s), 30, "暂停：30 秒")
+        XCTAssertEqual(TimerView.tick(s), 1, "暂停：每秒（走暂停总时长）")
     }
 
     func testFocusAuto() {
