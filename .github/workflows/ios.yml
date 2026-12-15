@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-15-intel # 2026-12-15：苹果芯片的 Mac（macos-15）GitHub 容量不够，出包连续 3 次分不到机器；Intel 的一样用 Xcode 16
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
