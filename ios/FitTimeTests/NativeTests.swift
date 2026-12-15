@@ -208,6 +208,17 @@ final class NativeTests: XCTestCase {
         XCTAssertNil(s.apply("lap", now: t0.addingTimeInterval(500)), "做完了不能再记（要打开 App）")
     }
 
+    // 控制中心 / 操作按钮的「下一步」（App 1.6.6）
+    func testNextAct() throws {
+        let t0 = Date(timeIntervalSince1970: 1_700_000_000)
+        var s = try XCTUnwrap(OfflineSession.from(session(started: false)))
+        XCTAssertEqual(s.nextAct, "start")
+        s = try XCTUnwrap(OfflineSession.from(session()))
+        XCTAssertEqual(s.nextAct, "setstart", "休息中：开始这组")
+        _ = s.apply("setstart", now: t0.addingTimeInterval(200))
+        XCTAssertEqual(s.nextAct, "lap", "做组中：记一组")
+    }
+
     func testOfflineStartAndPause() throws {
         var s = try XCTUnwrap(OfflineSession.from(session(started: false)))
         XCTAssertEqual(s.okActs, ["start"])

@@ -11,6 +11,37 @@ struct FitTimeWidgets: WidgetBundle {
         TrainingWidget()
         PlanWidget()
         LockWidget()
+        if #available(iOS 18.0, *) {
+            NextControl()
+            OpenControl()
+        }
+    }
+}
+
+// MARK: 控制中心 / 操作按钮（iOS 18 起，App 2.6）。「下一步」= 现在该做的那一步（开始训练 / 开始这组 / 换右边 / 记一组 / 继续），不打开 App
+
+@available(iOS 18.0, *)
+struct NextControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "next") {
+            ControlWidgetButton(action: TrainingActionIntent("next")) {
+                Label("FitTime 下一步", systemImage: "figure.strengthtraining.traditional")
+            }
+        }
+        .displayName("FitTime 下一步")
+        .description("开始训练、开始这组、记一组：按现在该做的那一步")
+    }
+}
+
+@available(iOS 18.0, *)
+struct OpenControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "open") {
+            ControlWidgetButton(action: OpenFitTimeIntent()) {
+                Label("打开 FitTime", systemImage: "timer")
+            }
+        }
+        .displayName("打开 FitTime")
     }
 }
 
@@ -625,12 +656,106 @@ struct PlanView: View {
     }
 }
 
+/// 大号（App 2.6，iPad 主屏幕常用）：上面一块训练中是大计时 + 按钮（没在训练是做了几组 + 开始训练），下面列出今天整个计划
+struct PlanLargeView: View {
+    @Environment(\.colorScheme) var scheme
+    let entry: Entry
+    var body: some View {
+        let d = entry.data, today = d.map { $0.isToday(entry.date) } ?? false
+        let blueC = Color(uiColor: .systemBlue)
+        let plain = Pal(bg: .clear, fg: .primary, sub: .secondary, accent: blueC, track: .clear, bar: blueC,
+                        btn: blueC, btnText: .white, btn2: blueC.opacity(0.15), btn2Text: blueC)
+        VStack(alignment: .leading, spacing: 10) {
+            if let s = d?.live {
+                let stale = s.restEnd.map { $0 <= entry.date } ?? false
+                let p = Pal.of(s.key(stale), scheme)
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        PhaseLine(s: s, stale: stale, p: p, withSets: true)
+                        MainTimer(s: s, stale: stale).font(.system(size: 52, weight: .bold, design: .rounded)).minimumScaleFactor(0.6)
+                        RestBar(s: s, stale: stale, tint: p.bar)
+                        Text(s.detail).font(.system(size: 13)).foregroundColor(p.sub).lineLimit(1).minimumScaleFactor(0.8)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(spacing: 8) {
+                        ForEach(Array(s.buttons.prefix(2).enumerated()), id: \.offset) { i, b in
+                            BigButton(title: b.title, act: b.act, p: p, primary: i == 0, offline: s.offline(b.act), height: 52, corner: 16)
+                        }
+                    }
+                    .frame(width: 130)
+                }
+                .foregroundColor(p.fg)
+                .padding(12)
+                .background(p.bg, in: RoundedRectangle(cornerRadius: 16))
+            } else {
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(today && d?.rest == true ? "今天休息" : "今天的计划").font(.system(size: 13, weight: .semibold)).foregroundColor(.secondary)
+                        if let d = d, today, !d.items.isEmpty {
+                            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                                Text("\(d.doneSets)").font(.system(size: 40, weight: .bold, design: .rounded))
+                                Text("/\(d.totalSets) 组").font(.system(size: 20, weight: .semibold, design: .rounded)).foregroundColor(.secondary)
+                            }
+                            .monospacedDigit()
+                            ProgressView(value: Double(d.doneSets), total: Double(max(1, d.totalSets))).tint(d.allDone ? .green : blueC)
+                        } else if d == nil {
+                            Text(entry.offline ? "连不上 FitTime 服务器" : "打开 FitTime 一次就会显示").font(.caption).foregroundColor(.secondary)
+                        } else if !today {
+                            Text("打开 FitTime 更新今天的计划").font(.caption).foregroundColor(.secondary)
+                        } else {
+                            Text(d?.rest == true ? "好好恢复" : "今天没有计划").font(.system(size: 20, weight: .bold))
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if let d = d, today, !d.rest {
+                        BigButton(title: d.allDone ? "再练一会" : "开始训练", act: "start", p: plain, offline: d.startOK == true, height: 52, corner: 16, armed: entry.armed)
+                            .frame(width: 130)
+                    }
+                }
+            }
+            if let d = d, today, !d.items.isEmpty {
+                Divider()
+                let cur = d.live?.ex ?? d.next?.ex
+                VStack(spacing: 7) {
+                    ForEach(Array(d.items.prefix(7).enumerated()), id: \.offset) { _, it in
+                        let done = it.done >= it.sets, now = !done && it.ex == cur
+                        HStack(spacing: 8) {
+                            Image(systemName: done ? "checkmark.circle.fill" : now ? "play.circle.fill" : "circle")
+                                .foregroundColor(done ? .green : now ? blueC : .secondary)
+                            Text(it.ex).font(.system(size: 15, weight: now ? .semibold : .regular)).lineLimit(1)
+                                .foregroundColor(done ? .secondary : .primary)
+                            Spacer(minLength: 4)
+                            Text("\(it.done)/\(it.sets) 组").font(.system(size: 14)).monospacedDigit().foregroundColor(.secondary)
+                        }
+                    }
+                    if d.items.count > 7 {
+                        Text("还有 \(d.items.count - 7) 个动作").font(.caption).foregroundColor(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+            InfoLines(info: d?.info, now: entry.date, rows: 3).font(.system(size: 12)).foregroundColor(.secondary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .widgetURL(url("open"))
+        .widgetBackground(Color(uiColor: .systemBackground))
+    }
+}
+
 struct PlanWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "plan", provider: Provider()) { PlanView(entry: $0) }
+        StaticConfiguration(kind: "plan", provider: Provider()) { PlanEntryView(entry: $0) }
             .configurationDisplayName("今天的计划")
-            .description("今天做了几组、下一个动作；休息日看本周练了多少")
-            .supportedFamilies([.systemSmall, .systemMedium])
+            .description("今天做了几组、下一个动作；大号列出整个计划，训练中显示大计时")
+            .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+    }
+}
+
+struct PlanEntryView: View {
+    @Environment(\.widgetFamily) var family
+    let entry: Entry
+    var body: some View {
+        if family == .systemLarge { PlanLargeView(entry: entry) } else { PlanView(entry: entry) }
     }
 }
 

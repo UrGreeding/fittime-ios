@@ -89,6 +89,12 @@ struct OfflineSession: Codable, Equatable {
         }
     }
 
+    /// 控制中心 / 操作按钮的「下一步」（App 1.6.6）：没开始 → 开始；休息中 → 开始这组；做组中 → 换右边 / 记一组
+    var nextAct: String? {
+        for a in (!started ? ["start"] : setAt != nil ? ["side", "lap"] : ["setstart", "lap"]) where can(a) { return a }
+        return nil
+    }
+
     var okActs: [String] { ["start", "setstart", "side", "lap"].filter { can($0) } }
 
     /// 做一个操作；做不了返回 nil。返回的要交给网页补记

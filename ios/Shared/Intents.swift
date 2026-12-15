@@ -7,6 +7,13 @@ enum AppActions {
     static var handler: ((String) async -> Bool)?
 }
 
+/// 控制中心 / 操作按钮的「打开 FitTime」（App 2.6）
+struct OpenFitTimeIntent: AppIntent {
+    static var title: LocalizedStringResource = "打开 FitTime"
+    static var openAppWhenRun = true
+    func perform() async throws -> some IntentResult { .result() }
+}
+
 /// 训练按钮：开始训练 / 开始这组 / 换右边 / 记一组，不打开 App（iOS 17 起）
 @available(iOS 17.0, *)
 struct TrainingActionIntent: LiveActivityIntent {

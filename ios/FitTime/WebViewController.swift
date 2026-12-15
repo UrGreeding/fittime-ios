@@ -69,7 +69,51 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
         load()
     }
 
-    private func load() { web.load(URLRequest(url: server)) }
+    private func load() { offline = false; web.load(URLRequest(url: server)) }
+
+    // MARK: 离开家也能用（App 1.6.6）：联网时把整页网页（/app-offline.html）存到手机里；连不上服务器时用它打开，
+    // 网址还当作服务器的地址（本机存的训练、设置照样读得到），照常练、照常记；能连上了（又没在训练）就换回真的网页同步
+
+    private(set) var offline = false
+    private var offlineTimer: Timer?
+    private static var offlineFile: URL? {
+        try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true).appendingPathComponent("offline.html")
+    }
+    private static let offlineServerKey = "offline.server"
+
+    private func saveOffline() {
+        guard !offline, let file = Self.offlineFile else { return }
+        let src = server
+        var req = URLRequest(url: src.appendingPathComponent("app-offline.html")); req.timeoutInterval = 20; req.cachePolicy = .reloadIgnoringLocalCacheData
+        URLSession.shared.dataTask(with: req) { data, resp, _ in
+            guard (resp as? HTTPURLResponse)?.statusCode == 200, let data = data, data.count > 10_000,
+                  let html = String(data: data, encoding: .utf8), html.contains("ft-offline") else { return }
+            try? data.write(to: file, options: .atomic)
+            UserDefaults.standard.set(src.absoluteString, forKey: Self.offlineServerKey)
+        }.resume()
+    }
+
+    private func openOffline() -> Bool {
+        guard !offline, let file = Self.offlineFile, UserDefaults.standard.string(forKey: Self.offlineServerKey) == server.absoluteString,
+              let html = try? String(contentsOf: file, encoding: .utf8) else { return false }
+        offline = true
+        web.loadSimulatedRequest(URLRequest(url: server), responseHTML: html)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            self?.web.evaluateJavaScript("typeof toast === 'function' && toast('没连上家里的服务器，先用手机里存的 FitTime；能连上时自动同步')")
+        }
+        offlineTimer?.invalidate()
+        offlineTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in self?.tryOnline() }
+        return true
+    }
+
+    private func tryOnline() {
+        guard offline, app.session?.started != true else { return }
+        var req = URLRequest(url: server.appendingPathComponent("api/health")); req.timeoutInterval = 5; req.cachePolicy = .reloadIgnoringLocalCacheData
+        URLSession.shared.dataTask(with: req) { [weak self] _, resp, _ in
+            guard (resp as? HTTPURLResponse)?.statusCode == 200 else { return }
+            DispatchQueue.main.async { guard let self = self, self.offline else { return }; self.offlineTimer?.invalidate(); self.load() }
+        }.resume()
+    }
 
     // MARK: 切后台 / 锁屏：问网页现在有哪些提醒，排成本机通知；回到前台取消（网页自己响）
 
@@ -86,6 +130,7 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
     }
 
     @objc private func didBecomeActive() {
+        tryOnline()
         app.schedule([])
         UIApplication.shared.isIdleTimerDisabled = awake
         flushPending()
@@ -165,6 +210,7 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         flushTries = 0; flushPending()
         if pendingAction != nil { actionTries = 0; runPending() }
+        saveOffline()
     }
 
     // MARK: 打开网址：自己服务器的在 App 里，别的（下载、外链）交给 Safari
@@ -191,6 +237,7 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
     private func failed(_ error: Error) {
         let e = error as NSError
         if e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled { return }
+        if !offline && openOffline() { return } // 离开家：用手机里存的那份
         guard presentedViewController == nil else { return }
         let a = UIAlertController(title: "连不上 FitTime 服务器",
                                   message: "\(e.localizedDescription)\n\n确认手机连上了家里的网络（或 ZeroTier），也可以改一下服务器地址：",
