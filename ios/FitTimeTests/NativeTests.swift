@@ -173,6 +173,34 @@ final class NativeTests: XCTestCase {
                 "lastRest": started ? 90 : 0, "restSec": 60, "queue": q]
     }
 
+    func testHealthPlan() throws {
+        let l = try XCTUnwrap(HKItem.list([
+            ["id": "a", "ty": "strength", "at": 1_700_000_000_000, "sec": 3000, "nm": "力量 · 推日", "n": 20, "vol": 6240],
+            ["id": "b", "ty": "run", "at": 1_700_100_000_000, "sec": 1800, "nm": "跑步", "n": 0, "vol": 0],
+            ["id": "c", "ty": "stairs", "at": 1_700_200_000_000, "sec": 0, "nm": "爬楼"], // 0 秒：不写
+            ["ty": "run", "at": 1, "sec": 1],                                                  // 没有 id：不要
+        ]))
+        XCTAssertEqual(l.map { $0.id }, ["a", "b"])
+        XCTAssertEqual(HKItem.activity("strength"), .traditionalStrengthTraining)
+        XCTAssertEqual(HKItem.activity("stairs"), .stairClimbing)
+        XCTAssertEqual(HKItem.activity("自己加的"), .other)
+        // 打开时已经有 a（以前的），b 是之后练的：只自动写 b
+        var p = HKPlan.diff(l, done: [:], old: ["a"], backfill: false)
+        XCTAssertEqual(p.write.map { $0.id }, ["b"]); XCTAssertEqual(p.delete, [])
+        XCTAssertEqual(HKPlan.todo(l.filter { $0.id == "a" }, done: [:]), 1, "以前的还有 1 次没写")
+        // 把以前的写进去：a 也写；写过的 b 不重复
+        p = HKPlan.diff(l, done: ["b": l[1].sig], old: ["a"], backfill: true)
+        XCTAssertEqual(p.write.map { $0.id }, ["a"])
+        // 改了 a 的时长：删了重写；FitTime 里删了的 z：跟着删
+        var l2 = l; l2[0].sec = 3600
+        p = HKPlan.diff(l2, done: ["a": l[0].sig, "b": l[1].sig, "z": "1|1|run"], old: [], backfill: false)
+        XCTAssertEqual(p.write.map { $0.id }, ["a"]); XCTAssertEqual(p.delete, ["a", "z"])
+        // 名字变了不算改（健康里只有时间、时长、种类）
+        var l3 = l; l3[1].nm = "跑步 · 晨跑"
+        p = HKPlan.diff(l3, done: ["a": l[0].sig, "b": l[1].sig], old: [], backfill: false)
+        XCTAssertTrue(p.write.isEmpty && p.delete.isEmpty)
+    }
+
     func testSiriText() throws {
         XCTAssertEqual(SiriText.spoken("60×8"), "60 公斤 8 次")
         XCTAssertEqual(SiriText.spoken("62.5×10"), "62.5 公斤 10 次")

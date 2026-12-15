@@ -183,6 +183,9 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
             root?.webShowed(d["v"] as? String ?? "")
         case "pages":
             root?.pages.setPages(d["p"]); root?.refresh()
+            if let hk = (d["p"] as? [String: Any])?["hk"] { HealthSync.shared.web = self; HealthSync.shared.pages(hk) }
+        case "health":
+            HealthSync.shared.web = self; HealthSync.shared.message(d)
         case "mirror":
             root?.setMirror(d["m"])
         case "toast":
@@ -317,6 +320,9 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
     }
 
     // MARK: App 1.8 的原生记录 / 统计 / 设置页、翻译过来的弹窗
+
+    /// Apple 健康的状态给网页（设置里显示）
+    func callHealth(_ s: [String: Any]) { call("ftHealth", [s]) }
 
     private func call(_ fn: String, _ args: [Any?]) {
         guard let data = try? JSONSerialization.data(withJSONObject: args.map { $0 ?? NSNull() }), let json = String(data: data, encoding: .utf8) else { return }
