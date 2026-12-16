@@ -65,7 +65,7 @@ struct TimerView: View {
                 case .room: RoomSheet(m: m, close: { sheet = nil })
                 }
             }
-            .modifier(Detents())
+            .background(SheetFitter(training: m.session?.started == true)) // 训练中半屏，没开始按内容高度（2.18）
         }
         .fullScreenCover(isPresented: $focus) { FocusView(m: m, close: { focus = false; auto.closed() }, onSize: { orient($0) }) }
         // iPhone 训练中横过来：自动进专注模式；转回竖屏自动退出（只退自动进的那次）。iPad 不自动
@@ -326,11 +326,6 @@ struct TimerView: View {
 }
 
 enum TimerSheet: String, Identifiable { case plan, sets, room; var id: String { rawValue } }
-
-/// 面板先拉到一半，往上拉满（iOS 16）
-struct Detents: ViewModifier {
-    func body(content: Content) -> some View { content.presentationDetents([.medium, .large]).presentationDragIndicator(.visible) }
-}
 
 /// 圆环 + 中间三行字
 struct TimerRing: View {

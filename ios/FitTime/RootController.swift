@@ -257,10 +257,11 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
     }
 
     private func sheet(_ d: MDialog) -> UIViewController {
-        let vc = UIHostingController(rootView: MirrorSheet(pages: pages, id: d.id))
+        // 高度（2.18）：训练中半屏；没开始按内容高度（MirrorSheet 里的 SheetFitter 定）。以前按行数猜（6 行以内半屏），常常切掉一截
+        let vc = UIHostingController(rootView: MirrorSheet(pages: pages, id: d.id, timer: model))
         vc.modalPresentationStyle = .pageSheet
         if let s = vc.sheetPresentationController {
-            s.detents = d.nodes.count <= 6 ? [.medium(), .large()] : [.large()]
+            s.detents = model.session?.started == true ? [.medium(), .large()] : [.large()]
             s.prefersGrabberVisible = true
         }
         vc.presentationController?.delegate = self

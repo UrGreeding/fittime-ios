@@ -522,6 +522,7 @@ struct Flow: Layout {
 struct MirrorSheet: View {
     @ObservedObject var pages: PagesModel
     let id: String
+    @ObservedObject var timer: TimerModel = TimerModel() // 测试里不给就当没开始
     @State private var last: MDialog?
 
     var body: some View {
@@ -536,6 +537,7 @@ struct MirrorSheet: View {
                     }
                 }
         }
+        .background(SheetFitter(training: timer.session?.started == true))
         .onAppear { last = pages.dialog(id) }
         .onChange(of: pages.dialog(id)) { v in if let v = v { last = v } }
     }
