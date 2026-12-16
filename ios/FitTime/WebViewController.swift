@@ -287,7 +287,7 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
     @MainActor private func askSet(_ i: Int) {
         guard let d = app.session?.done?[safe: i], let ex = d.ex else { return }
         let a = UIAlertController(title: ex, message: "改这一组的重量和次数", preferredStyle: .alert)
-        a.addTextField { f in f.placeholder = "重量 kg（不填 = 自重）"; f.text = (d.w ?? 0) > 0 ? TimerFace.num(d.w!) : ""; f.keyboardType = .decimalPad }
+        a.addTextField { f in f.placeholder = d.k == "b" || d.k == nil ? "负重 kg（不填 = 自重）" : "重量 kg（不填 = 0）"; f.text = (d.w ?? 0) > 0 ? TimerFace.num(d.w!) : ""; f.keyboardType = .decimalPad }
         a.addTextField { f in f.placeholder = "次数"; f.text = TimerFace.num(d.r ?? 0); f.keyboardType = .numberPad }
         a.addAction(UIAlertAction(title: "取消", style: .cancel))
         a.addAction(UIAlertAction(title: "好", style: .default) { [weak self, weak a] _ in

@@ -245,8 +245,8 @@ struct TimerFace: Equatable {
                 f.cardTitle = phase == "rest" ? "下一组：\(c.ex)" : c.ex
                 f.cardCount = c.setOf > 0 ? "第 \(c.setNo) / \(c.setOf) 组" : "第 \(c.setNo) 组"
                 let st = c.k == "s"
-                // 重量 0 就是自重（和网页、全部组一样，不管认不认得这个动作名）；自重动作加的负重写「+10 kg」
-                f.weight = c.w > 0 ? (c.k == "b" ? "+" : "") + "\(num(c.w)) kg" : "自重"
+                // 2.15：重量 0 按动作分（和网页 1.35.61 一样）：自重动作写「自重」，器械动作写「0 kg」；自重动作加的负重写「+10 kg」
+                f.weight = c.w > 0 ? (c.k == "b" ? "+" : "") + "\(num(c.w)) kg" : c.k == "b" ? "自重" : "0 kg"
                 f.reps = c.r > 0 ? "\(num(c.r)) \(st ? "秒" : "次")" : "— \(st ? "秒" : "次")"
                 f.hint = info.hint
                 if !info.nx.isEmpty && phase != "fin" { f.next = "下一个动作：\(info.nx)" }

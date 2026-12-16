@@ -479,7 +479,7 @@ struct WeightStepper: View {
     @State private var text = ""
     @FocusState private var focused: Bool
 
-    /// 「60 kg」→ 数字 60、单位 kg；「自重」「— 次」→ 空的数字（占位字「自重」/「0」）
+    /// 「60 kg」「0 kg」→ 数字、单位 kg；「自重」「— 次」→ 空的数字（占位字「自重」/「0」）
     private var parts: (num: String, unit: String, ph: String) {
         let p = value.split(separator: " ").map(String.init)
         let unit = p.count > 1 ? p.last! : (weight ? "kg" : "")
@@ -491,12 +491,13 @@ struct WeightStepper: View {
             RepeatButton(action: { m.endEditing(); m.send(.bump(weight: weight, up: false)) }) { Image(systemName: "minus").frame(width: 44, height: 44) }
             // 点数字就是键盘（不弹框）：数字居中，单位在后面；收键盘时记下
             HStack(spacing: 4) {
-                TextField(parts.ph, text: $text)
+                // 2.15：没在输入时直接显示现在的值（以前另存一份，只在值变了时同步：被专注模式盖住时漏掉，回来还是旧数）
+                TextField(parts.ph, text: Binding(get: { focused ? text : parts.num }, set: { text = $0 }))
                     .keyboardType(weight ? .decimalPad : .numberPad)
                     .multilineTextAlignment(.center)
                     .fixedSize()
                     .focused($focused)
-                if !parts.unit.isEmpty && !(text.isEmpty && value == "自重") { Text(parts.unit).foregroundColor(.secondary) }
+                if !parts.unit.isEmpty && !((focused ? text : parts.num).isEmpty && value == "自重") { Text(parts.unit).foregroundColor(.secondary) }
             }
             .font(.body.weight(.semibold)).monospacedDigit().foregroundColor(.primary)
             .frame(maxWidth: .infinity, minHeight: 44)
@@ -504,11 +505,9 @@ struct WeightStepper: View {
             .onTapGesture { focused = true }
             RepeatButton(action: { m.endEditing(); m.send(.bump(weight: weight, up: true)) }) { Image(systemName: "plus").frame(width: 44, height: 44) }
         }
-        .onAppear { text = parts.num }
-        .onChange(of: value) { _ in if !focused { text = parts.num } }
         .onChange(of: focused) { f in
             m.editing = f
-            if f { return }
+            if f { text = parts.num; return }
             let v = Double(text.replacingOccurrences(of: ",", with: ".")) ?? 0
             if text != parts.num { m.send(.setValue(weight: weight, v: v)) }
         }
@@ -703,8 +702,14 @@ struct SetsSheet: View {
             if let rb = d.rb { sub.append("前面休息 \(TimerFace.clock(rb))") }
             if s.strength {
                 let w = d.w ?? 0, r = TimerFace.num(d.r ?? 0)
-                let bwEx = (s.queue + [s.extra].compactMap { $0 }).first { $0.ex == ex }?.k == "b" // 自重动作加的负重写「+10×6」
-                let v = w > 0 ? (bwEx ? "+" : "") + "\(TimerFace.num(w))×\(r)" : (d.bw ?? 0) > 0 ? "自重\(TimerFace.num(d.bw!))×\(r)" : "自重×\(r)"
+                // 动作类型：网页 1.35.61 起每组带 k；老网页看后面还要做的组
+                let k = d.k ?? (s.queue + [s.extra].compactMap { $0 }).first { $0.ex == ex }?.k
+                let bwEx = k == "b" // 自重动作加的负重写「+10×6」
+                // 2.15：重量 0 按动作分——自重动作「自重70×8」，器械动作「0×8」（老网页不知道类型：照旧写自重）
+                let v = k == "s" ? (w > 0 ? "\(TimerFace.num(w))kg " : "") + "\(r)秒"
+                    : w > 0 ? (bwEx ? "+" : "") + "\(TimerFace.num(w))×\(r)"
+                    : d.k != nil && !bwEx ? "0×\(r)"
+                    : (d.bw ?? 0) > 0 ? "自重\(TimerFace.num(d.bw!))×\(r)" : "自重×\(r)"
                 out.append(Row(i: i, title: "\(ex) 第 \(n[ex]!) 组", sub: sub.joined(separator: " · "), value: v, strength: true))
             } else {
                 let lap = d.t - (i > 0 ? done[i - 1].t : 0)

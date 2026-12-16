@@ -182,7 +182,7 @@ final class TimerViewTests: XCTestCase {
         XCTAssertEqual(RootController.style(light: false, follow: false), .dark)
     }
 
-    // 2.12：暂停时大数字是暂停总时长（以前暂停过的 + 这次）；重量 0 不管动作名都写「自重」；自重动作加负重写「+10 kg」
+    // 2.12：暂停时大数字是暂停总时长（以前暂停过的 + 这次）；2.15：重量 0 按动作分（器械「0 kg」、自重「自重」）；自重动作加负重写「+10 kg」
     func testPauseAndBodyweight() throws {
         let t0 = 1_700_000_000_000.0
         let q: [[String: Any]] = [["ex": "辅助引体", "w": 0, "r": 8, "lr": false, "setNo": 1, "setOf": 3, "rest": 90, "sec": 40, "tgt": ""]]
@@ -192,9 +192,18 @@ final class TimerViewTests: XCTestCase {
         let f = TimerFace.make(s, info: TimerInfo(title: "拉"), plan: [], now: Date(timeIntervalSince1970: (t0 + 645_000) / 1000))
         XCTAssertEqual([f.top, f.big, f.bottom], ["已暂停", "01:45", "已练 09:00"], "暂停总时长 = 60 + 45 秒；已练扣掉暂停")
         XCTAssertEqual(f.subtitle, "拉 · 已练 09:00")
-        XCTAssertEqual(f.weight, "自重", "重量 0：自重（不认得的动作名也一样）")
+        XCTAssertEqual(f.weight, "0 kg", "2.15：器械动作重量 0 写「0 kg」")
+        let at = Date(timeIntervalSince1970: (t0 + 645_000) / 1000)
+        var z = s; z.queue[0].k = "b"
+        XCTAssertEqual(TimerFace.make(z, info: TimerInfo(title: "拉"), plan: [], now: at).weight, "自重", "自重动作重量 0 写「自重」")
         var b = s; b.pausedAt = nil; b.queue[0].w = 10; b.queue[0].k = "b"
-        XCTAssertEqual(TimerFace.make(b, info: TimerInfo(title: "拉"), plan: [], now: Date(timeIntervalSince1970: (t0 + 645_000) / 1000)).weight, "+10 kg")
+        XCTAssertEqual(TimerFace.make(b, info: TimerInfo(title: "拉"), plan: [], now: at).weight, "+10 kg")
+        // 全部组：器械 0 kg 写「0×8」，自重写「自重×8」，静力写「30秒」；老网页没给类型照旧写自重
+        var g = s; g.pausedAt = nil
+        g.done = [DoneSet(t: 60, at: t0, ex: "哑铃卧推", w: 0, r: 8, k: ""), DoneSet(t: 120, at: t0, ex: "辅助引体", w: 0, r: 8, k: "b"),
+                  DoneSet(t: 180, at: t0, ex: "平板支撑", w: 0, r: 30, k: "s"), DoneSet(t: 240, at: t0, ex: "老动作", w: 0, r: 8)]
+        let m = TimerModel(); m.session = g
+        XCTAssertEqual(SetsSheet(m: m).rows.map(\.value), ["自重×8", "30秒", "自重×8", "0×8"])
     }
 
     func testTick() throws {

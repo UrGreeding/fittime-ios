@@ -40,13 +40,14 @@ struct DoneSet: Codable, Hashable {
     var bw: Double? = nil
     var rest: Int? = nil
     var add: Int? = nil
+    var k: String? = nil    // 2.15：动作类型（"s" 静力、"b" 自重、"" 器械）；老网页没有
 
     static func from(_ v: Any?) -> DoneSet? {
         guard let o = v as? [String: Any], let t = (o["t"] as? NSNumber)?.intValue else { return nil }
         let i = { (k: String) in (o[k] as? NSNumber)?.intValue }
         let f = { (k: String) in (o[k] as? NSNumber)?.doubleValue }
         return DoneSet(t: t, at: f("at") ?? 0, d: i("d"), rb: i("rb"), lr: (o["lr"] as? [NSNumber])?.map { $0.intValue },
-                       ex: o["ex"] as? String, w: f("w"), r: f("r"), bw: f("bw"), rest: i("rest"), add: i("add"))
+                       ex: o["ex"] as? String, w: f("w"), r: f("r"), bw: f("bw"), rest: i("rest"), add: i("add"), k: o["k"] as? String)
     }
 }
 
@@ -302,8 +303,8 @@ struct OfflineSession: Codable, Equatable {
             var w = item.w
             let kg = bwKg ?? 0
             if w > 0, item.k == "b", kg > 0, abs(w - kg) <= 3 { w = 0 } // 自重动作填了自己的体重：按自重记
-            d.ex = item.ex; d.w = w; d.r = item.r
-            if w == 0, item.k != "s", kg > 0 { d.bw = kg }
+            d.ex = item.ex; d.w = w; d.r = item.r; d.k = item.k
+            if w == 0, item.k == "b", kg > 0 { d.bw = kg } // 2.15：只有自重动作记体重（器械 0 kg 就是 0）
             d.rest = item.rec ?? item.rest
             lastRest = item.rest
             if !queue.isEmpty {
@@ -337,6 +338,7 @@ struct OfflineSession: Codable, Equatable {
             if b > 0, abs(load - b) <= 3 { load = 0 }
         }
         if load > 0 { return (q.k == "b" ? "+" : "") + "\(f(q.w))×\(f(q.r))" }
+        if q.k != "b" { return "0×\(f(q.r))" } // 2.15：器械动作 0 kg 写「0×8」
         let who = setBw > 0 ? f(setBw) : q.w > 0 ? f(q.w) : ""
         return "自重\(who)×\(f(q.r))"
     }

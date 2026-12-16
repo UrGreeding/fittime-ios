@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: write
+  actions: read # 找试改测试那次编好的包
 
 concurrency:
   group: ios-${{ github.ref }}
@@ -34,7 +35,24 @@ jobs:
           grep -q "^## \[$ver\]" ios/CHANGELOG.md || { echo "::error::ios/CHANGELOG.md 里没有 $ver"; exit 1; }
           echo "version=$ver" >> "$GITHUB_OUTPUT"
 
+      # 试改测试（ios-test.yml）编过同一份代码就直接用那个包：不再生成工程、跑测试、编译（更新说明 CHANGELOG.md 不算）
+      - name: 找现成的包
+        id: reuse
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          fp=$(bash ios/ci/fingerprint.sh); echo "代码指纹 $fp"
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=ipa-$fp&per_page=1" -q '.artifacts[] | select(.expired | not) | .id' | head -1 || true)
+          if [ -n "$id" ] && gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > ipa.zip && unzip -qo ipa.zip -d reuse && ls reuse/*.ipa >/dev/null 2>&1; then
+            mkdir -p out && mv reuse/*.ipa "out/FitTime-iOS-${{ steps.ver.outputs.version }}.ipa"
+            echo "hit=true" >> "$GITHUB_OUTPUT"
+            echo "用的是试改测试时编好的包（同一份代码，单元测试那次已经过了）" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "没有同一份代码编好的包：从头编"
+          fi
+
       - name: 生成 Xcode 工程
+        if: steps.reuse.outputs.hit != 'true'
         working-directory: ios
         run: |
           brew install xcodegen >/dev/null
@@ -42,6 +60,7 @@ jobs:
           xcodebuild -version
 
       - name: 单元测试（模拟器）
+        if: steps.reuse.outputs.hit != 'true'
         working-directory: ios
         run: |
           dev=$(xcrun simctl list devices available -j | python3 -c '
@@ -54,26 +73,16 @@ jobs:
           xcodebuild test -project FitTime.xcodeproj -scheme FitTime -destination "id=$dev" 2>&1 | grep -E "Executed|error:|failed|TEST (SUCCEEDED|FAILED)"
 
       - name: 编译（不签名）
-        id: ipa
+        if: steps.reuse.outputs.hit != 'true'
         working-directory: ios
+        run: bash ci/build-ipa.sh "../out/FitTime-iOS-${{ steps.ver.outputs.version }}.ipa" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 安装包
+        id: ipa
         run: |
-          ver=${{ steps.ver.outputs.version }}
-          xcodebuild build -project FitTime.xcodeproj -scheme FitTime -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
-            -derivedDataPath build CURRENT_PROJECT_VERSION=${{ github.run_number }} \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" -quiet
-          app=build/Build/Products/Release-iphoneos/FitTime.app
-          [ -f "$app/bridge.js" ] || { echo "::error::bridge.js 没打包进 App"; exit 1; }
-          [ -d "$app/PlugIns/FitTimeWidget.appex" ] || { echo "::error::实时活动小组件（FitTimeWidget.appex）没打包进 App"; exit 1; }
-          [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")" = "$ver" ] || { echo "::error::App 版本号不对"; exit 1; }
-          # 不签名编出来的包没有权限信息：用临时签名（-）把 App Group 权限写进去，AltStore / Sideloadly 安装时照着它换成自己的签名
-          codesign --force --sign - --entitlements FitTimeWidget/FitTimeWidget.entitlements "$app/PlugIns/FitTimeWidget.appex"
-          codesign --force --sign - --entitlements FitTime/FitTime.entitlements "$app"
-          codesign -d --entitlements - "$app/PlugIns/FitTimeWidget.appex" 2>/dev/null | grep -q group.com.fittime.ios || { echo "::error::小组件没有 App Group 权限"; exit 1; }
-          codesign -d --entitlements - "$app" 2>/dev/null | grep -q group.com.fittime.ios || { echo "::error::App 没有 App Group 权限"; exit 1; }
-          mkdir -p Payload ../out && cp -R "$app" Payload/
-          zip -qry "../out/FitTime-iOS-$ver.ipa" Payload
-          echo "file=out/FitTime-iOS-$ver.ipa" >> "$GITHUB_OUTPUT"
-          echo "ipa $(du -k "../out/FitTime-iOS-$ver.ipa" | cut -f1) KB" >> "$GITHUB_STEP_SUMMARY"
+          f="out/FitTime-iOS-${{ steps.ver.outputs.version }}.ipa"
+          [ -s "$f" ] || { echo "::error::没有安装包"; exit 1; }
+          echo "file=$f" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v4
         with:
