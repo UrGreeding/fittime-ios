@@ -872,42 +872,104 @@ struct FocusAuto: Equatable {
     mutating func closed() { if entered { entered = false; declined = true } }
 }
 
-/// 专注模式里改这一组的重量次数（2.12）：两行 − 数字 ＋，和计时页的 ＋ − 一样（按一下一档），改了马上生效；「完成」关掉
+/// 专注模式里改这一组的重量次数（2.16 重做）：重量、次数各一张卡片——点大数字直接输入（重量能输小数），
+/// − ＋ 点一下一档、按住连续；下面的快捷按钮：「自重」/「0 kg」、有加重建议时「建议 62.5 kg」「建议 8 次」。改了马上生效；「完成」关掉
 struct FocusEdit: View {
     @ObservedObject var m: TimerModel
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
             let f = m.face(ctx.date)
-            VStack(spacing: 18) {
-                HStack {
-                    Text("这一组").font(.headline)
-                    Spacer()
-                    Button("完成") { dismiss() }.font(.body.weight(.semibold))
+            let k = m.session?.head?.k
+            let st = f.reps?.hasSuffix("秒") == true
+            let pg = m.info.pg
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(m.session?.head?.ex ?? f.cardTitle).font(.title3.bold()).lineLimit(1).minimumScaleFactor(0.7)
+                            if !f.cardCount.isEmpty { Text(f.cardCount).font(.subheadline).foregroundColor(.secondary) }
+                        }
+                        Spacer()
+                        Button("完成") { m.endEditing(); dismiss() }.font(.body.weight(.semibold)).frame(minHeight: 44)
+                    }
+                    FocusField(m: m, value: f.weight ?? "", weight: true, label: k == "b" ? "负重 kg" : "重量 kg",
+                               chips: [(k == "b" ? "自重" : "0 kg", 0)] + ((pg?.w ?? 0) > 0 ? [("建议 \(TimerFace.num(pg!.w)) kg", pg!.w)] : []))
+                    FocusField(m: m, value: f.reps ?? "", weight: false, label: st ? "时长（秒）" : "次数",
+                               chips: (pg?.r ?? 0) > 0 ? [("建议 \(TimerFace.num(pg!.r)) \(st ? "秒" : "次")", pg!.r)] : [])
                 }
-                Text(m.session?.head?.ex ?? f.cardTitle).font(.title3.bold()).lineLimit(1).minimumScaleFactor(0.7)
-                row("重量", f.weight ?? "", weight: true)
-                row(f.reps?.hasSuffix("秒") == true ? "时长" : "次数", f.reps ?? "", weight: false)
+                .padding(20)
             }
-            .padding(20)
         }
-        .presentationDetents([.height(300)])
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
-    private func row(_ name: String, _ v: String, weight: Bool) -> some View {
-        HStack(spacing: 12) {
-            Text(name).font(.body).foregroundColor(.secondary).frame(width: 44, alignment: .leading)
-            step("minus", weight: weight, up: false)
-            Text(v).font(.system(size: 26, weight: .bold, design: .rounded)).monospacedDigit()
-                .frame(maxWidth: .infinity).lineLimit(1).minimumScaleFactor(0.6)
-            step("plus", weight: weight, up: true)
-        }
+}
+
+/// 专注模式小面板里的一张卡片：标题、− 大数字 ＋（点数字弹数字键盘）、快捷按钮
+struct FocusField: View {
+    @ObservedObject var m: TimerModel
+    let value: String
+    let weight: Bool
+    let label: String
+    let chips: [(String, Double)]
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    /// 「60 kg」「+10 kg」「0 kg」「8 次」→ 数字；「自重」「— 次」→ 空（占位字「自重」/「0」）
+    private var num: String {
+        let n = value.split(separator: " ").first.map(String.init) ?? ""
+        return Double(n) != nil ? n : ""
     }
-    private func step(_ icon: String, weight: Bool, up: Bool) -> some View {
-        Button { m.send(.bump(weight: weight, up: up)) } label: {
-            Image(systemName: icon).font(.system(size: 20, weight: .bold)).frame(width: 56, height: 48)
-                .background(Color(.systemGray5), in: RoundedRectangle(cornerRadius: 12))
+    private func commit() {
+        guard text != num else { return }
+        let v = Double(text.replacingOccurrences(of: ",", with: ".")) ?? 0
+        m.send(.setValue(weight: weight, v: v))
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(label).font(.subheadline.weight(.semibold)).foregroundColor(.secondary)
+            HStack(spacing: 12) {
+                step("minus", up: false)
+                TextField(value == "自重" ? "自重" : "0", text: Binding(get: { focused ? text : num }, set: { text = $0 }))
+                    .keyboardType(weight ? .decimalPad : .numberPad)
+                    .multilineTextAlignment(.center)
+                    .font(.system(size: 34, weight: .bold, design: .rounded)).monospacedDigit()
+                    .focused($focused)
+                    .frame(maxWidth: .infinity, minHeight: 56)
+                    .background(Color(.tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .accessibilityLabel(label)
+                step("plus", up: true)
+            }
+            if !chips.isEmpty {
+                HStack(spacing: 8) {
+                    ForEach(chips, id: \.0) { c in
+                        Button { m.endEditing(); m.send(.setValue(weight: weight, v: c.1)) } label: {
+                            Text(c.0).font(.subheadline.weight(.semibold)).lineLimit(1).fixedSize()
+                                .padding(.horizontal, 14).frame(height: 36)
+                                .background(Color.accentColor.opacity(0.15), in: Capsule())
+                        }
+                        .buttonStyle(.plain).foregroundColor(.accentColor)
+                    }
+                }
+            }
         }
-        .buttonStyle(.plain)
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .onChange(of: focused) { f in
+            m.editing = f
+            if f { text = num } else { commit() }
+        }
+        .onSubmit { focused = false }
+        .onDisappear { if focused { commit() } }
+        .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("完成") { focused = false }.font(.body.weight(.semibold)) } }
+    }
+    private func step(_ icon: String, up: Bool) -> some View {
+        RepeatButton(action: { m.endEditing(); m.send(.bump(weight: weight, up: up)) }) {
+            Image(systemName: icon).font(.system(size: 22, weight: .bold)).frame(width: 56, height: 56)
+                .background(Color(.systemGray5), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
         .accessibilityLabel((up ? "加" : "减") + (weight ? "重量" : "次数"))
     }
 }

@@ -145,6 +145,7 @@ final class TimerViewTests: XCTestCase {
             ("16-专注-横屏-休息", st[60], 100, true, { AnyView(FocusView(m: $0)) }),
             ("17-专注-横屏-做组", st[10], 51, true, { AnyView(FocusView(m: $0)) }),
             ("18-专注-改这一组", st[60], 100, false, { AnyView(FocusEdit(m: $0)) }),
+            ("19-专注-改这一组-有建议", st[60], 100, false, { m in m.info.pg = TimerInfo.Prog(text: "📈 加到 62.5 kg", short: "加到 62.5", up: true, w: 62.5, r: 8); return AnyView(FocusEdit(m: m)) }),
         ]
         for (name, s, sec, land, make) in views {
             let m = TimerModel()
