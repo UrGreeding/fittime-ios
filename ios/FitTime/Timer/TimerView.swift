@@ -921,9 +921,11 @@ struct FocusField: View {
         let n = value.split(separator: " ").first.map(String.init) ?? ""
         return Double(n) != nil ? n : ""
     }
-    private func commit() {
-        guard text != num else { return }
-        let v = Double(text.replacingOccurrences(of: ",", with: ".")) ?? 0
+    /// 2.17：边输边记（以前收键盘 / 关面板时才记，关面板那一下在 onDisappear 里读 @FocusState，
+    /// 面板已经拆掉了，系统直接把 App 停掉——看起来像「退回桌面」）
+    private func commit(_ t: String) {
+        let v = Double(t.replacingOccurrences(of: ",", with: ".")) ?? 0
+        guard t != num else { return }
         m.send(.setValue(weight: weight, v: v))
     }
     var body: some View {
@@ -931,7 +933,7 @@ struct FocusField: View {
             Text(label).font(.subheadline.weight(.semibold)).foregroundColor(.secondary)
             HStack(spacing: 12) {
                 step("minus", up: false)
-                TextField(value == "自重" ? "自重" : "0", text: Binding(get: { focused ? text : num }, set: { text = $0 }))
+                TextField(value == "自重" ? "自重" : "0", text: Binding(get: { focused ? text : num }, set: { text = $0; commit($0) }))
                     .keyboardType(weight ? .decimalPad : .numberPad)
                     .multilineTextAlignment(.center)
                     .font(.system(size: 34, weight: .bold, design: .rounded)).monospacedDigit()
@@ -959,10 +961,10 @@ struct FocusField: View {
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .onChange(of: focused) { f in
             m.editing = f
-            if f { text = num } else { commit() }
+            if f { text = num }
         }
         .onSubmit { focused = false }
-        .onDisappear { if focused { commit() } }
+        .onDisappear { m.editing = false }
         .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("完成") { focused = false }.font(.body.weight(.semibold)) } }
     }
     private func step(_ icon: String, up: Bool) -> some View {

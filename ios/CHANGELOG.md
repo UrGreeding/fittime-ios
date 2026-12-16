@@ -3,6 +3,13 @@
 App 是个壳：里面打开 FitTime 网页，网页的功能更新不用重新安装。这里只记 App 壳本身的版本（ios/project.yml 的 MARKETING_VERSION）。
 编译发布只在用户要求时：bash scripts/ios-release.sh
 
+## [2.17] - 2026-12-16
+
+### 修复
+
+- **专注模式「改这一组」里改了数字、点「完成」，App 退回桌面（2.16 带出来的，其实是崩溃）**：关面板那一下还去读「输入框是不是在打字」，这时面板已经拆掉了，系统直接把 App 停掉。现在数字边输边记，关面板时不用再读它（TimerView.swift FocusField）。
+- 删了 RootController 里两行 2.6 起就没用的注释。
+
 ## [2.16] - 2026-12-16
 
 ### 改进

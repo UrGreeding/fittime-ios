@@ -21,8 +21,6 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
     private var webToBar: NSLayoutConstraint!
     private(set) var tabIndex = 0
     private(set) var nativeTabs = false
-    /// 点了「还没做成原生的」：计时标签先显示网页的计时页，再点一下计时标签回原生
-    /// 菜单里选了「一直用网页的计时页」（点两下底部「计时」换回来）
     /// 现在弹着的网页弹窗（翻译成原生的），按打开顺序
     private var shown: [(id: String, vc: UIViewController)] = []
     private var syncing = false

@@ -10,7 +10,7 @@ options:
     iOS: "16.2"
 settings:
   base:
-    MARKETING_VERSION: "2.16"
+    MARKETING_VERSION: "2.17"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"
 targets:
