@@ -103,9 +103,19 @@ struct HItem: Equatable, Identifiable {
 
 struct HGroup: Equatable, Identifiable {
     var key = "", t = "", sum = ""
+    /// 属于哪个月（2026-12）：App 2.13 起记录按月收起
+    var m = ""
     var items: [HItem] = []
     var id: String { key }
-    init(_ j: J) { key = j.s("key"); t = j.s("t"); sum = j.s("sum"); items = j.a("items").map(HItem.init) }
+    init(_ j: J) { key = j.s("key"); t = j.s("t"); sum = j.s("sum"); m = j.s("m"); items = j.a("items").map(HItem.init) }
+}
+
+/// 记录页的一个月：「12月 · 18 次 · 14 小时」，open = 展开（本月、上个月默认展开）
+struct HMonth: Equatable, Identifiable {
+    var key = "", t = "", sum = ""
+    var open = false
+    var id: String { key }
+    init(_ j: J) { key = j.s("key"); t = j.s("t"); sum = j.s("sum"); open = j.b("open") }
 }
 
 // MARK: 统计页
@@ -163,6 +173,8 @@ final class PagesModel: ObservableObject {
     /// 网页支持原生页（发来过数据）：记录 / 统计 / 设置用原生的
     @Published var ready = false
     @Published var history: [HGroup] = []
+    /// 网页给了月份（网页 1.35.58 起）：按月收起；没给就照旧按天平铺
+    @Published var months: [HMonth] = []
     @Published var stats = Stats()
     @Published var settings: [String: [MNode]] = [:]
     @Published var titles: [String: String] = [:]
@@ -182,6 +194,8 @@ final class PagesModel: ObservableObject {
         guard j.d["history"] != nil else { return }
         let h = j.a("history").map(HGroup.init), s = Stats(j.o("stats"))
         if h != history { history = h }
+        let ms = j.a("months").map(HMonth.init)
+        if ms != months { months = ms }
         if s != stats { stats = s }
         if !ready { ready = true }
     }

@@ -112,10 +112,12 @@ struct StatsView: View {
         }
         .chartOverlay { proxy in
             GeometryReader { g in
+                // 轻点看这根柱子（再点一下收起）；按住一下再左右拖挨个看。不用一碰就抢的拖动手势：手指从图上开始上下滑，页面照常滑
+                let at = { (x: CGFloat) in proxy.value(atX: x - g[proxy.plotAreaFrame].origin.x, as: String.self) }
                 Rectangle().fill(.clear).contentShape(Rectangle())
-                    .gesture(DragGesture(minimumDistance: 0)
-                        .onChanged { v in pickBar = proxy.value(atX: v.location.x - g[proxy.plotAreaFrame].origin.x, as: String.self) }
-                        .onEnded { _ in pickBar = nil })
+                    .simultaneousGesture(SpatialTapGesture().onEnded { e in let v = at(e.location.x); pickBar = pickBar == v ? nil : v })
+                    .gesture(LongPressGesture(minimumDuration: 0.25).sequenced(before: DragGesture(minimumDistance: 0))
+                        .onChanged { v in if case .second(true, let d?) = v { pickBar = at(d.location.x) } })
             }
         }
         .frame(height: 180)
@@ -219,12 +221,18 @@ struct StatsView: View {
                     .chartYScale(domain: (lo - pad)...(hi + pad))
                     .chartOverlay { proxy in
                         GeometryReader { g in
+                            // 同上：轻点看这个点（再点一下收起），按住一下再拖；不挡页面上下滑
+                            let at = { (x: CGFloat) -> Double? in
+                                guard let d: Date = proxy.value(atX: x - g[proxy.plotAreaFrame].origin.x) else { return nil }
+                                return d.timeIntervalSince1970 * 1000
+                            }
                             Rectangle().fill(.clear).contentShape(Rectangle())
-                                .gesture(DragGesture(minimumDistance: 0)
-                                    .onChanged { v in
-                                        if let d: Date = proxy.value(atX: v.location.x - g[proxy.plotAreaFrame].origin.x) { pickPt = d.timeIntervalSince1970 * 1000 }
-                                    }
-                                    .onEnded { _ in pickPt = nil })
+                                .simultaneousGesture(SpatialTapGesture().onEnded { e in
+                                    guard let v = at(e.location.x) else { return }
+                                    pickPt = pickPt.map { abs($0 - v) < 12 * 3600_000 } == true ? nil : v
+                                })
+                                .gesture(LongPressGesture(minimumDuration: 0.25).sequenced(before: DragGesture(minimumDistance: 0))
+                                    .onChanged { v in if case .second(true, let d?) = v, let t = at(d.location.x) { pickPt = t } })
                         }
                     }
                     .frame(height: 180)

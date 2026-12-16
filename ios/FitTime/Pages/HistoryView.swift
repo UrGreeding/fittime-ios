@@ -1,14 +1,43 @@
 import SwiftUI
 
-/// 记录页：按天分组的系统列表；点一条看详情（原生），左滑删除（先问一下），右上「＋」补录（网页的补录表单，翻译成原生的面板）
+/// 记录页：按月收起（本月、上个月展开，更早的一行「10月 · 18 次 · 14 小时」，点开再看），月里按天分组的系统列表；点一条看详情（原生），左滑删除（先问一下），右上「＋」补录（网页的补录表单，翻译成原生的面板）
 struct HistoryView: View {
     @ObservedObject var pages: PagesModel
     @State private var askDel: HItem?
 
+    /// 一天：小标题（今天 / 12月14日 周日 · 当天总时长）+ 当天的每条记录
+    private func day(_ g: HGroup) -> some View {
+        Section {
+            ForEach(g.items) { it in
+                NavigationLink(value: it.id) { HistoryRow(it: it) }
+                    .swipeActions { Button("删除", role: .destructive) { askDel = it } }
+            }
+        } header: {
+            HStack { Text(g.t); Spacer(); Text(g.sum).monospacedDigit() }
+        }
+    }
+
+    /// 一个月那一行：点一下展开 / 收起（网页记着哪几个月展开了）
+    private func monthRow(_ m: HMonth) -> some View {
+        Button { pages.page("month", m.key) } label: {
+            HStack(spacing: 10) {
+                Text(m.t).font(.headline)
+                Spacer()
+                Text(m.sum).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(m.open ? 180 : 0))
+            }
+            .contentShape(Rectangle())
+        }
+        .foregroundStyle(.primary)
+        .accessibilityLabel("\(m.t)，\(m.sum)")
+        .accessibilityHint(m.open ? "收起这个月" : "展开这个月")
+    }
+
     var body: some View {
         NavigationStack {
             Group {
-                if pages.history.isEmpty {
+                if pages.history.isEmpty && pages.months.isEmpty {
                     VStack(spacing: 10) {
                         Text("🏁").font(.system(size: 48))
                         Text("还没有记录，去「计时」开始第一次训练吧").foregroundStyle(.secondary)
@@ -17,14 +46,12 @@ struct HistoryView: View {
                     .background(Color(.systemGroupedBackground))
                 } else {
                     List {
-                        ForEach(pages.history) { g in
-                            Section {
-                                ForEach(g.items) { it in
-                                    NavigationLink(value: it.id) { HistoryRow(it: it) }
-                                        .swipeActions { Button("删除", role: .destructive) { askDel = it } }
-                                }
-                            } header: {
-                                HStack { Text(g.t); Spacer(); Text(g.sum).monospacedDigit() }
+                        if pages.months.isEmpty {
+                            ForEach(pages.history) { g in day(g) }
+                        } else {
+                            ForEach(pages.months) { m in
+                                Section { monthRow(m) }
+                                if m.open { ForEach(pages.history.filter { $0.m == m.key }) { g in day(g) } }
                             }
                         }
                     }
@@ -69,6 +96,7 @@ struct RecordView: View {
     let id: String
     @Environment(\.dismiss) private var dismiss
     @State private var askDel = false
+    @State private var waited = false
 
     var body: some View {
         if let it = pages.item(id) {
@@ -128,7 +156,15 @@ struct RecordView: View {
                 Button("取消", role: .cancel) {}
             }
         } else {
-            Text("这条记录已经删掉了").foregroundStyle(.secondary)
+            // 统计日历点开的记录可能在收起的月份里：先问网页要那个月的数据；等一会儿还没有才是真删掉了
+            Group {
+                if waited { Text("这条记录已经删掉了").foregroundStyle(.secondary) } else { ProgressView() }
+            }
+            .task {
+                pages.page("need", id)
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                waited = true
+            }
         }
     }
 }

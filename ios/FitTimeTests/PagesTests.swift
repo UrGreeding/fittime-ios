@@ -18,6 +18,24 @@ final class PagesTests: XCTestCase {
         return m
     }
 
+    /// App 2.13 起记录按月收起：tests/e2e/nativepages.mjs 生成的 months.json（12 月展开、11 月收起）
+    private func monthsModel() throws -> PagesModel {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "months", withExtension: "json"), "months.json 没打包进测试")
+        let j = J(try JSONSerialization.jsonObject(with: Data(contentsOf: url))), m = PagesModel()
+        m.setPages(j.d["pages"])
+        return m
+    }
+
+    func testMonths() throws {
+        let m = try monthsModel()
+        XCTAssertEqual(m.months.map(\.key), ["2025-12", "2025-11"])
+        XCTAssertEqual(m.months.map(\.open), [true, false])
+        XCTAssertEqual(m.months[1].sum, "4 次 · 3 小时 35 分")
+        XCTAssertEqual(m.history.map(\.m), ["2025-12"], "收起的月份不发每天的记录")
+        // 老格式（没有 months）照旧按天平铺
+        XCTAssertTrue(try model().months.isEmpty)
+    }
+
     func testRead() throws {
         let m = try model()
         XCTAssertTrue(m.ready)
@@ -32,8 +50,8 @@ final class PagesTests: XCTestCase {
         XCTAssertEqual(m.stats.prog.ex, "杠铃卧推"); XCTAssertEqual(m.stats.prog.metric, "top"); XCTAssertEqual(m.stats.prog.pts.count, 3)
         // 设置：一级分段、要点进去的几项
         let secs = MirrorForm.sections(m.settings["main"] ?? [])
-        XCTAssertEqual(secs.map(\.title).filter { !$0.isEmpty }, ["训练", "休息提醒", "外观"])
-        XCTAssertEqual((m.settings["main"] ?? []).filter { $0.k == "nav" }.map(\.to), ["types", "sync", "acct", "rcj", "data"])
+        XCTAssertEqual(secs.map(\.title).filter { !$0.isEmpty }, ["训练", "休息提醒", "外观", "Apple 健康"])
+        XCTAssertEqual((m.settings["main"] ?? []).filter { $0.k == "nav" }.map(\.to), ["types", "sync", "acct", "rcj", "data", "hkold"])
         let goal = try XCTUnwrap(m.settings["main"]?.first { $0.t == "每周目标" }?.c)
         XCTAssertEqual([goal.c, goal.u], ["num", "分钟"])
         XCTAssertEqual(m.titles["sync"], "云端同步")
@@ -63,6 +81,7 @@ final class PagesTests: XCTestCase {
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         let m = try model()
         let dlg = MDialog(try fixture().o("dlg"))
+        let mm = try monthsModel()
         m.dialogs = [dlg]
         let b = UIScreen.main.bounds, padL = CGRect(x: 0, y: 0, width: 1180, height: 820)
         let shots: [(String, Bool, AnyView, CGRect)] = [
@@ -71,6 +90,7 @@ final class PagesTests: XCTestCase {
             ("48-iPad横屏-记录", false, AnyView(HistoryView(pages: m)), padL),
         ] + ([
             ("20-记录", false, AnyView(HistoryView(pages: m))),
+            ("29-记录-按月", false, AnyView(HistoryView(pages: mm))),
             ("21-记录详情", false, AnyView(NavigationStack { RecordView(pages: m, id: "a") })),
             ("22-统计", false, AnyView(StatsView(pages: m))),
             ("23-设置", false, AnyView(SettingsView(pages: m))),
