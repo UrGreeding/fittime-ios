@@ -8,7 +8,7 @@ xcodebuild build -project FitTime.xcodeproj -scheme FitTime -configuration Relea
   -derivedDataPath build CURRENT_PROJECT_VERSION="$(date -u +%y%m%d%H%M)" \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" -quiet
 app=build/Build/Products/Release-iphoneos/FitTime.app
-[ -f "$app/bridge.js" ] || { echo "::error::bridge.js 没打包进 App"; exit 1; }
+[ ! -e "$app/bridge.js" ] || { echo "::error::2.19 起 App 不带网页，不该有 bridge.js"; exit 1; }
 [ -d "$app/PlugIns/FitTimeWidget.appex" ] || { echo "::error::实时活动小组件（FitTimeWidget.appex）没打包进 App"; exit 1; }
 [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")" = "$ver" ] || { echo "::error::App 版本号不对"; exit 1; }
 # 不签名编出来的包没有权限信息：用临时签名（-）把 App Group 权限写进去，AltStore / Sideloadly 安装时照着它换成自己的签名
