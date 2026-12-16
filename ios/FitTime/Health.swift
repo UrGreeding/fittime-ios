@@ -76,7 +76,8 @@ final class HealthSync {
     private var list: [HKItem]?
     private var busy = false, again = false
     private var noSign = false
-    weak var web: WebViewController?
+    /// 把状态告诉设置页（st、last、todo）
+    var onReport: (([String: Any]) -> Void)?
 
     private var on: Bool { get { d.bool(forKey: "hk.on") } set { d.set(newValue, forKey: "hk.on") } }
     private var done: [String: String] { get { d.dictionary(forKey: "hk.done") as? [String: String] ?? [:] } set { d.set(newValue, forKey: "hk.done") } }
@@ -86,7 +87,7 @@ final class HealthSync {
     private var available: Bool { HKHealthStore.isHealthDataAvailable() }
     private var authorized: Bool { available && store.authorizationStatus(for: .workoutType()) == .sharingAuthorized }
 
-    /// 网页发来的：on（开关）、backfill（把以前的写进去）、hello（打开时告诉开没开）
+    /// 设置页发来的：on（开关）、backfill（把以前的写进去）、hello（打开时告诉开没开）
     func message(_ m: [String: Any]) {
         if let v = m["on"] as? Bool {
             if v && !on { old = Set((list ?? []).map { $0.id }).subtracting(done.keys) } // 打开那一刻已经有的 = 以前的
@@ -132,7 +133,7 @@ final class HealthSync {
     func report() {
         let l = list ?? []
         let todo = on ? HKPlan.todo(l.filter { old.contains($0.id) }, done: done) : 0
-        web?.callHealth(["st": on ? status() : "", "last": last, "todo": todo])
+        onReport?(["st": on ? status() : "", "last": last, "todo": todo])
     }
 
     func sync(force: Bool = false) {

@@ -124,12 +124,11 @@ final class AlignTests: XCTestCase {
             ("34-登录提示", start, try info("tAuth"), 0),
         ]
         for (name, s, inf, sec) in pages {
-            let root = RootController(web: UIViewController())
+            let root = RootController()
             let w = UIWindow(frame: UIScreen.main.bounds)
             w.overrideUserInterfaceStyle = .dark
             w.rootViewController = root
             w.makeKeyAndVisible()
-            root.setNativeTabs(true)
             root.pages.ready = true
             root.model.fixedNow = t0.addingTimeInterval(sec)
             root.update(session: s, info: inf, plan: s == nil ? [] : plan)

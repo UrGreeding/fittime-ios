@@ -1,0 +1,245 @@
+import Foundation
+
+/// 一个计划项（计划 / 模板 / 日常记里的一个动作）
+struct PItem: Equatable {
+    var ex: String, sets: Int, reps: Int
+    var w: Double? = nil, rest: Int? = nil, next: Int? = nil, isStatic: Bool? = nil
+    init(ex: String, sets: Int, reps: Int, w: Double? = nil, rest: Int? = nil, next: Int? = nil, isStatic: Bool? = nil) {
+        self.ex = ex; self.sets = sets; self.reps = reps; self.w = w; self.rest = rest; self.next = next; self.isStatic = isStatic
+    }
+    init(_ j: JSON) {
+        ex = j.s("ex"); sets = Int(j.d("sets")); reps = Int(j.d("reps"))
+        w = j.n("w"); rest = j.n("rest").map { Int($0) }; next = j.n("next").map { Int($0) }; isStatic = j["static"].bool
+    }
+    var json: JSON {
+        var o: JSON = ["ex": .str(ex), "sets": JSON(sets), "reps": JSON(reps)]
+        if let w = w { o["w"] = .num(w) }
+        if let r = rest { o["rest"] = JSON(r) }
+        if let n = next { o["next"] = JSON(n) }
+        if let s = isStatic { o["static"] = .bool(s) }
+        return o
+    }
+}
+
+/// 运动类型（力量、跑步……和自己加的）
+struct SportType: Equatable { var id: String, name: String, ico: String, sets: Bool, custom = false, gone = false }
+
+/// App 的全部数据和规则（2.19 起代替网页 app.js；规则照网页写，对拍测试保证一样）。
+/// 记录 / 进行中训练这些照网页的 JSON 原样存（KV），字段名不变，服务器、网页、安卓都认得
+@MainActor
+final class FT: ObservableObject {
+    static let shared = FT()
+    let kv: KV
+    /// 现在几点（毫秒）；测试里换掉
+    var now: () -> Double = { Fmt.ms(Date()) }
+    /// App 装机时写进去的服务器地址（设置里没填时用）
+    var defaultServer: () -> String = { "" }
+    /// 数据变了就加一，界面跟着刷新
+    @Published var rev = 0
+
+    var workouts: [JSON] = []
+    var active: JSON? = nil
+    var settings: JSON = [:]
+    var syncState: JSON = [:]
+    var templates: [JSON] = []
+    var plansList: [JSON] = []
+    var rcjPlan: JSON? = nil
+    var rcjQueue: [String] = []
+    /// 日常记连接状态（服务器说的）
+    var rcjState: JSON? = nil
+    var rcjFlushing = false
+    var exLib: JSON? = nil
+    var selectedType = "strength"
+    var devId = ""
+
+    // 计时页上没开始时选的（网页 pickedDay / pickedTpl / curEx）
+    var pickedDay: String? = nil
+    var pickedTpl: String? = nil
+    var curEx = ""
+    var curExPicked = false
+    /// 一起练房间里的人数（没在房间 = 0）
+    var roomSize = 0
+    /// 一起练的房间（/api/room 的 room）
+    var room: JSON? = nil
+    var roomPrevTurn: String? = nil
+    var roomStreamTask: Task<Void, Never>? = nil
+    var roomPoll: Task<Void, Never>? = nil
+    /// 轮到我了（响、震动、提示由界面做）
+    var onMyTurn: ((_ prevName: String) -> Void)?
+    /// 一起练：几个人轮流（房间里有人、按轮次）
+    var roomTogether = false
+    /// 只在看别的设备上的训练（这台不是主控）
+    var viewingName: String? = nil
+    /// 训练里刚冒出来的提示（新纪录、换下一个动作……），界面拿去显示
+    var onToast: ((String) -> Void)?
+    /// 今天的计划最后一组记完了：问要不要结束
+    var onPlanDone: (() -> Void)?
+    /// 同步状态（顶上那个点）：kind = "" / busy / ok / err，text = 本地 / 同步中 / 已同步 / 离线 / 未登录
+    @Published var syncKind = ""
+    @Published var syncText = "本地"
+    /// 服务器上的「我」（/api/me）：nil = 没问到
+    var me: JSON? = nil
+    var authNeeded = false
+    /// 网络那一块的运行状态（同步排队、跨设备、一起练）
+    let net = NetState()
+    /// 别的设备接管 / 结束了这次训练、这台接管了：让计时页、提醒跟着变
+    var onLiveChanged: ((_ msg: String?) -> Void)?
+
+    // 动作库（自带 + 日常记同步来的）
+    var exercises: [(muscle: String, names: [String])] = Strength.builtin
+    var staticEx: Set<String> = Strength.staticBuiltin
+    var exLibAdded = 0
+    // 分化方案（自带 + 日常记的 rcj）
+    var splits: [Strength.Split] = Strength.splits
+    var rcjItems: [String: [PItem]] = [:]
+    var types: [SportType] = FT.builtinTypes
+    var typeById: [String: SportType] = [:]
+
+    static let builtinTypes: [SportType] = [
+        SportType(id: "strength", name: "力量", ico: "🏋️", sets: true), SportType(id: "stairs", name: "爬楼", ico: "🪜", sets: true),
+        SportType(id: "run", name: "跑步", ico: "🏃", sets: false), SportType(id: "cycle", name: "骑行", ico: "🚴", sets: false),
+        SportType(id: "swim", name: "游泳", ico: "🏊", sets: false), SportType(id: "hiit", name: "HIIT", ico: "🔥", sets: true),
+        SportType(id: "yoga", name: "瑜伽", ico: "🧘", sets: false), SportType(id: "walk", name: "健走", ico: "🚶", sets: false),
+        SportType(id: "ball", name: "球类", ico: "⚽", sets: false), SportType(id: "other", name: "其他", ico: "✨", sets: true),
+    ]
+    static let settingsDefaults: JSON = ["goalMin": 150, "restSec": 90, "serverUrl": "", "apiKey": "", "splitScheme": "ppl", "customEx": [], "bodyWeight": 0,
+        "soundOn": true, "sound": "beep", "volume": 80, "soundRepeat": 2, "preWarn": true, "loudSilent": false, "theme": "system", "fillMode": "progress",
+        "partners": 1, "showGaps": true, "hourFrame": true, "types": ["strength"]]
+    static let RPE_LABEL = ["", "很轻松", "很轻松", "轻松", "轻松", "中等", "中等", "吃力", "吃力", "非常吃力", "极限"]
+
+    init(kv: KV = .shared) { self.kv = kv; reload() }
+
+    /// 从本机存储读一遍（启动、搬完旧数据、换账号后）
+    func reload() {
+        workouts = kv.load(Key.workouts, []).arr ?? []
+        active = kv.get(Key.active).flatMap { $0.obj == nil ? nil : $0 }
+        var s = Self.settingsDefaults.obj!
+        for (k, v) in kv.load(Key.settings, [:]).obj ?? [:] { s[k] = v }
+        settings = .obj(s)
+        // 1.35.51：「按计划」分成「保持」和「加次数」；以前选「按计划」的人要的是只加次数
+        if settings.s("fillMode") == "plan" && !settings.b("fillV2") { settings["fillMode"] = "reps" }
+        if !settings.b("fillV2") { settings["fillV2"] = 1; kv.set(Key.settings, settings) }
+        var sy: JSON = ["lastPushLocal": 0, "lastPullServer": 0, "tplPush": 0, "tplPull": 0, "planPush": 0, "planPull": 0, "lastOk": 0]
+        for (k, v) in kv.load(Key.sync, [:]).obj ?? [:] { sy[k] = v }
+        syncState = sy
+        templates = kv.load(Key.templates, []).arr ?? []
+        plansList = kv.load(Key.plans, []).arr ?? []
+        if let old = settings["plans"].obj { // 老版本放在 settings.plans
+            for (id, items) in old where items.arr != nil && !plansList.contains(where: { $0.s("id") == id }) {
+                plansList.append(["id": .str(id), "items": items, "updatedAt": .num(now())])
+            }
+            settings["plans"] = nil; kv.set(Key.settings, settings); kv.set(Key.plans, .arr(plansList))
+        }
+        rcjPlan = kv.get(Key.rcjPlan).flatMap { $0.obj == nil ? nil : $0 }
+        rcjQueue = (kv.load(Key.rcjQueue, []).arr ?? []).compactMap { $0.str }
+        exLib = kv.get(Key.exLib).flatMap { $0.obj == nil ? nil : $0 }
+        devId = kv.get(Key.devId)?.str ?? { let id = UUID().uuidString.lowercased(); kv.set(Key.devId, .str(id)); return id }()
+        exercises = Strength.builtin; staticEx = Strength.staticBuiltin; exLibAdded = 0
+        if let lib = exLib { exLibAdded = mergeExLib(lib.a("exercises")) }
+        applyCustomTypes()
+        selectedType = kv.get(Key.lastType)?.str ?? "strength"
+        if !enabledTypes().contains(where: { $0.id == selectedType }) { selectedType = "strength" }
+        curEx = active?.s("curEx") ?? ""
+        registerTplStatics()
+        applyRcjPlan()
+        restorePick()
+        rev += 1
+    }
+
+    // MARK: 存
+    func persistWorkouts() { kv.set(Key.workouts, .arr(workouts)); changed(sync: true) }
+    func persistTemplates() { kv.set(Key.templates, .arr(templates)); changed(sync: true) }
+    func persistPlans() { kv.set(Key.plans, .arr(plansList)); changed(sync: true) }
+    func saveSettings() { kv.set(Key.settings, settings); changed(sync: false) }
+    func saveActive() { if let a = active { kv.set(Key.active, a) } else { kv.remove(Key.active) }; onActiveChanged?(); liveLocal(); if active == nil && room != nil { Task { await roomLeave("训练结束，已离开「一起练」房间") } }; changed(sync: false) }
+    /// 改了要同步的数据：1.5 秒后同步（FT+Sync 里设）
+    var onDataChanged: (() -> Void)?
+    /// 进行中训练变了：上传给别的设备（FT+Live 里设）
+    var onActiveChanged: (() -> Void)?
+    func changed(sync: Bool) { rev += 1; if sync { scheduleSync(); onDataChanged?() } }
+
+    static func uid() -> String { UUID().uuidString.lowercased() }
+
+    // MARK: 运动类型
+    func applyCustomTypes() {
+        types = Self.builtinTypes + settings.a("customTypes").map { t in
+            SportType(id: t.s("id"), name: t.s("name"), ico: t.s("ico"), sets: t["sets"].bool ?? true, custom: true)
+        }
+        typeById = Dictionary(types.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        for w in workouts {
+            let t = w.s("type"); guard !t.isEmpty, typeById[t] == nil else { continue }
+            let nm = Self.cleanName(w.s("typeName"), 12), ico = Self.cleanName(w.s("typeIco"), 4)
+            typeById[t] = SportType(id: t, name: nm.isEmpty ? "其他" : nm, ico: ico.isEmpty ? "✨" : ico, sets: w["typeSets"].bool != false, custom: true, gone: true)
+        }
+    }
+    static func cleanName(_ x: String, _ n: Int) -> String {
+        String(x.filter { !"<>&\"'`".contains($0) }.trimmingCharacters(in: .whitespacesAndNewlines).prefix(n))
+    }
+    func typeMode(_ t: String) -> String {
+        if t == "strength" { return "sets" }
+        if let m = settings["typeModes"][t].str, !m.isEmpty { return m }
+        return typeById[t]?.sets == true ? "sets" : "cont"
+    }
+    func isSets(_ t: String) -> Bool { typeMode(t) == "sets" }
+    func enabledTypes() -> [SportType] {
+        let on = Set(settings.a("types").compactMap { $0.str }), at = active?.s("type")
+        return types.filter { $0.id == "strength" || on.contains($0.id) || $0.id == at }
+    }
+
+    // MARK: 动作库
+    func mergeExLib(_ list: [JSON]) -> Int {
+        let norm = { (n: String) in n.replacingOccurrences(of: "\\s+", with: "", options: .regularExpression) }
+        var have = Set(exercises.flatMap { $0.names }.map(norm)), added = 0
+        for e in list {
+            let name = e.s("name"), mu = e.s("muscle")
+            guard !name.isEmpty, let i = exercises.firstIndex(where: { $0.muscle == mu }) else { continue }
+            if e.b("static") { staticEx.insert(name) }
+            if have.contains(norm(name)) { continue }
+            exercises[i].names.append(name); have.insert(norm(name)); added += 1
+        }
+        return added
+    }
+    var customEx: [JSON] { settings.a("customEx") }
+    func exMuscleMap() -> [String: String] {
+        var m: [String: String] = [:]
+        for (mu, list) in exercises { for n in list { m[n] = mu } }
+        for c in customEx { m[c.s("name")] = c.s("muscle") }
+        return m
+    }
+    func exercisesFor(_ mu: String) -> [String] {
+        (exercises.first { $0.muscle == mu }?.names ?? []) + customEx.filter { $0.s("muscle") == mu }.map { $0.s("name") }
+    }
+
+    // MARK: 记录
+    var visible: [JSON] { workouts.filter { !$0.b("deleted") } }
+    var visibleTpls: [JSON] { templates.filter { !$0.b("deleted") } }
+    /// 力量记录里的组（对象、有动作名的）
+    static func setsOf(_ w: JSON) -> [JSON] { w.a("sets").filter { $0.obj != nil && !$0.s("ex").isEmpty } }
+    func isBW(_ ex: String) -> Bool { Strength.bwEx.contains(ex) || ex.contains("自重") }
+    static let LR_RE = try! NSRegularExpression(pattern: "单臂|单腿|单侧|单手|单边|分腿|弓步")
+    func isLR(_ ex: String) -> Bool {
+        if ex.isEmpty || staticEx.contains(ex) { return false }
+        if let v = settings["lrEx"][ex].bool { return v }
+        return Self.LR_RE.firstMatch(in: ex, range: NSRange(ex.startIndex..., in: ex)) != nil
+    }
+    func bodyWeight() -> Double {
+        if let kg = rcjPlan?["weight"].n("kg"), kg > 0 { return kg }
+        return settings.d("bodyWeight")
+    }
+    /// 一组的负重：自重动作填的重量和体重差不多（±3 kg）就当自重（0）
+    func loadW(_ s: JSON) -> Double {
+        let w = s.d("w"); if w == 0 || !isBW(s.s("ex")) { return w }
+        let bw = s.d("bw") != 0 ? s.d("bw") : bodyWeight()
+        return bw != 0 && abs(w - bw) <= 3 ? 0 : w
+    }
+    func fmtSet(_ x: JSON) -> String {
+        let ex = x.s("ex"), r = Fmt.n(x.d("r")), w = x.d("w")
+        if staticEx.contains(ex) { return (w != 0 ? "\(Fmt.n(w))kg " : "") + "\(r)秒" }
+        if loadW(x) != 0 { return (isBW(ex) ? "+" : "") + "\(Fmt.n(w))×\(r)" }
+        if isBW(ex) { let b = x.d("bw") != 0 ? x.d("bw") : w; return "自重\(b != 0 ? Fmt.n(b) : "")×\(r)" }
+        return "0×\(r)"
+    }
+    func volume(_ sets: [JSON]) -> Double {
+        sets.reduce(0) { a, st in a + (st.d("w") != 0 ? st.d("w") : st.d("bw")) * st.d("r") * (isLR(st.s("ex")) ? 2 : 1) }
+    }
+}

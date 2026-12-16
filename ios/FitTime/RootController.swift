@@ -1,15 +1,11 @@
 import UIKit
 import SwiftUI
 
-/// 底部原生标签栏（计时 / 记录 / 统计 / 设置）。
-/// App 1.7：计时是原生页（TimerView），别的三个是同一个网页切到那一页。
-/// App 1.8（网页给原生页的数据，web/native.js）：四个页面都是原生的，网页的弹窗也翻译成原生的面板 / 提示框，网页在后面照常跑、不露面。
-/// App 2.0：「一起练」、只在看别的设备、日常记今天休息也是原生的，计划面板、房间卡片也翻译过来（网页太老时这几种还是让给网页的计时页）。
-/// 网页太老（没有 ftNativeTabs）就整页都是网页，和 1.6 一样
+/// 底部原生标签栏（计时 / 记录 / 统计 / 设置），四个页面和所有弹窗都是原生的。
+/// 2.19 起 App 里没有网页了：数据和规则在 FT（Core/），界面的内容由 Hub 给，弹窗按打开顺序一层层弹
 final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresentationControllerDelegate {
     static let views = ["timer", "history", "stats", "settings"]
 
-    let web: UIViewController
     let model: TimerModel
     let pages: PagesModel
     let nav: RootNav
@@ -17,10 +13,8 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
     private let pagesHost: UIHostingController<PagesRoot>
     private let bar = UITabBar()
     private let toastLabel = PaddedLabel()
-    private var webBottom: NSLayoutConstraint!
-    private var webToBar: NSLayoutConstraint!
     private(set) var tabIndex = 0
-    private(set) var nativeTabs = false
+    let nativeTabs = true
     /// 现在弹着的网页弹窗（翻译成原生的），按打开顺序
     private var shown: [(id: String, vc: UIViewController)] = []
     private var syncing = false
@@ -30,8 +24,7 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
     private func sig(_ d: MDialog) -> String { d.t + "|" + d.nodes.prefix(3).map(\.t).joined(separator: "|") }
     func markAnswered(_ d: MDialog) { answered[d.id] = sig(d) }
 
-    @MainActor init(web: UIViewController) {
-        self.web = web
+    @MainActor init() {
         UserDefaults.standard.removeObject(forKey: "timer.web") // 2.6 起没有「一直用网页的」了
         let m = TimerModel()
         model = m
@@ -44,17 +37,14 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override var childForStatusBarStyle: UIViewController? { web }
-
-    private var wvc: WebViewController? { web as? WebViewController }
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemGroupedBackground
-        model.send = { [weak self] c in if c == .openPanel { self?.model.showPanel = true } else { self?.wvc?.timer(c) } }
-        model.act = { [weak self] r, op, v in self?.wvc?.mirror(r, op, v) }
-        pages.act = { [weak self] r, op, v in self?.wvc?.mirror(r, op, v) }
-        pages.page = { [weak self] op, v in self?.wvc?.page(op, v) }
+        model.send = { [weak self] c in if c == .openPanel { self?.model.showPanel = true } else { Hub.shared.timer(c) } }
+        model.act = { r, op, v in Hub.shared.mirror(r, op, v) }
+        pages.act = { r, op, v in Hub.shared.mirror(r, op, v) }
+        pages.page = { op, v in Hub.shared.page(op, v) }
         LiveActivity.onFail = { [weak self] m in
             guard let self = self else { return }
             let a = UIAlertController(title: "锁屏实时活动没开起来", message: m, preferredStyle: .alert)
@@ -63,7 +53,6 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
             while let p = top.presentedViewController { top = p }
             top.present(a, animated: true)
         }
-        addChild(web); view.addSubview(web.view); web.didMove(toParent: self)
         for h in [host as UIViewController, pagesHost] {
             addChild(h); view.addSubview(h.view); h.didMove(toParent: self)
             h.view.backgroundColor = .clear
@@ -74,14 +63,8 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
         let icons = ["timer", "list.bullet", "chart.bar", "gearshape"], titles = ["计时", "记录", "统计", "设置"]
         bar.items = (0..<4).map { UITabBarItem(title: titles[$0], image: UIImage(systemName: icons[$0]), tag: $0) }
         bar.selectedItem = bar.items?.first
-        for v in [web.view!, host.view!, pagesHost.view!, bar] { v.translatesAutoresizingMaskIntoConstraints = false }
-        webBottom = web.view.bottomAnchor.constraint(equalTo: view.bottomAnchor)
-        webToBar = web.view.bottomAnchor.constraint(equalTo: bar.topAnchor)
+        for v in [host.view!, pagesHost.view!, bar] { v.translatesAutoresizingMaskIntoConstraints = false }
         var cs: [NSLayoutConstraint] = [
-            web.view.topAnchor.constraint(equalTo: view.topAnchor),
-            web.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            web.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            webBottom,
             bar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             bar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             bar.bottomAnchor.constraint(equalTo: view.bottomAnchor),
@@ -122,19 +105,7 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
         syncDialogs()
     }
 
-    /// 网页加载好了：支持原生标签栏就打开（网页藏起自己的标签栏）
-    func setNativeTabs(_ on: Bool) {
-        nativeTabs = on
-        if isViewLoaded { refresh() }
-    }
-
-    /// 网页自己换了页（比如结束面板保存后回计时）：标签栏跟着选
-    func webShowed(_ v: String) {
-        guard let i = Self.views.firstIndex(of: v), i != tabIndex else { return }
-        select(i, tellWeb: false)
-    }
-
-    /// 网页给的训练状态变了
+    /// 训练状态变了
     @MainActor func update(session: OfflineSession?, info: TimerInfo?, plan: [PlanItem]) {
         model.session = session
         if let i = info { model.info = i }
@@ -142,57 +113,35 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
         refresh()
     }
 
-    /// 计时标签上显示原生页吗
-    var showsNative: Bool {
-        guard nativeTabs, tabIndex == 0 else { return false }
-        guard model.info.all || (!model.info.room && !model.info.viewing) else { return false }
-        return model.session != nil || pages.ready // 1.8：结束面板填着、日常记今天休息时也是原生页（面板盖在上面）
-    }
-
-    /// 网页发来的翻译：设置、弹窗；App 2.0 起还有计时页上的计划面板、一起练的卡片
-    @MainActor func setMirror(_ v: Any?) {
-        pages.setMirror(v)
-        let tp = J(J(v).d["tp"])
-        let list = { (k: String) -> [MNode]? in tp.d[k] is [Any] ? MNode.list(tp.a(k)) : nil }
-        let p = list("panel"), r = list("room")
-        if p != model.panel { model.panel = p }
-        if r != model.room { model.room = r }
-        syncDialogs()
-    }
-
-    /// 记录 / 统计 / 设置显示原生页吗
-    var pagesNative: Bool { nativeTabs && tabIndex != 0 && pages.ready }
-
-    /// 网页现在整个被原生页盖着（网页的弹窗要翻译成原生的弹出来）
-    var covering: Bool { showsNative || pagesNative }
+    /// 计时标签上显示计时页吗（别的标签显示记录 / 统计 / 设置）
+    var showsNative: Bool { tabIndex == 0 }
+    var pagesNative: Bool { tabIndex != 0 }
+    let covering = true
 
     func refresh() {
         guard isViewLoaded else { return }
-        bar.isHidden = !nativeTabs
-        if nativeTabs { webBottom.isActive = false; webToBar.isActive = true } else { webToBar.isActive = false; webBottom.isActive = true }
         host.view.isHidden = !showsNative
         pagesHost.view.isHidden = !pagesNative
         if nav.tab != tabIndex { nav.tab = tabIndex }
         syncDialogs()
     }
 
-    private func select(_ i: Int, tellWeb: Bool) {
+    private func select(_ i: Int) {
         tabIndex = i; bar.selectedItem = bar.items?[i]
-        if tellWeb { wvc?.show(Self.views[i]) }
-        if i != 0 { wvc?.refreshPages() }
+        if i != 0 { Hub.shared.refreshPages() }
         refresh()
     }
 
     func tabBar(_ tabBar: UITabBar, didSelect item: UITabBarItem) {
         if item.tag == 3 && tabIndex == 3 { pages.setPath = [] }                      // 再点一下设置：回一级
-        select(item.tag, tellWeb: true)
+        select(item.tag)
     }
 
-    /// 网页让换到某一页（比如「去登录」→ 设置里的云端同步）
+    /// 换到某一页（比如「去登录」→ 设置里的云端同步）
     func go(_ v: String, sec: String) {
         guard let i = Self.views.firstIndex(of: v) else { return }
         if i == 3 { pages.setPath = sec.isEmpty ? [] : [sec] }
-        select(i, tellWeb: true)
+        select(i)
     }
 
     /// follow = 设置里选的是「跟随系统」：不锁深浅色（锁了的话网页问到的「系统是深色还是浅色」就是锁的那个，
@@ -324,6 +273,9 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
         toastHide = w
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.4, execute: w)
     }
+
+    /// 在最上面弹一个（提示框等）
+    func present(top vc: UIViewController) { topController.present(vc, animated: true) }
 
     func share(name: String, text: String) {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(name.replacingOccurrences(of: "/", with: "-"))

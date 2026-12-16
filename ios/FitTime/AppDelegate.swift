@@ -13,37 +13,36 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
         // 小组件 / 锁屏上的按钮（iOS 17）：系统在 App 的进程里跑，App 没开着也会在后台叫起来
         AppActions.handler = { act in await AppState.shared.run(act) }
         let w = UIWindow(frame: UIScreen.main.bounds)
-        w.backgroundColor = WebViewController.darkBg
-        let web = WebViewController()
-        AppState.shared.web = web
-        let root = RootController(web: web)
-        web.root = root
+        w.backgroundColor = .black
+        let root = RootController()
+        Hub.shared.root = root
+        AppState.shared.hub = Hub.shared
         w.rootViewController = root
         w.makeKeyAndVisible()
         window = w
+        Hub.shared.start()
         return true
     }
 
-    // App 在前台时不弹通知：网页自己响
+    // App 在前台时不弹通知：App 自己响
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         completionHandler([])
     }
 
-    private var web: WebViewController? { AppState.shared.web }
 
     // 点通知：「休息够了」这条直接开始下一组
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
         if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-           let act = response.notification.request.content.userInfo["act"] as? String { web?.perform(act) }
+           let act = response.notification.request.content.userInfo["act"] as? String { Hub.shared.perform(act) }
         completionHandler()
     }
 
     // 小组件 / 锁屏上的按钮：fittime://action/...
     func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
         guard let act = Native.action(url) else { return false }
-        web?.perform(act)
+        Hub.shared.perform(act)
         return true
     }
 }

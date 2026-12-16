@@ -425,6 +425,24 @@ struct SelectRow: View {
             } label: { MirrorLabel(t: t.isEmpty ? "选择" : t, s: s) }
             .pickerStyle(.navigationLink)
             .disabled(c.dis)
+        } else if (c.opts.first { $0.v == c.v }?.t ?? "").count > 8 {
+            // 2.19：选中的值长（比如「三分化（推 / 拉 / 腿）」）就上下排，值单独一行写完整，不折行
+            VStack(alignment: .leading, spacing: 6) {
+                if !t.isEmpty || !s.isEmpty { MirrorLabel(t: t, s: s) }
+                Menu {
+                    Picker(selection: sel) { ForEach(c.opts) { o in Text(o.t).tag(o.v) } } label: { EmptyView() }
+                        .pickerStyle(.inline)
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(c.opts.first { $0.v == c.v }?.t ?? "").lineLimit(1).minimumScaleFactor(0.75)
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.up.chevron.down").font(.footnote)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .disabled(c.dis)
+            }
         } else {
             Picker(selection: sel) {
                 ForEach(c.opts) { o in Text(o.t).tag(o.v) }

@@ -9,7 +9,7 @@ final class AppState {
     static let shared = AppState()
     static let alertIds = (0..<Native.maxAlerts).map { "fittime-rest-\($0)" }
 
-    weak var web: WebViewController?
+    weak var hub: Hub?
     private(set) var widget: WidgetData
     private(set) var session: OfflineSession?
     private(set) var pending: [PendingAct]
@@ -46,7 +46,7 @@ final class AppState {
             if var l = widget.live { l.ok = session?.started == true ? session?.okActs : nil; widget.live = l }
         }
         save()
-        web?.root?.update(session: session, info: TimerInfo.from(d["t"]), plan: widget.items)
+        hub?.root?.update(session: session, info: TimerInfo.from(d["t"]), plan: widget.items)
     }
 
     func pageLive(_ v: Any?) {
@@ -91,8 +91,8 @@ final class AppState {
         widget.live = live; widget.startOK = false
         LiveActivity.apply(live)
         save(upload: false)
-        web?.root?.update(session: s, info: nil, plan: widget.items)
-        web?.flushPending()
+        hub?.root?.update(session: s, info: nil, plan: widget.items)
+        hub?.flushPending()
         return true
     }
 
@@ -114,7 +114,7 @@ final class AppState {
         async let la: Void = LiveActivity.set(live)
         if local { upload() } else { await uploadNow() }
         await la
-        if UIApplication.shared.applicationState == .active { web?.flushPending() }
+        if UIApplication.shared.applicationState == .active { hub?.flushPending() }
         return true
     }
 

@@ -110,12 +110,11 @@ final class PagesTests: XCTestCase {
             w.isHidden = true
         }
         // 整个 App：原生标签栏 + 原生统计页
-        let root = RootController(web: UIViewController())
+        let root = RootController()
         let w = UIWindow(frame: UIScreen.main.bounds)
         w.overrideUserInterfaceStyle = .dark
         w.rootViewController = root
         w.makeKeyAndVisible()
-        root.setNativeTabs(true)
         root.pages.setPages(try fixture().d["pages"])
         root.go("history", sec: "")
         root.view.layoutIfNeeded()

@@ -119,12 +119,11 @@ final class TimerViewTests: XCTestCase {
         var list = all.map { ($0, b) }
         for (n, from, r) in wide { if var x = all.first(where: { $0.name == from }) { x.name = n; list.append((x, r)) } }
         for (shot, frame) in list {
-            let root = RootController(web: UIViewController())
+            let root = RootController()
             let w = UIWindow(frame: frame)
             w.overrideUserInterfaceStyle = shot.light ? .light : .dark
             w.rootViewController = root
             w.makeKeyAndVisible()
-            root.setNativeTabs(true)
             root.model.fixedNow = shot.now
             root.update(session: shot.s, info: shot.info, plan: plan(shot.s))
             root.view.layoutIfNeeded()

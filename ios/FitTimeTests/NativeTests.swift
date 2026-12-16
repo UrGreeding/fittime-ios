@@ -1,5 +1,4 @@
 import XCTest
-import JavaScriptCore
 @testable import FitTime
 
 final class NativeTests: XCTestCase {
@@ -137,27 +136,6 @@ final class NativeTests: XCTestCase {
     func testSharedGroups() {
         XCTAssertEqual(SharedStore.groups([]), ["group.com.fittime.ios"])
         XCTAssertEqual(SharedStore.groups().last, "group.com.fittime.ios")
-    }
-
-    /// App 里打包的 bridge.js：网页调 FitTimeIOS 的每个方法，发到 "ft" 通道的消息都对
-    func testBridgeScript() throws {
-        let url = try XCTUnwrap(Bundle.main.url(forResource: "bridge", withExtension: "js"), "bridge.js 没打包进 App")
-        let js = try String(contentsOf: url, encoding: .utf8)
-        let ctx = try XCTUnwrap(JSContext())
-        ctx.evaluateScript("var window = this; var sent = []; window.webkit = { messageHandlers: { ft: { postMessage: function (m) { sent.push(m); } } } };")
-        ctx.evaluateScript(js)
-        ctx.evaluateScript("FitTimeIOS.keepScreenOn(1); FitTimeIOS.vibrate('40'); FitTimeIOS.schedule([{ in: 5000, title: 'a' }]); FitTimeIOS.schedule('x'); FitTimeIOS.cancel(); FitTimeIOS.theme('light'); FitTimeIOS.live({ phase: 'rest' }); FitTimeIOS.live(null)")
-        XCTAssertNil(ctx.exception)
-        let sent = ctx.objectForKeyedSubscript("sent").toArray() as? [[String: Any]] ?? []
-        XCTAssertEqual(sent.count, 8)
-        XCTAssertEqual(sent[0]["t"] as? String, "awake"); XCTAssertEqual(sent[0]["on"] as? Bool, true)
-        XCTAssertEqual((sent[1]["ms"] as? NSNumber)?.intValue, 40)
-        XCTAssertEqual(Native.parseAlerts(sent[2]["alerts"]), [RestAlert(inMs: 5000, title: "a", body: "")])
-        XCTAssertEqual((sent[3]["alerts"] as? [Any])?.count, 0)
-        XCTAssertEqual((sent[4]["alerts"] as? [Any])?.count, 0)
-        XCTAssertEqual(sent[5]["light"] as? Bool, true)
-        XCTAssertEqual(sent[6]["t"] as? String, "live"); XCTAssertEqual((sent[6]["s"] as? [String: Any])?["phase"] as? String, "rest")
-        XCTAssertTrue(sent[7]["s"] is NSNull, "live(null) → 结束")
     }
 
     // 网页 offlineSession() 给的：卧推还剩 2 组（第 2 组休息 90 秒，最后一组之后换动作休息 120 秒），然后单臂划船 1 组（分左右）
