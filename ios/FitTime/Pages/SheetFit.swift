@@ -31,8 +31,13 @@ struct SheetFitter: UIViewRepresentable {
             s.prefersGrabberVisible = true
             // 2.22 统一：没开始训练时所有面板都满屏弹（和记录页一样，后面的页面往后缩）。
             // 以前按内容高度弹：系统只在满屏时才让后面的页面往后缩，矮的不缩、高的缩，弹的时候先缩又弹回来，看着背景跳一下
-            if training { s.animateChanges { s.detents = [.medium(), .large()]; s.selectedDetentIdentifier = .medium } }
-            else if s.detents != [.large()] { s.animateChanges { s.detents = [.large()]; s.selectedDetentIdentifier = .large } }
+            // 弹的时候已经是这几档（RootController / .presentationDetents 一开始就设好了）就不动，免得弹到一半换档、背景跳
+            let want: [UISheetPresentationController.Detent.Identifier] = training ? [.medium, .large] : [.large]
+            guard s.detents.map(\.identifier) != want else { return }
+            s.animateChanges {
+                s.detents = training ? [.medium(), .large()] : [.large()]
+                s.selectedDetentIdentifier = training ? .medium : .large
+            }
         }
     }
 }

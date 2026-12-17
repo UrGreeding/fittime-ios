@@ -78,7 +78,9 @@ struct TimerView: View {
                 case .room: RoomSheet(m: m, close: { sheet = nil })
                 }
             }
-            .background(SheetFitter(training: m.session?.started == true)) // 训练中半屏，没开始按内容高度（2.18）
+            .background(SheetFitter(training: m.session?.started == true))
+            // 2.22：一弹出来就是这几档（训练中半屏、没开始满屏），不先满屏再缩，背景不跳
+            .presentationDetents(m.session?.started == true ? [.medium, .large] : [.large])
         }
         .fullScreenCover(isPresented: $focus) { FocusView(m: m, close: { focus = false; auto.closed() }, onSize: { orient($0) }) }
         // iPhone 训练中横过来：自动进专注模式；转回竖屏自动退出（只退自动进的那次）。iPad 不自动
