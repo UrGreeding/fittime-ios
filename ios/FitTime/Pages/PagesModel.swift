@@ -79,9 +79,11 @@ struct MDialog: Equatable, Identifiable {
     /// dirty：有没保存的改动（往下拉不直接关，先问「保存 / 不保存 / 继续编辑」）
     var lt: MCtl? = nil, rt: MCtl? = nil
     var dirty = false
+    /// 2.21：搜索框放在弹窗顶上（系统搜索栏，不在列表里：打字时列表刷新不会把它重建、键盘不收）
+    var sr: MCtl? = nil
     init(_ j: J) { id = j.s("id"); r = j.s("r"); t = j.s("t"); ask = j.b("ask"); nodes = MNode.list(j.a("nodes")) }
-    init(id: String, t: String, ask: Bool = false, nodes: [MNode], lt: MCtl? = nil, rt: MCtl? = nil, dirty: Bool = false) {
-        self.id = id; self.r = id; self.t = t; self.ask = ask; self.nodes = nodes; self.lt = lt; self.rt = rt; self.dirty = dirty
+    init(id: String, t: String, ask: Bool = false, nodes: [MNode], lt: MCtl? = nil, rt: MCtl? = nil, dirty: Bool = false, sr: MCtl? = nil) {
+        self.id = id; self.r = id; self.t = t; self.ask = ask; self.nodes = nodes; self.lt = lt; self.rt = rt; self.dirty = dirty; self.sr = sr
     }
 }
 

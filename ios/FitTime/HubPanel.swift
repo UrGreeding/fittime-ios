@@ -34,47 +34,31 @@ extension Hub {
         let hint = tpl != nil ? ft.carryText().trimmingCharacters(in: .whitespaces) : ft.dayHint().trimmingCharacters(in: .whitespaces)
         if !hint.isEmpty { ns.append(NUI.p(hint, "m")) }
 
-        let title = panelEditing ? "编辑：\(tpl?.s("name") ?? day?.name ?? "")" : "动作"
-        ns.append(NUI.row(title, ft.planEstText(plan), ui.btn("pn.edit", panelEditing ? "编辑好了" : "编辑", st: panelEditing ? "p" : "g") { [self] in panelEditing.toggle() }))
-        if plan.isEmpty { ns.append(NUI.p(panelEditing ? "还没有动作，点「＋ 加动作」" : "还没有动作，点「编辑」添加", "m")) }
+        // 2.21：卡片只用来看和点一个动作先练；改计划点「编辑…」打开编辑窗（和设置里同一个，点「保存」才算）。训练中计划只能看，没有「编辑…」
+        ns.append(NUI.row("动作", ft.planEstText(plan), active ? MCtl(c: "lbl", t: "") : ui.btn("pn.edit", "编辑…", st: "g") { [self] in openPlanEditor() }))
+        if plan.isEmpty { ns.append(NUI.p(active ? "还没有动作" : "还没有动作，点「编辑…」添加", "m")) }
         let showGaps = ft.settings["showGaps"].bool != false
         for (i, p) in plan.enumerated() {
             let done = ft.doneSets(p.ex), finished = done >= p.sets, cur = p.ex == ft.curEx
             let target = ft.itemTarget(p)
-            if panelEditing {
-                ns.append(NUI.item(p.ex, target, tap: ui.btn("pn.t.\(i)", target) { [self] in editPlanItem(i) },
-                                   parts: [ui.btn("pn.tt.\(i)", target) { [self] in editPlanItem(i) },
-                                           ui.btn("pn.up.\(i)", "↑", dis: i == 0) { [self] in var l = ft.getPlan(); if i > 0 && i < l.count { l.swapAt(i - 1, i); ft.setPlan(l) } },
-                                           ui.btn("pn.del.\(i)", "✕", st: "d") { [self] in var l = ft.getPlan(); if i < l.count { l.remove(at: i); ft.setPlan(l) } }]))
-            } else {
-                let tag = cur ? (active ? " · 正在练" : " · 先练") : ""
-                let s = active ? "\(min(done, p.sets))/\(p.sets) 组 · \(target)" : target
-                ns.append(NUI.item(p.ex + tag, s, ico: finished ? "done" : cur ? "cur" : "", tap: ui.btn("pn.x.\(i)", p.ex) { [self] in if canSwitchEx() { pickPanelEx(p.ex) } }))
-                if !active && showGaps && i < plan.count - 1 {
-                    ns.append(NUI.item("⏱ 休息 \(Fmt.rest(ft.gapSec(p)))，换下一个", "", tap: ui.btn("pn.g.\(i)", "休息") { [self] in editPlanItem(i, only: "next") }))
-                }
+            let tag = cur ? (active ? " · 正在练" : " · 先练") : ""
+            let s = active ? "\(min(done, p.sets))/\(p.sets) 组 · \(target)" : target
+            ns.append(NUI.item(p.ex + tag, s, ico: finished ? "done" : cur ? "cur" : "", tap: ui.btn("pn.x.\(i)", p.ex) { [self] in if canSwitchEx() { pickPanelEx(p.ex) } }))
+            if !active && showGaps && i < plan.count - 1 {
+                ns.append(NUI.item("⏱ 休息 \(Fmt.rest(ft.gapSec(p)))，换下一个", "", tap: ui.btn("pn.g.\(i)", "休息") { [self] in openPlanEditor() }))
             }
         }
-        if !panelEditing {
-            let inPlan = Set(plan.map { $0.ex })
-            var xs: [String] = []
-            for l in ft.active?.a("laps") ?? [] where !l.s("ex").isEmpty && !inPlan.contains(l.s("ex")) && !xs.contains(l.s("ex")) { xs.append(l.s("ex")) }
-            if !ft.curEx.isEmpty && !inPlan.contains(ft.curEx) && !xs.contains(ft.curEx) { xs.append(ft.curEx) }
-            for ex in xs {
-                let n = (ft.active?.a("laps") ?? []).filter { $0.s("ex") == ex }.count, cur = ex == ft.curEx
-                ns.append(NUI.item(ex + (cur ? (active ? " · 正在练" : " · 先练") : ""), "计划外" + (n > 0 ? " · \(n) 组" : ""), ico: cur ? "cur" : "",
-                                   tap: ui.btn("pn.o.\(ex)", ex) { [self] in if canSwitchEx() { pickPanelEx(ex) } }))
-            }
-            // 2.20：没开始时往计划里加；训练中是「先练别的…」（和点动作名一样）
-            if active { ns.append(NUI.btnRow(ui.btn("pn.cur", "先练别的…") { [self] in openSwitchEx() })) }
-            else { ns.append(NUI.btnRow(ui.btn("pn.add", "＋ 加动作") { [self] in addPlanEx() })) }
-        } else {
-            // 我的周期里的一天没有「恢复默认」（就是你自己的）；样板 / 日常记 / 我存的计划才有
-            let resetT: String? = tpl != nil ? "不用这个计划" : fromRcj ? "恢复为日常记的" : cy != nil ? nil : "恢复默认"
-            var row = [ui.btn("pn.add", "＋ 加动作") { [self] in addPlanEx() }]
-            if let t = resetT { row.append(ui.btn("pn.reset", t) { [self] in resetPlan() }) }
-            ns.append(NUI.line(row))
+        let inPlan = Set(plan.map { $0.ex })
+        var xs: [String] = []
+        for l in ft.active?.a("laps") ?? [] where !l.s("ex").isEmpty && !inPlan.contains(l.s("ex")) && !xs.contains(l.s("ex")) { xs.append(l.s("ex")) }
+        if !ft.curEx.isEmpty && !inPlan.contains(ft.curEx) && !xs.contains(ft.curEx) { xs.append(ft.curEx) }
+        for ex in xs {
+            let n = (ft.active?.a("laps") ?? []).filter { $0.s("ex") == ex }.count, cur = ex == ft.curEx
+            ns.append(NUI.item(ex + (cur ? (active ? " · 正在练" : " · 先练") : ""), "计划外" + (n > 0 ? " · \(n) 组" : ""), ico: cur ? "cur" : "",
+                               tap: ui.btn("pn.o.\(ex)", ex) { [self] in if canSwitchEx() { pickPanelEx(ex) } }))
         }
+        // 2.21：训练中只有「＋ 这次多练一个动作」（只列计划外的，只算这次；练完问要不要加进计划）
+        if active { ns.append(NUI.btnRow(ui.btn("pn.cur", "＋ 这次多练一个动作") { [self] in openExtraEx() })) }
         return NUI.ids(ns)
     }
 
@@ -114,42 +98,43 @@ extension Hub {
         flushPending(); ft.pickEx(ex); refreshTimer()
     }
 
-    private func editPlanItem(_ i: Int, only: String? = nil) {
-        let plan = ft.getPlan(); guard i < plan.count else { return }
-        openItemDialog(plan[i], only: only, onSave: { [self] it, nw in
-            var l = ft.getPlan(); guard i < l.count else { return }
-            l[i] = it; savePlanItems(l, ex: it.ex, newW: nw)
-        }, onDelete: { [self] in var l = ft.getPlan(); if i < l.count { l.remove(at: i); ft.setPlan(l); refreshTimer() } })
+    /// 2.21 训练中「＋ 这次多练一个动作」：只列计划外的
+    func openExtraEx() {
+        guard canSwitchEx() else { return }
+        let plan = ft.getPlan().map { $0.ex }
+        openExSearch(title: "这次多练一个动作", plan: plan, exclude: Set(plan)) { [self] ex in pickPanelEx(ex) }
     }
 
-    private func savePlanItems(_ l: [PItem], ex: String, newW: Double?) {
-        ft.setPlan(l)
-        if newW != nil { ft.forgetTyped(ex) }
-        if let w = newW, w > 0 { toast("「\(ex)」默认重量 \(Fmt.n(w)) kg：\(ex == ft.curEx ? "下一组按这个填" : "选到这个动作时按它填")") }
-        refreshTimer()
-    }
-
-    private func addPlanEx() {
-        openExSearch(title: "往计划里加动作", plan: ft.getPlan().map { $0.ex }) { [self] ex in
-            if ft.getPlan().contains(where: { $0.ex == ex }) { toast("计划里已经有这个动作"); return }
-            let reps = ex == ft.curEx ? Int(app.session?.head?.r ?? 10) : ft.isTimed(ex) ? 60 : 10
-            openItemDialog(PItem(ex: ex, sets: 3, reps: max(1, reps)), isNew: true, onSave: { [self] it, _ in
-                savePlanItems(ft.getPlan() + [it], ex: it.ex, newW: nil); toast("已加入：\(it.ex)")
-            })
+    /// 2.21 计时页「编辑…」：今天的计划在哪就改哪——我存的计划 / 我的周期里这一天 / 日常记那天（只在 FitTime 里微调）。
+    /// 和设置里是同一个编辑窗：标题写清改的是谁，点「保存」才算
+    func openPlanEditor() {
+        if let t = ft.curTpl() { openTplEditor(t, title: "编辑：\(t.s("name"))"); return }
+        let key = ft.planKey(), scheme = ft.currentScheme(), dayId = ft.currentDayId()
+        let day = ft.splitDay(scheme, dayId), plan = ft.getPlan()
+        if let cd = ft.cycleDay(key) {
+            let c = ft.cycles[cd.ci], dn = c["days"][cd.di].s("name")
+            openTplEditor(nil, name: dn, items: plan, day: (title: "编辑：\(c.s("name")) · \(dn)", save: { [self] n, list in
+                if list.isEmpty { toast("计划里至少要有一个动作"); return }
+                guard let cd = ft.cycleDay(key) else { return }
+                var days = ft.cycles[cd.ci].a("days"); days[cd.di]["items"] = .arr(list.map { $0.json }); days[cd.di]["name"] = .str(n)
+                ft.cycles[cd.ci]["days"] = .arr(days); ft.cycles[cd.ci]["updatedAt"] = .num(ft.now()); ft.persistCycles()
+                ft.registerTplStatics(); ft.curExPicked = false; close("tplEditDialog"); toast("计划已保存"); refreshTimer()
+            }), note: "以后轮到「\(dn)」都按这个练")
+            return
         }
-    }
-
-    private func resetPlan() {
-        if ft.curTpl() != nil { useTpl(nil); return }
-        Task {
-            let rcj = ft.currentScheme() == "rcj"
-            guard await ask(rcj ? "把这一天的计划恢复为日常记里的动作？" : "把这一天的计划恢复为默认列表？", text: "你在这一天做的修改（组数、重量、休息）会丢掉。", ok: "恢复") != nil else { return }
-            let key = ft.planKey()
-            if let i = ft.plansList.firstIndex(where: { $0.s("id") == key && !$0.b("deleted") }) {
-                ft.plansList[i]["deleted"] = true; ft.plansList[i]["updatedAt"] = .num(ft.now()); ft.persistPlans()
-            }
-            ft.curExPicked = false; panelEditing = false; refreshTimer()
-        }
+        let rcj = scheme == "rcj"
+        let def: [PItem] = rcj ? (ft.rcjItems[dayId] ?? []) : (Strength.defaultPlans[key] ?? []).map { PItem(ex: $0.0, sets: $0.1, reps: $0.2) }
+        let dn = day?.name ?? ""
+        openTplEditor(nil, name: dn, items: plan, day: (title: "编辑：\(rcj ? "日常记" : Strength.Split.find(ft.splits, scheme)?.name ?? "") · \(dn)", save: { [self] _, list in
+            if list.isEmpty { toast("计划里至少要有一个动作"); return }
+            if list.map({ $0.json }) == def.map({ $0.json }) { // 和默认一样：不再存一份自己的
+                if let i = ft.plansList.firstIndex(where: { $0.s("id") == key && !$0.b("deleted") }) {
+                    ft.plansList[i]["deleted"] = true; ft.plansList[i]["updatedAt"] = .num(ft.now()); ft.persistPlans()
+                }
+            } else { ft.setPlan(list) }
+            ft.curExPicked = false; close("tplEditDialog"); toast("计划已保存"); refreshTimer()
+        }), note: rcj ? "只在 FitTime 里微调，日常记那边不变" : "以后轮到「\(dn)」都按这个练", fixedName: true,
+           reset: ft.customPlan(key) != nil ? (title: rcj ? "恢复为日常记的" : "恢复默认", items: def) : nil, asTpl: false)
     }
 
     // MARK: 一起练

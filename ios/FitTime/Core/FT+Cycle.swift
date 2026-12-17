@@ -46,21 +46,30 @@ extension FT {
             settings["splitScheme"] = .str(cur); kv.set(Key.settings, settings)
         }
     }
-    /// 加一个自定义动作（名字、部位、记法），同步
-    func addCustomEx(_ name: String, muscle: String, kind: String) {
+    /// 分左右的动作名单（2.21 起在设置 →「动作」里加 / 移除，同步；训练里不再有开关）
+    func setLR(_ ex: String, _ on: Bool) {
+        var lr = exPrefs["lr"].obj ?? [:]; lr[ex] = .bool(on)
+        setPref("ex", ["lr": .obj(lr)])
+    }
+    /// 名单里的动作：k = bw / time / lr
+    func ekMembers(_ k: String) -> [String] {
+        var seen = Set<String>()
+        return Strength.muscles.flatMap { exercisesFor($0.id) }.filter { seen.insert($0).inserted && (k == "lr" ? isLR($0) : exKind($0) == k) }
+    }
+    /// 加一个自定义动作（名字、部位），同步。2.21 起不问记法：要算自重 / 计时，到名单里加
+    func addCustomEx(_ name: String, muscle: String) {
         var custom = exPrefs["custom"].arr ?? settings["customEx"].arr ?? []
         custom.append(["name": .str(name), "muscle": .str(muscle)])
-        var kinds = exPrefs["kinds"].obj ?? [:]
-        if kind != exDefaultKind(name) { kinds[name] = .str(kind) } else { kinds.removeValue(forKey: name) }
-        setPref("ex", ["custom": .arr(custom), "kinds": .obj(kinds)])
+        setPref("ex", ["custom": .arr(custom)])
     }
     func renameCustomEx(_ ex: String, to name: String) {
         var custom = exPrefs["custom"].arr ?? settings["customEx"].arr ?? []
         guard let i = custom.firstIndex(where: { $0.s("name") == ex && !$0.b("deleted") }) else { return }
         custom[i]["name"] = .str(name)
-        var kinds = exPrefs["kinds"].obj ?? [:]
+        var kinds = exPrefs["kinds"].obj ?? [:], lr = exPrefs["lr"].obj ?? [:]
         if let k = kinds[ex] { kinds.removeValue(forKey: ex); kinds[name] = k }
-        setPref("ex", ["custom": .arr(custom), "kinds": .obj(kinds)])
+        if let k = lr[ex] { lr.removeValue(forKey: ex); lr[name] = k }
+        setPref("ex", ["custom": .arr(custom), "kinds": .obj(kinds), "lr": .obj(lr)])
     }
     func deleteCustomEx(_ ex: String) {
         var custom = exPrefs["custom"].arr ?? settings["customEx"].arr ?? []
@@ -80,6 +89,21 @@ extension FT {
     // MARK: 我的周期
 
     var visCycles: [JSON] { cycles.filter { !$0.b("deleted") } }
+    /// 2.21：记录里的计划 —— 记的是样板（比如 ppl）就算到从它复制来的那个周期
+    func recSchemeOf(_ scheme: String) -> String { cycleById(scheme) != nil ? scheme : visCycles.first { $0.s("src") == scheme }?.s("id") ?? scheme }
+    func schemeName(_ scheme: String) -> String {
+        scheme == "rcj" ? "日常记" : cycleById(scheme)?.s("name").nilIfEmpty ?? Strength.Split.find(splits, scheme)?.name ?? ""
+    }
+    /// 2.21 记录标题「类型 · 计划 · 细节」的后两级（同 web recTitleParts）：周期 → 推拉腿 · 推；我存的计划 → 周末胸背；没按计划 → 自由练；不是力量 → 空
+    func recTitleParts(_ w: JSON) -> [String] {
+        if w.s("type") != "strength" { return [] }
+        if !w.s("tplName").isEmpty { return [w.s("tplName")] }
+        guard w["split"].obj != nil else { return ["自由练"] }
+        let sc = recSchemeOf(w["split"].s("scheme")), plan = schemeName(sc).nilIfEmpty ?? w.s("planName")
+        let day = splitDay(sc, w["split"].s("day"))?.name ?? splitDay(w["split"].s("scheme"), w["split"].s("day"))?.name ?? w.s("dayName")
+        return [plan, day].filter { !$0.isEmpty }
+    }
+    func recTitle(_ w: JSON) -> String { ([typeOf(w.s("type")).name] + recTitleParts(w)).joined(separator: " · ") }
     func cycleById(_ id: String) -> JSON? { id.isEmpty ? nil : cycles.first { $0.s("id") == id && !$0.b("deleted") } }
     func isCycle(_ scheme: String) -> Bool { cycleById(scheme) != nil }
     func persistCycles() { kv.set(Key.cycles, .arr(cycles)); applyCycles(); changed(sync: true) }

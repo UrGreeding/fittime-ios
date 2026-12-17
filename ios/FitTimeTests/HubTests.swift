@@ -34,7 +34,6 @@ final class HubTests: XCTestCase {
         win.makeKeyAndVisible()
         hub.root = root
         while let d = hub.stack.last { hub.close(d.id) }
-        hub.panelEditing = false
         hub.refreshNow()
     }
 
@@ -74,11 +73,20 @@ final class HubTests: XCTestCase {
         XCTAssertNotNil(root.pages.settings["types"])
         XCTAssertTrue(main.contains { $0.k == "nav" && $0.to == "cycles" }, "周期和我存的计划")
         XCTAssertTrue(main.contains { $0.k == "nav" && $0.to == "exkind" }, "动作")
-        // 动作的记法：箭步蹲默认自重，改成重量
+        // 2.21 动作：只有自重 / 计时 / 分左右三个名单；箭步蹲默认在自重里，移出去就按重量记
         XCTAssertEqual(ft.exKind("箭步蹲"), "bw")
-        let ek = try XCTUnwrap(root.pages.settings["exkind"]?.first { $0.t == "箭步蹲" }?.c)
-        hub.mirror(try XCTUnwrap(ek.opts.first { $0.t == "重量" }).r, "click", nil)
+        XCTAssertTrue(ft.ekMembers("time").contains("靠墙静蹲"))
+        XCTAssertTrue(ft.ekMembers("time").contains("侧平板支撑"))
+        var ekp = try XCTUnwrap(root.pages.settings["exkind"])
+        XCTAssertEqual(ekp.filter { $0.k == "h" }.map(\.t), ["自重动作", "计时动作", "分左右的动作"])
+        XCTAssertFalse(ekp.contains { $0.t == "箭步蹲" }, "自重名单超过 5 个先收起")
+        tap(ekp, "展开"); ekp = try XCTUnwrap(root.pages.settings["exkind"])
+        let rm = try XCTUnwrap(ekp.first { $0.t == "箭步蹲" }?.parts.first { $0.t == "移除" })
+        hub.mirror(rm.r, "click", nil); hub.refreshNow()
         XCTAssertEqual(ft.exKind("箭步蹲"), "w")
+        XCTAssertFalse(ft.isLR("杠铃卧推"))
+        hub.ekSet("lr", "杠铃卧推", true)
+        XCTAssertTrue(ft.isLR("杠铃卧推"), "分左右在设置里加")
         XCTAssertEqual(ft.recSetText(["ex": "箭步蹲", "w": 0, "r": 20]), "? × 20")
         XCTAssertNotNil(root.pages.settings["sync"])
     }
@@ -140,18 +148,56 @@ final class HubTests: XCTestCase {
     func testExerciseSearch() throws {
         try seed()
         let panel = try XCTUnwrap(root.model.panel)
-        tap(panel, "＋ 加动作")
+        tap(panel, "编辑…")
+        let ed = try XCTUnwrap(dialog("tplEditDialog"), "计时页「编辑…」打开和设置里同一个编辑窗")
+        XCTAssertTrue(ed.t.hasPrefix("编辑："), ed.t)
+        XCTAssertEqual(ed.lt?.t, "取消"); XCTAssertEqual(ed.rt?.t, "保存")
+        tapIn("tplEditDialog", "＋ 加动作")
         var d = try XCTUnwrap(dialog("exPickDialog"))
-        let q = try XCTUnwrap(d.nodes.first?.c)
+        let q = try XCTUnwrap(d.sr, "搜索框在弹窗顶上（打字不重画整个弹窗）")
         hub.mirror(q.r, "input", "卧推")
         d = try XCTUnwrap(dialog("exPickDialog"))
         let hits = d.nodes.filter { $0.k == "item" }.map(\.t)
         XCTAssertFalse(hits.isEmpty)
         XCTAssertTrue(hits.allSatisfy { $0.contains("卧推") }, "\(hits)")
         tap(d.nodes, "哑铃卧推")
-        let item = try XCTUnwrap(dialog("itemDialog"), "选了动作接着问组数次数")
-        _ = item; tapIn("itemDialog", "加入计划")
+        XCTAssertNil(dialog("itemDialog"), "编辑窗里加动作：直接加进草稿（同网页）")
+        XCTAssertTrue(try XCTUnwrap(dialog("tplEditDialog")).nodes.contains { $0.t == "哑铃卧推" })
+        XCTAssertFalse(ft.getPlan().contains { $0.ex == "哑铃卧推" }, "还没按保存")
+        tapIn("tplEditDialog", "保存")
         XCTAssertTrue(ft.getPlan().contains { $0.ex == "哑铃卧推" })
+    }
+
+    /// 2.21 训练中：计划只能看；「＋ 这次多练一个动作」只列计划外的
+    func testTrainingPlanReadOnly() throws {
+        try seed(active: true)
+        let panel = try XCTUnwrap(root.model.panel)
+        XCTAssertFalse(all(panel).contains { $0.1?.t == "编辑…" }, "训练中没有编辑")
+        tap(panel, "＋ 这次多练一个动作")
+        let d = try XCTUnwrap(dialog("exPickDialog"))
+        XCTAssertEqual(d.t, "这次多练一个动作")
+        let plan = Set(ft.getPlan().map(\.ex))
+        XCTAssertFalse(d.nodes.contains { $0.k == "item" && plan.contains($0.t) }, "不列计划里的")
+    }
+
+    /// 2.21 记录：「计划」点开单选；选我存的计划就没有「细节」；标题「力量 · 周末胸背」
+    func testRecordPlanPick() throws {
+        try seed()
+        hub.openRecord(.new)
+        var d = try XCTUnwrap(dialog("editDialog"))
+        XCTAssertTrue(d.nodes.contains { $0.t == "计划" })
+        XCTAssertTrue(d.nodes.contains { $0.t == "细节" }, "按周期：有细节")
+        tap(d.nodes, "计划")
+        let p = try XCTUnwrap(dialog("recPlan"))
+        XCTAssertFalse(p.nodes.contains { $0.t == "推拉腿" }, "样板不列")
+        tap(p.nodes, "周末胸背")
+        XCTAssertNil(dialog("recPlan"))
+        d = try XCTUnwrap(dialog("editDialog"))
+        XCTAssertFalse(d.nodes.contains { $0.t == "细节" }, "我存的计划只有两级")
+        tapIn("editDialog", "保存")
+        let w = try XCTUnwrap(ft.workouts.filter { !$0.b("deleted") }.max { $0.d("startedAt") < $1.d("startedAt") })
+        XCTAssertEqual(w.s("tplName"), "周末胸背")
+        XCTAssertEqual(ft.recTitle(w), "力量 · 周末胸背")
     }
 
     func testRecordNewAndFinish() throws {
@@ -212,13 +258,13 @@ final class HubTests: XCTestCase {
         hub.openCycEditor(ft.visCycles.first); try sheet("83-编辑周期", "cycEdDialog"); try sheet("84-编辑周期-浅色", "cycEdDialog", light: true); hub.close("cycEdDialog")
         hub.openExSearch(title: "往计划里加动作", plan: ft.getPlan().map(\.ex)) { _ in }; try sheet("67-搜动作", "exPickDialog"); hub.close("exPickDialog")
         hub.openItemDialog(ft.getPlan()[0], onSave: { _, _ in }); try sheet("69-动作设置", "itemDialog")
-        hub.openRecord(.new); try sheet("70-补录", "editDialog")
+        hub.openRecord(.new); try sheet("70-补录", "editDialog"); try sheet("88-补录-浅色", "editDialog", light: true)
+        hub.openPlanEditor(); try sheet("89-编辑计划", "tplEditDialog"); try sheet("90-编辑计划-浅色", "tplEditDialog", light: true); hub.close("tplEditDialog")
         try seed(active: true)
         hub.timer(.finish); try sheet("71-结束训练", "editDialog"); try sheet("85-结束训练-浅色", "editDialog", light: true)
         try seed(active: true)
         hub.openSetDialog(1, draft: nil); try sheet("72-改一组", "setDialog")
-        hub.openExSearch(title: "先练别的", plan: ft.getPlan().map(\.ex), cur: ft.curEx, showPlan: true, training: true) { _ in }
-        try sheet("86-先练别的", "exPickDialog"); hub.close("exPickDialog")
+        hub.openExtraEx(); try sheet("86-这次多练", "exPickDialog"); hub.close("exPickDialog")
         root.go("timer", sec: "")
         try shot("73-计时页-训练中", AnyView(TimerView(m: root.model)))
         try seed()

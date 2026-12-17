@@ -58,7 +58,7 @@ final class PagesTests: XCTestCase {
         // 弹窗
         let d = MDialog(try fixture().o("dlg"))
         XCTAssertEqual(d.t, "补录训练"); XCTAssertFalse(d.ask)
-        XCTAssertEqual(d.nodes.filter { $0.k == "row" }.map(\.t).prefix(3), ["训练日", "开始时间", "时长"])
+        XCTAssertEqual(d.nodes.filter { $0.k == "row" }.map(\.t).prefix(3), ["细节", "开始时间", "时长"])
         // 点进去的那一级没了：退回去
         m.setPath = ["acct", "acct.me"]
         m.setMirror(["set": ["main": [] as [Any], "acct": [] as [Any]], "titles": [:] as [String: Any], "dlgs": [] as [Any]])

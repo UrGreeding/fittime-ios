@@ -363,8 +363,13 @@ struct TimerRing: View {
                 .frame(width: innerSize, height: innerSize)
             }
             VStack(spacing: 3) {
-                if !f.side.isEmpty { Text(f.side).font(.system(size: size * 0.058, weight: .semibold)).foregroundColor(f.ring.color).lineLimit(1) }
                 Text(f.top).font(.system(size: size * 0.064)).foregroundColor(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                // 2.21：动作名单独一行（分左右的「左边 / 右边」跟在后面）；名字长就缩小，最多两行，不截断
+                if !f.exName.isEmpty || !f.side.isEmpty {
+                    (Text(f.exName).foregroundColor(.primary) + Text(f.side.isEmpty ? "" : (f.exName.isEmpty ? "" : " · ") + f.side).foregroundColor(f.ring.color))
+                        .font(.system(size: size * 0.062, weight: .semibold)).multilineTextAlignment(.center)
+                        .lineLimit(2).minimumScaleFactor(0.6)
+                }
                 Text(f.big)
                     .font(.system(size: big, weight: .bold, design: .rounded)).monospacedDigit()
                     .foregroundColor(f.bigTint?.color ?? (f.ring == .red ? Color.red : f.ring == .orange && !f.dim ? f.ring.color : f.ring != .gray && size > 260 ? Color.green : .primary))
@@ -415,12 +420,13 @@ struct StartCard: View {
                 pills(m.info.types.map { ($0.id, [$0.ico, $0.name].filter { !$0.isEmpty }.joined(separator: " ")) }, on: m.info.type) { m.send(.pickType($0)) }
             }
             if f.planList {
-                // 2.20：开始前就列出整个计划，第一个标「先练」
+                // 2.20：开始前就列出整个计划，要先练的那个标「先练」
                 VStack(alignment: .leading, spacing: 6) {
-                    ForEach(Array(m.plan.enumerated()), id: \.element.ex) { i, it in
+                    ForEach(Array(m.plan.enumerated()), id: \.element.ex) { _, it in
                         HStack(spacing: 8) {
                             Text(it.ex).font(.subheadline).lineLimit(1)
-                            if i == 0 { Text("先练").font(.caption.weight(.semibold)).foregroundColor(Color(.systemBlue)) }
+                            // 2.21：「先练」跟着计划里点的那个动作（队列第一个就是它），不再固定标第一个
+                            if it.ex == (m.session?.queue.first?.ex ?? m.plan.first?.ex) { Text("先练").font(.caption.weight(.semibold)).foregroundColor(Color(.systemBlue)) }
                             Spacer(minLength: 6)
                             Text(m.session?.queue.first(where: { $0.ex == it.ex }).map { "\(it.sets) 组 · \(Self.setText($0))" } ?? "\(it.sets) 组")
                                 .font(.footnote).foregroundColor(.secondary).lineLimit(1)
@@ -675,18 +681,13 @@ struct RoomSheet: View {
     }
 }
 
-/// 这次已记的组：左滑删除，点一下改重量次数；当前动作分不分左右也在这
+/// 这次已记的组：左滑删除，点一下改重量次数（2.21：分不分左右在设置 →「动作」的名单里定，这里不再有开关）
 struct SetsSheet: View {
     @ObservedObject var m: TimerModel
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationView {
             List {
-                if let s = m.session, s.strength, let h = s.head, h.k != "s" {
-                    Section {
-                        Toggle("「\(h.ex)」分左右做", isOn: Binding(get: { h.lr }, set: { m.send(.act(.lr($0))) }))
-                    } footer: { Text("单臂、单腿的动作：先做左边，点「换右边」，右边做完再记一组") }
-                }
                 Section {
                     ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
                         Button { if r.strength { m.send(.editSet(r.i)) } } label: {

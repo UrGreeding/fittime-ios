@@ -33,7 +33,6 @@ final class Hub: NSObject {
     }
     private(set) var stack: [Dlg] = []
     /// 计划面板在编辑
-    var panelEditing = false
     /// Apple 健康的状态（HealthSync 回报）
     var hk: (st: String, last: String, todo: Int) = ("", "", 0)
     /// 设置页里正在填的（还没点保存的）
@@ -304,10 +303,10 @@ final class Hub: NSObject {
 
     /// 一个弹窗：编号自动登记「关掉」。left / right：顶上左右的按钮；dirty / save：有草稿的弹窗（没保存就关先问）
     func dialog(_ id: String, _ t: String, ask: Bool = false, _ nodes: [MNode], left: MCtl? = nil, right: MCtl? = nil,
-                dirty: (() -> Bool)? = nil, save: (() -> Void)? = nil) -> MDialog {
+                dirty: (() -> Bool)? = nil, save: (() -> Void)? = nil, search: MCtl? = nil) -> MDialog {
         if let dt = dirty, let sv = save { leaveGuards[id] = (dt, sv) } else { leaveGuards[id] = nil }
         _ = ui.on(id) { [weak self] op, _ in if op == "close" { self?.tryClose(id) } }
-        return MDialog(id: id, t: t, ask: ask, nodes: NUI.ids(nodes), lt: left, rt: right, dirty: dirty?() ?? false)
+        return MDialog(id: id, t: t, ask: ask, nodes: NUI.ids(nodes), lt: left, rt: right, dirty: dirty?() ?? false, sr: search)
     }
 
     private var askSeq = 0

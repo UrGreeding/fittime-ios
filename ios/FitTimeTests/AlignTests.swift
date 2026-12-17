@@ -57,7 +57,9 @@ final class AlignTests: XCTestCase {
         XCTAssertEqual(panel.filter { $0.ico == "gap" }.count, 5, "动作之间的休息是浅色小行")
         XCTAssertEqual(panel.first { $0.k == "item" }?.ico, "cur")
         XCTAssertNotNil(panel.first { $0.k == "item" }?.c, "点一下换过去")
-        XCTAssertEqual(try nodes("panelEdit").first { $0.k == "item" }?.parts.map(\.t).suffix(2), ["↑", "✕"])
+        // 2.21 / 网页 1.35.69：「编辑…」打开编辑窗（顶上一行说明改的是谁），每个动作下面一排 ↑ ✕
+        XCTAssertEqual(try nodes("panelEdit").first?.t, "以后轮到「推」都按这个练")
+        XCTAssertEqual(try nodes("panelEdit").first { $0.k == "line" }?.parts.map(\.t), ["↑", "✕"])
         let d = MDialog(try fixture().o("setDlg"))
         XCTAssertEqual(d.t, "杠铃卧推 · 第 2 组")
         var all: [MCtl] = []

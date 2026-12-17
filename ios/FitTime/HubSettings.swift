@@ -76,8 +76,8 @@ extension Hub {
             let cur = ft.currentScheme(), name = ft.cycleById(cur)?.s("name") ?? Strength.Split.find(ft.splits, cur)?.name ?? ""
             return ["当前：\(name)", "\(ft.visCycles.count) 个周期", "\(visTpls.count) 个我存的计划"].joined(separator: " · ")
         case "exkind":
-            let k = ft.exPrefs["kinds"].obj?.count ?? 0, m = ft.customExList().count
-            return ["重量 / 自重 / 计时", k > 0 ? "改过 \(k) 个" : "", m > 0 ? "我加了 \(m) 个" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+            let m = ft.customExList().count // 2.21：三个名单各几个
+            return ["自重 \(ft.ekMembers("bw").count)", "计时 \(ft.ekMembers("time").count)", "分左右 \(ft.ekMembers("lr").count)", m > 0 ? "我加了 \(m) 个" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
         case "data": return "导出、导入 JSON 备份"
         case "health": return s.b("health") ? (Self.HK_ST[hk.st] ?? "已打开") : "没开"
         case "hkold": return !s.b("health") ? "" : hk.todo > 0 ? "还有 \(hk.todo) 次没写" : "都写进去了"

@@ -100,7 +100,8 @@ struct TimerFace: Equatable {
     var innerText = ""          // 圆里最下面一行：「预计还要 24 分钟」「计划全部完成 🏁」
     var bigTint: Tint?          // 大数字的颜色（休息够了：绿）
     var top = "", big = "00:00", bottom = ""
-    var side = ""             // 分左右的动作：「左边」「右边」，在圆里 top 上面单独一行（2.12，以前接在 top 后面会挤出圆）
+    var side = ""             // 分左右的动作：「左边」「右边」（2.21 起和动作名放一行）
+    var exName = ""           // 2.21 做这一组时圆里第二行：动作名（第一行只写「第 N 组」；名字长缩小字号、最多两行）
     var dim = false             // 暂停：数字变暗
     var cardTitle = "", cardCount = ""
     var weight: String?         // 「60 kg」「自重」；nil = 不显示重量次数
@@ -213,7 +214,8 @@ struct TimerFace: Equatable {
             let left = s.strength && cur?.lr == true && s.sideAt == nil
             f.ring = left ? .purple : .blue
             f.progress = min(1, Double(el) / Double(max(1, prevD ?? cur?.sec ?? 60)))
-            f.top = setName
+            f.top = s.strength ? "第 \(setNo) 组" : setName
+            if s.strength { f.exName = cur?.ex ?? "" }
             if s.strength && cur?.lr == true { f.side = s.sideAt == nil ? "左边" : "右边" }
             f.big = clock(el)
             f.bottom = prevD.map { "上\(unit) \(clock($0))" } ?? "" // 已练多久顶上有了，不重复

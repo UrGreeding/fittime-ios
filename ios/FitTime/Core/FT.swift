@@ -227,7 +227,7 @@ final class FT: ObservableObject {
     static let LR_RE = try! NSRegularExpression(pattern: "单臂|单腿|单侧|单手|单边|分腿|弓步")
     func isLR(_ ex: String) -> Bool {
         if ex.isEmpty || isTimed(ex) { return false }
-        if let v = settings["lrEx"][ex].bool { return v }
+        if let v = exPrefs["lr"][ex].bool ?? settings["lrEx"][ex].bool { return v } // 2.21：名单在同步的偏好里（老的存在这台设备设置里）
         return Self.LR_RE.firstMatch(in: ex, range: NSRange(ex.startIndex..., in: ex)) != nil
     }
     func bodyWeight() -> Double {

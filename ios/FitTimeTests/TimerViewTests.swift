@@ -76,9 +76,9 @@ final class TimerViewTests: XCTestCase {
         let f = { (i: Int) in TimerFace.make(all[i].s, info: all[i].info, plan: self.plan(all[i].s), now: all[i].now) }
         XCTAssertEqual([f(0).top, f(0).main?.title], ["还没开始", "开始训练"])
         XCTAssertEqual([f(1).top, f(1).big, f(1).main?.title], ["准备第 1 组", "03:10", "开始第 1 组"])
-        XCTAssertEqual([f(2).top, f(2).big, f(2).main?.title, f(2).weight, f(2).reps], ["第 1 组 · 杠铃卧推", "00:41", "做完，记一组", "60 kg", "8 次"])
+        XCTAssertEqual([f(2).top, f(2).big, f(2).main?.title, f(2).weight, f(2).reps], ["第 1 组", "00:41", "做完，记一组", "60 kg", "8 次"])
         XCTAssertEqual(f(2).ring, .blue)
-        XCTAssertEqual([f(3).top, f(3).side, f(3).main?.title], ["第 1 组 · 单臂哑铃划船", "左边", "换右边"]); XCTAssertEqual(f(3).ring, .purple)
+        XCTAssertEqual([f(3).top, f(3).exName, f(3).side, f(3).main?.title], ["第 1 组", "单臂哑铃划船", "左边", "换右边"]); XCTAssertEqual(f(3).ring, .purple)
         XCTAssertEqual(f(2).side, "", "不分左右：没有左右那行")
         // 45 秒记的第 1 组，休息 90 + 多加 30 秒，第 100 秒：还剩 65 秒
         XCTAssertEqual([f(4).top, f(4).big, f(4).bottom, f(4).cardTitle, f(4).main?.title], ["休息还剩", "01:05", "共 02:00", "下一组：杠铃卧推", "开始第 2 组"])

@@ -324,7 +324,20 @@ struct MirrorControl: View {
                 ForEach(c.b) { b in MirrorButton(c: b, act: act) }
             }
         case "btn":
-            MirrorButton(c: c, act: act, full: true)
+            if t.isEmpty { MirrorButton(c: c, act: act, full: true) }
+            else { // 2.21 带名字的一行（记录里「计划  推拉腿 ›」）：左边名字，右边现在的值，整行能点，像 iPhone 设置
+                Button { act(c.r, "click", nil) } label: {
+                    HStack(spacing: 6) {
+                        MirrorLabel(t: t, s: s)
+                        Spacer(minLength: 8)
+                        Text(c.t.hasSuffix(" ›") ? String(c.t.dropLast(2)) : c.t).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(c.dis)
+            }
         case "file":
             FileButton(c: c, act: act)
         case "lbl":
@@ -570,10 +583,27 @@ struct MirrorSheet: View {
                         if let r = d?.rt { Button(r.t) { pages.act(r.r, "click", nil) }.fontWeight(.semibold).disabled(r.dis) }
                     }
                 }
+                .modifier(SheetSearch(c: d?.sr, act: pages.act))
         }
         .background(SheetFitter(training: timer.session?.started == true))
         .onAppear { last = pages.dialog(id) }
         .onChange(of: pages.dialog(id)) { v in if let v = v { last = v } }
+    }
+}
+
+/// 2.21 弹窗顶上的搜索栏（搜动作）：系统的 .searchable，在列表外面，打字时列表跟着变也不丢焦点
+struct SheetSearch: ViewModifier {
+    let c: MCtl?
+    let act: (String, String, Any?) -> Void
+    @State private var q = ""
+    func body(content: Content) -> some View {
+        if let c = c {
+            content
+                .searchable(text: $q, placement: .navigationBarDrawer(displayMode: .always), prompt: c.ph)
+                .onAppear { q = c.v }
+                .onChange(of: q) { v in act(c.r, "input", v) }
+                .onSubmit(of: .search) { act(c.r, "set", q) }
+        } else { content }
     }
 }
 

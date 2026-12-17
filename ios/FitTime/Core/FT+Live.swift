@@ -60,7 +60,10 @@ extension FT {
             net.syncTry = 0; net.retryTimer?.cancel()
             if net.syncDown { net.syncDown = false; Task { @MainActor [weak self] in await self?.backOnline() } }
             if rcjState?.b("connected") == true { Task { @MainActor [weak self] in await self?.flushRcjQueue() } }
-            return manual ? "同步完成：上传 \(r.up)，更新 \(r.pulled)" : nil
+            // 2.21 手动同步时顺便把日常记的计划拉一次（后台，没变就不提）
+            var rcjNew = false
+            if manual && rcjState?.b("connected") == true { let was = rcjSig(); await loadRcjPlan(); rcjNew = rcjSig() != was }
+            return manual ? "同步完成：上传 \(r.up)，更新 \(r.pulled)\(rcjNew ? " · 日常记计划已更新" : "")" : nil
         } catch {
             let e = error as? APIError
             let noAuth = authNeeded || e?.status == 401 || (e?.message.contains("密钥错误") ?? false)
@@ -93,11 +96,13 @@ extension FT {
                 try? await Task.sleep(nanoseconds: 5_000_000_000); n += 1
                 guard let s = self, s.net.foreground else { continue }
                 await s.liveTick()
-                if n % 60 == 0 { await s.sync() } // 每 5 分钟
+                if n % 60 == 0 { await s.sync(); if s.rcjPlan != nil { await s.loadRcjPlan() } } // 每 5 分钟（日常记计划也拉，同网页）
             }
         }
         if !serverBase().isEmpty && (net.syncDown || now() - syncState.d("lastOk") > 60_000) { net.syncTry = 0; Task { await sync() } }
         Task { await liveGet(); liveStreamStart(); await roomGetAndStream() }
+        // 2.21 回到前台也拉一次日常记计划（30 秒内拉过的不再拉，同网页）
+        if rcjPlan != nil && now() - (rcjPlan?.d("fetchedAt") ?? 0) > 30_000 { Task { await loadRcjPlan() } }
     }
     /// 进后台：断开推送连接
     func netStop() {

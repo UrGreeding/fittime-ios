@@ -7,11 +7,8 @@ extension FT {
         let k = Fmt.dayKey(ts), n = now()
         return k == Fmt.dayKey(n) ? "今天" : k == Fmt.dayKey(Fmt.addDays(n, -1)) ? "昨天" : "\(Fmt.md(ts)) 周\(Fmt.WD[Fmt.weekday(ts)])"
     }
-    private func dayNameOf(_ w: JSON) -> String {
-        w.s("type") == "strength" ? (splitDay(w["split"].s("scheme"), w["split"].s("day"))?.name ?? w.s("dayName")) : ""
-    }
     func historyRow(_ w: JSON) -> JSON {
-        let t = typeOf(w.s("type")), ss = Self.setsOf(w), dn = dayNameOf(w)
+        let t = typeOf(w.s("type")), ss = Self.setsOf(w), title = recTitle(w) // 2.21：类型 · 计划 · 细节
         var names: [String] = []; for x in ss where !names.contains(x.s("ex")) { names.append(x.s("ex")) }
         let vol = volume(ss), n = w.a("sets").count
         let meta = [timeRange(w), names.isEmpty ? "" : names.prefix(3).joined(separator: "、") + (names.count > 3 ? " 等" : ""),
@@ -19,14 +16,14 @@ extension FT {
             .filter { !$0.isEmpty }.joined(separator: " · ")
         let rpe = Int(w.d("rpe"))
         let x: JSON = [
-            "title": .str([t.name, dn.isEmpty ? "" : "\(dn)日", w.s("tplName")].filter { !$0.isEmpty }.joined(separator: " · ")),
+            "title": .str(title),
             "sub": .str("\(Fmt.md(w.d("startedAt"))) 周\(Fmt.WD[Fmt.weekday(w.d("startedAt"))]) · \(timeRange(w))"),
             "stats": [["时长", .str(Fmt.clock(w.d("durationSec"))), ""], ["组数", .str(n > 0 ? "\(n) 组" : "—"), ""],
                       ["容量", .str(vol > 0 ? "\(Fmt.vol(vol)) kg" : "—"), ""],
                       ["RPE", .str(rpe > 0 ? String(rpe) : "—"), .str(rpe > 0 && rpe < Self.RPE_LABEL.count ? Self.RPE_LABEL[rpe] : "")]],
             "ex": .arr(names.map { nm in ["n": .str(nm), "sets": .arr(ss.filter { $0.s("ex") == nm }.map { .str(fmtSet($0)) })] }),
             "note": .str(w.s("note"))]
-        return ["id": w["id"], "ico": .str(t.ico), "t": .str(t.name + (dn.isEmpty ? "" : " · \(dn)日") + (w.s("tplName").isEmpty ? "" : " · \(w.s("tplName"))")),
+        return ["id": w["id"], "ico": .str(t.ico), "t": .str(title),
                 "s": .str(meta), "d": .str(Fmt.clock(w.d("durationSec"))), "at": w["startedAt"], "x": x]
     }
     func monthLabel(_ k: String) -> String {
@@ -165,10 +162,10 @@ extension FT {
     }
     func healthList() -> JSON {
         .arr(visible.filter { $0.d("startedAt") > 0 && $0.d("durationSec") > 0 }.map { w in
-            let t = typeOf(w.s("type")), ss = Self.setsOf(w), dn = dayNameOf(w)
+            let ss = Self.setsOf(w)
             return ["id": .str(w.s("id")), "ty": .str(typeById[w.s("type")] != nil && FT.builtinTypes.contains { $0.id == w.s("type") } ? w.s("type") : "other"),
                     "at": w["startedAt"], "sec": w["durationSec"],
-                    "nm": .str([t.name, dn.isEmpty ? "" : "\(dn)日", w.s("tplName")].filter { !$0.isEmpty }.joined(separator: " · ")),
+                    "nm": .str(recTitle(w)),
                     "n": .num(Double(w.a("sets").count)), "vol": .num(volume(ss))]
         })
     }

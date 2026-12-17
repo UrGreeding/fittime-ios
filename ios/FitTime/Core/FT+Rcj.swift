@@ -11,6 +11,8 @@ extension FT {
     /// 连接状态：{ url, connected, account, connectedAt, writeBack, auth }
     func loadRcj() async -> JSON? { rcjState = try? await rcjApi("GET", ""); changed(sync: false); return rcjState }
 
+    /// 计划有没有变：program + today
+    func rcjSig() -> JSON { .arr([rcjPlan?["program"] ?? .null, rcjPlan?["today"] ?? .null]) }
     /// 拉日常记计划（今天练哪天、体重）。返回给用户的提示（manual 时）
     @discardableResult
     func loadRcjPlan() async -> String {

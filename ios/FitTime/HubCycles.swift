@@ -2,13 +2,10 @@ import UIKit
 
 /// 2.20（网页 1.36.0）：设置 →「周期和我存的计划」「动作」，编辑周期
 final class CycUI {
-    static var ekFilter = "all"
-    static var ekQ = ""
+    static var ekOpen = Set<String>() // 2.21「动作」：点开了「还有 N 个」的名单
 }
 
 extension Hub {
-    static let EK_FILTERS: [(id: String, t: String)] = [("all", "全部"), ("bw", "自重"), ("time", "计时"), ("mine", "我加的"), ("changed", "改过的")]
-
     private func daysText(_ days: [(name: String, rest: Bool)]) -> String { days.map { $0.rest ? "休" : $0.name }.joined(separator: " · ") }
 
     // MARK: 周期和我存的计划
@@ -186,54 +183,68 @@ extension Hub {
         }
     }
 
-    // MARK: 动作：每个动作的记法、自己加的动作
+    // MARK: 动作（2.21）：只列自重 / 计时 / 分左右三个名单（别的都按负重记），和自己加的动作
 
+    static let EK_GROUPS: [(k: String, t: String, add: String, foot: String)] = [
+        ("bw", "自重动作", "＋ 加自重动作", "0 就是自重，填了重量算负重（+10kg）"),
+        ("time", "计时动作", "＋ 加计时动作", "次数那栏记秒数，也能填重量"),
+        ("lr", "分左右的动作", "＋ 加分左右的动作", "先做左边，点「换右边」，右边做完记一组"),
+    ]
+    func ekSet(_ k: String, _ ex: String, _ on: Bool) {
+        if k == "lr" { ft.setLR(ex, on) } else { ft.setExKind(ex, on ? k : "w") }
+        refresh(); refreshTimer()
+    }
     func exKindNodes() -> [MNode] {
-        let kinds = ft.exPrefs["kinds"].obj ?? [:], mine = Set(ft.customExList().map { $0.s("name") })
-        let f = CycUI.ekFilter, q = CycUI.ekQ.lowercased().replacingOccurrences(of: " ", with: "")
-        let pass = { [self] (ex: String, k: String) -> Bool in
-            k == "all" || (k == "mine" ? mine.contains(ex) : k == "changed" ? kinds[ex] != nil : ft.exKind(ex) == k)
-        }
-        let all = Strength.muscles.flatMap { ft.exercisesFor($0.id) }
-        var ns: [MNode] = [NUI.p("每个动作怎么记：重量（不填会提醒补）、自重（不填 = 自重，填了是负重）、计时（次数那栏是秒）。跟着账号同步", "m")]
-        ns.append(NUI.row("", "", ui.txt("ek.q", CycUI.ekQ, ph: "搜动作", input: { [self] v in CycUI.ekQ = v; refresh() }) { [self] v in CycUI.ekQ = v; refresh() }))
-        ns.append(NUI.row("", "", ui.seg("ek.f", Self.EK_FILTERS.map { k in (id: k.id, t: "\(k.t) \(all.filter { pass($0, k.id) }.count)") }, f, chips: true) { [self] v in
-            CycUI.ekFilter = v; refresh() }))
-        ns.append(NUI.btnRow(ui.btn("ek.add", "＋ 自己加动作") { [self] in
-            Task { if let n = await addCustomExAsk() { toast("已加：\(n)"); refresh() } }
-        }))
-        var any = false
-        for m in Strength.muscles {
-            let exs = ft.exercisesFor(m.id).filter { pass($0, f) && (q.isEmpty || $0.lowercased().replacingOccurrences(of: " ", with: "").contains(q) || m.name.contains(q)) }
-            if exs.isEmpty { continue }
-            any = true
-            ns.append(NUI.h(m.name))
-            for ex in exs {
-                let sub = [kinds[ex] != nil ? "默认 \(FT.KIND_NAMES[ft.exDefaultKind(ex)] ?? "")" : "", mine.contains(ex) ? "我加的" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
-                ns.append(NUI.row(ex, sub, ui.seg("ek.k.\(ex)", ["w", "bw", "time"].map { (id: $0, t: FT.KIND_NAMES[$0] ?? $0) }, ft.exKind(ex)) { [self] k in
-                    ft.setExKind(ex, k); refresh(); refreshTimer() }))
-                if mine.contains(ex) {
-                    ns.append(NUI.line([
-                        ui.btn("ek.ren.\(ex)", "改名", st: "l") { [self] in
-                            Task {
-                                guard let raw = await ask("改名", ok: "改好了", input: (ex, "动作名称")) else { return }
-                                let n = String(raw.trimmingCharacters(in: .whitespaces).prefix(30))
-                                if n.isEmpty || n == ex { return }
-                                if ft.exMuscleMap()[n] != nil { toast("已经有这个名字的动作了"); return }
-                                ft.renameCustomEx(ex, to: n); toast("改成了「\(n)」（以前记录里还是原来的名字）"); refresh(); refreshTimer()
-                            }
-                        },
-                        ui.btn("ek.del.\(ex)", "删除", st: "d") { [self] in
-                            Task {
-                                guard await ask("删除「\(ex)」？", text: "只是不在动作列表里了；以前记录里的这个动作不受影响", ok: "删除", danger: true) != nil else { return }
-                                ft.deleteCustomEx(ex); toast("已删除「\(ex)」"); refresh(); refreshTimer()
-                            }
-                        },
-                    ]))
+        var ns: [MNode] = [NUI.p("把自重、计时、分左右的动作放进下面的名单；别的动作都按负重记，不用设置。练的时候自重、计时的动作也能填重量", "m")]
+        let map = ft.exMuscleMap()
+        for g in Self.EK_GROUPS {
+            let ms = ft.ekMembers(g.k), fold = ms.count > 5 && !CycUI.ekOpen.contains(g.k), shown = fold ? Array(ms.prefix(3)) : ms
+            ns.append(NUI.h(g.t))
+            for ex in shown {
+                ns.append(NUI.item(ex, Strength.muscleName[map[ex] ?? ""] ?? "", ico: "none", parts: [ui.btn("ek.rm.\(g.k).\(ex)", "移除", st: "d") { [self] in
+                    ekSet(g.k, ex, false)
+                    toast("「\(ex)」移出了\(g.t)", action: "撤销") { [self] in ekSet(g.k, ex, true); toast("已恢复") }
+                }]))
+            }
+            if fold {
+                ns.append(NUI.item("还有 \(ms.count - 3) 个（\(ms.dropFirst(3).prefix(3).joined(separator: "、"))…）", "", ico: "none",
+                                   tap: ui.btn("ek.more.\(g.k)", "展开") { [self] in CycUI.ekOpen.insert(g.k); refresh() }))
+            }
+            ns.append(NUI.btnRow(ui.btn("ek.add.\(g.k)", g.add, st: "l") { [self] in
+                openExSearch(title: "加进\(g.t)", plan: [], exclude: Set(ft.ekMembers(g.k))) { [self] ex in
+                    ekSet(g.k, ex, true); toast("「\(ex)」加进了\(g.t)")
                 }
+            }))
+            ns.append(NUI.p(g.foot, "m"))
+        }
+        let mine = ft.customExList()
+        if !mine.isEmpty {
+            ns.append(NUI.h("我加的动作"))
+            for c in mine {
+                let ex = c.s("name")
+                ns.append(NUI.item(ex, Strength.muscleName[c.s("muscle")] ?? "", ico: "none", parts: [
+                    ui.btn("ek.ren.\(ex)", "改名", st: "l") { [self] in
+                        Task {
+                            guard let raw = await ask("改名", ok: "改好了", input: (ex, "动作名称")) else { return }
+                            let n = String(raw.trimmingCharacters(in: .whitespaces).prefix(30))
+                            if n.isEmpty || n == ex { return }
+                            if ft.exMuscleMap()[n] != nil { toast("已经有这个名字的动作了"); return }
+                            ft.renameCustomEx(ex, to: n); toast("改成了「\(n)」（以前记录里还是原来的名字）"); refresh(); refreshTimer()
+                        }
+                    },
+                    ui.btn("ek.del.\(ex)", "删除", st: "d") { [self] in
+                        Task {
+                            guard await ask("删除「\(ex)」？", text: "只是不在动作列表里了；以前记录里的这个动作不受影响", ok: "删除", danger: true) != nil else { return }
+                            ft.deleteCustomEx(ex); toast("已删除「\(ex)」"); refresh(); refreshTimer()
+                        }
+                    },
+                ]))
             }
         }
-        if !any { ns.append(NUI.p("没有符合的动作", "m")) }
+        ns.append(NUI.btnRow(ui.btn("ek.add", "＋ 自定义动作") { [self] in
+            Task { if let n = await addCustomExAsk() { toast("已加：\(n)"); refresh() } }
+        }))
+        ns.append(NUI.p("别的动作都算负重，不用设置", "m"))
         return ns
     }
 }

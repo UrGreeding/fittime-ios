@@ -37,9 +37,10 @@ extension FT {
         if k.hasPrefix("rcj:") { return rcjItems[String(k.dropFirst(4))] ?? [] }
         return (Strength.defaultPlans[k] ?? []).map { PItem(ex: $0.0, sets: $0.1, reps: $0.2) }
     }
-    func setPlan(_ list: [PItem]) {
-        if let t = curTpl() { updateTpl(t.s("id"), ["items": .arr(list.map { $0.json })]); return }
-        let key = planKey(), items = JSON.arr(list.map { $0.json })
+    /// at：改哪份（2.21 结束训练后「加进计划」用；不给 = 今天的计划）
+    func setPlan(_ list: [PItem], at: (tpl: String?, key: String)? = nil) {
+        if let tid = at.map({ $0.tpl }) ?? curTpl()?.s("id") { updateTpl(tid, ["items": .arr(list.map { $0.json })]); return }
+        let key = at?.key ?? planKey(), items = JSON.arr(list.map { $0.json })
         if let cd = cycleDay(key) { // 我的周期：改的就是周期里这一天
             var days = cycles[cd.ci].a("days"); days[cd.di]["items"] = items
             cycles[cd.ci]["days"] = .arr(days); cycles[cd.ci]["updatedAt"] = .num(now()); persistCycles(); return
