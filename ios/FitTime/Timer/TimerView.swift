@@ -97,7 +97,10 @@ struct TimerView: View {
     static func anchor(_ s: OfflineSession?) -> Date {
         guard let s = s, s.started else { return .now }
         let ms = s.pausedAt.map { $0 - s.pausedMs.truncatingRemainder(dividingBy: 1000) } ?? (s.startedAt + s.pausedMs)
-        return Date(timeIntervalSince1970: (ms + 530) / 1000)
+        // 起点挪到最近一次「数字变」的时刻（不晚于现在）：从很久以前起算，系统可能要从那时一秒一秒数过来
+        let now = Date().timeIntervalSince1970 * 1000, at = ms + 530
+        let back = (now - at).truncatingRemainder(dividingBy: 1000)
+        return Date(timeIntervalSince1970: (now - (back < 0 ? back + 1000 : back)) / 1000)
     }
 
     private func orient(_ size: CGSize?) {
