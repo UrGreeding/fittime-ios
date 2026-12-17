@@ -1,0 +1,119 @@
+# 编译 FitTime iPhone App（不签名的 .ipa，安装时用 Sideloadly / AltStore + 免费 Apple ID 签名）并发布到 GitHub Releases。
+# 公开仓库 UrGreeding/fittime-ios 用（代码从私密主仓库的 ios/ 同步过来：scripts/ios-sync.sh；这份文件在主仓库的 ios-ci/workflows/）。
+# 只在用户要求时编译：主仓库的 scripts/ios-release.sh 推标签 ios-v<版本>；也可以在 Actions 页面手动运行（只编译，ipa 放在这次运行的附件里）。
+# 平常网页的大小版本都不会触发这里。
+name: iOS App
+
+on:
+  push:
+    tags: ['ios-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read # 找试改测试那次编好的包
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-15-intel # 2026-12-15：苹果芯片的 Mac（macos-15）GitHub 容量不够，出包连续 3 次分不到机器；Intel 的一样用 Xcode 16
+    timeout-minutes: 60 # Intel 的 Mac 慢，2.12 跑了 40 分钟还没完
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 版本号
+        id: ver
+        run: |
+          ver=$(sed -nE 's/^ *MARKETING_VERSION: *"([^"]+)".*/\1/p' ios/project.yml | head -1)
+          [ -n "$ver" ] || { echo "::error::ios/project.yml 里没找到 MARKETING_VERSION"; exit 1; }
+          if [ "${GITHUB_REF_TYPE}" = tag ] && [ "${GITHUB_REF_NAME}" != "ios-v$ver" ]; then
+            echo "::error::标签 ${GITHUB_REF_NAME} 和 App 版本 $ver 对不上"; exit 1
+          fi
+          grep -q "^## \[$ver\]" ios/CHANGELOG.md || { echo "::error::ios/CHANGELOG.md 里没有 $ver"; exit 1; }
+          echo "version=$ver" >> "$GITHUB_OUTPUT"
+
+      # 试改测试（ios-test.yml）编过同一份代码就直接用那个包：不再生成工程、跑测试、编译（更新说明 CHANGELOG.md 不算）
+      - name: 找现成的包
+        id: reuse
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          fp=$(bash ios/ci/fingerprint.sh); echo "代码指纹 $fp"
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=ipa-$fp&per_page=1" -q '.artifacts[] | select(.expired | not) | .id' | head -1 || true)
+          if [ -n "$id" ] && gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > ipa.zip && unzip -qo ipa.zip -d reuse && ls reuse/*.ipa >/dev/null 2>&1; then
+            mkdir -p out && mv reuse/*.ipa "out/FitTime-iOS-${{ steps.ver.outputs.version }}.ipa"
+            echo "hit=true" >> "$GITHUB_OUTPUT"
+            echo "用的是试改测试时编好的包（同一份代码，单元测试那次已经过了）" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "没有同一份代码编好的包：从头编"
+          fi
+
+      - name: 生成 Xcode 工程
+        if: steps.reuse.outputs.hit != 'true'
+        working-directory: ios
+        run: |
+          brew install xcodegen >/dev/null
+          xcodegen generate --quiet
+          xcodebuild -version
+
+      - name: 单元测试（模拟器）
+        if: steps.reuse.outputs.hit != 'true'
+        working-directory: ios
+        run: |
+          dev=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          d = json.load(sys.stdin)["devices"]
+          ks = sorted((k for k in d if "iOS" in k), key=lambda k: [int(x) for x in k.rsplit("iOS-", 1)[-1].split("-")])
+          print(next(x["udid"] for k in reversed(ks) for x in d[k] if x["name"].startswith("iPhone")))')
+          echo "模拟器 $dev"
+          set -o pipefail
+          xcodebuild test -project FitTime.xcodeproj -scheme FitTime -destination "id=$dev" 2>&1 | grep -E "Executed|error:|failed|TEST (SUCCEEDED|FAILED)"
+
+      - name: 编译（不签名）
+        if: steps.reuse.outputs.hit != 'true'
+        working-directory: ios
+        run: bash ci/build-ipa.sh "../out/FitTime-iOS-${{ steps.ver.outputs.version }}.ipa" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 安装包
+        id: ipa
+        run: |
+          f="out/FitTime-iOS-${{ steps.ver.outputs.version }}.ipa"
+          [ -s "$f" ] || { echo "::error::没有安装包"; exit 1; }
+          echo "file=$f" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FitTime-iOS-${{ steps.ver.outputs.version }}
+          path: ${{ steps.ipa.outputs.file }}
+          retention-days: 14
+
+      - name: 更新说明（取 ios/CHANGELOG.md 这一版 + 安装方法）
+        if: github.ref_type == 'tag'
+        run: |
+          awk -v v="## [${{ steps.ver.outputs.version }}]" 'index($0,v)==1{f=1;next} /^## \[/{f=0} f' ios/CHANGELOG.md > notes.md
+          printf '\n### 安装\n\n没签名的安装包：用 Sideloadly / AltStore + 免费 Apple ID 签名装到 iPhone（7 天有效，到期重签）。包里没写默认服务器地址，第一次打开连不上时在 App 里填自己的 FitTime 服务器地址。\n' >> notes.md
+
+      - name: 发布到 Releases
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          name: FitTime iPhone ${{ steps.ver.outputs.version }}
+          body_path: notes.md
+          files: ${{ steps.ipa.outputs.file }}
+
+      - name: 两条线各只留最新一版：网页壳 1.6.x 和原生 2.x（不动安卓的）
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # 1.6、1.6.1 …：最后一版整页网页的壳（分支 ios-1.6 上小版本迭代）；2.0 起：原生的。发哪条线只删那条线的旧版本
+          keep="ios-v${{ steps.ver.outputs.version }}"
+          line() { case "$1" in ios-v1.6|ios-v1.6.*) echo web;; *) echo native;; esac; }
+          mine=$(line "$keep")
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 200 --json tagName -q '.[].tagName' | grep '^ios-v' | grep -vx "$keep" | while read -r t; do
+            [ "$(line "$t")" = "$mine" ] || continue
+            echo "删除旧版本 $t"; gh release delete "$t" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag
+          done || true
