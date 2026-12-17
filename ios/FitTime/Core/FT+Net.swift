@@ -77,9 +77,13 @@ extension FT {
         return (up, pulled)
     }
     func unsyncedCount() -> Int {
-        workouts.filter { $0.d("updatedAt") > syncState.d("lastPushLocal") }.count + templates.filter { $0.d("updatedAt") > syncState.d("tplPush") }.count
-            + plansList.filter { $0.d("updatedAt") > syncState.d("planPush") }.count
-            + cycles.filter { $0.d("updatedAt") > syncState.d("cycPush") }.count + prefs.filter { $0.d("updatedAt") > syncState.d("prefPush") }.count
+        let n = { (list: [JSON], key: String) -> Int in let t = self.syncState.d(key); return list.filter { $0.d("updatedAt") > t }.count }
+        var c = n(workouts, "lastPushLocal")
+        c += n(templates, "tplPush")
+        c += n(plansList, "planPush")
+        c += n(cycles, "cycPush")
+        c += n(prefs, "prefPush")
+        return c
     }
 
     // MARK: 动作库（日常记同步来的，经服务器）
