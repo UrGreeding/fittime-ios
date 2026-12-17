@@ -324,7 +324,20 @@ struct MirrorControl: View {
                 ForEach(c.b) { b in MirrorButton(c: b, act: act) }
             }
         case "btn":
-            MirrorButton(c: c, act: act, full: true)
+            if t.isEmpty { MirrorButton(c: c, act: act, full: true) }
+            else { // 2.21 带名字的一行（记录里「计划  推拉腿 ›」）：左边名字，右边现在的值，整行能点，像 iPhone 设置
+                Button { act(c.r, "click", nil) } label: {
+                    HStack(spacing: 6) {
+                        MirrorLabel(t: t, s: s)
+                        Spacer(minLength: 8)
+                        Text(c.t.hasSuffix(" ›") ? String(c.t.dropLast(2)) : c.t).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(c.dis)
+            }
         case "file":
             FileButton(c: c, act: act)
         case "lbl":
