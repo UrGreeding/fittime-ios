@@ -221,7 +221,10 @@ final class Hub: NSObject {
         case .openSync:
             go("settings", sec: "sync")
         case .syncNow:
-            Task { if let m = await ft.sync(manual: true) { toast(m) } }
+            // 2.20：和网页点顶上同步一样：没服务器（只在本机记录 / 没填地址）就提示并打开 设置 → 云端同步
+            if ft.serverBase().isEmpty {
+                toast(ft.settings.b("localOnly") ? "现在只在本机记录，要同步先登录" : "请先在设置中填写服务器地址"); go("settings", sec: "sync")
+            } else { Task { if let m = await ft.sync(manual: true) { toast(m) } } }
         case .webStart:
             flushPending(); ft.runAct("start")
         }
