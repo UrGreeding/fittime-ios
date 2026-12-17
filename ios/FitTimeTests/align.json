@@ -1,0 +1,872 @@
+{
+ "panel": [
+  {
+   "k": "p",
+   "t": "今天的计划：推",
+   "s": "b"
+  },
+  {
+   "k": "p",
+   "t": "推拉腿 · 第 1 / 3 天 · 6 个动作 · 约 43 分钟",
+   "s": "m"
+  },
+  {
+   "k": "btn",
+   "c": "btn",
+   "r": "31",
+   "t": "换（周期里的哪天 / 我存的计划）",
+   "st": "g",
+   "dis": false
+  },
+  {
+   "k": "line",
+   "parts": [
+    {
+     "c": "btn",
+     "r": "32",
+     "t": "跳过这天 ›",
+     "st": "g",
+     "dis": false,
+     "sub": false
+    }
+   ]
+  },
+  {
+   "k": "p",
+   "t": "胸 · 肩 · 三头",
+   "s": "m"
+  },
+  {
+   "k": "h",
+   "t": ""
+  },
+  {
+   "k": "p",
+   "t": "动作",
+   "s": "b"
+  },
+  {
+   "k": "p",
+   "t": "6 个动作 · 20 组 · 预计 43 分钟",
+   "s": "m"
+  },
+  {
+   "k": "btn",
+   "c": "btn",
+   "r": "33",
+   "t": "编辑",
+   "st": "g",
+   "dis": false,
+   "sub": false
+  },
+  {
+   "k": "item",
+   "t": "杠铃卧推",
+   "s": "4×8",
+   "ico": "cur",
+   "c": {
+    "c": "btn",
+    "r": "78",
+    "t": ""
+   },
+   "parts": []
+  },
+  {
+   "k": "item",
+   "t": "休息 2 分钟，换下一个",
+   "s": "",
+   "ico": "gap",
+   "c": {
+    "c": "btn",
+    "r": "73",
+    "t": ""
+   },
+   "parts": []
+  },
+  {
+   "k": "item",
+   "t": "上斜哑铃卧推",
+   "s": "3×10",
+   "ico": "",
+   "c": {
+    "c": "btn",
+    "r": "79",
+    "t": ""
+   },
+   "parts": []
+  },
+  {
+   "k": "item",
+   "t": "休息 2 分钟，换下一个",
+   "s": "",
+   "ico": "gap",
+   "c": {
+    "c": "btn",
+    "r": "74",
+    "t": ""
+   },
+   "parts": []
+  },
+  {
+   "k": "item",
+   "t": "坐姿哑铃推举",
+   "s": "3×10",
+   "ico": "",
+   "c": {
+    "c": "btn",
+    "r": "80",
+    "t": ""
+   },
+   "parts": []
+  },
+  {
+   "k": "item",
+   "t": "休息 2 分钟，换下一个",
+   "s": "",
+   "ico": "gap",
+   "c": {
+    "c": "btn",
+    "r": "75",
+    "t": ""
+   },
+   "parts": []
+  },
+  {
+   "k": "item",
+   "t": "哑铃侧平举",
+   "s": "4×12",
+   "ico": "",
+   "c": {
+    "c": "btn",
+    "r": "81",
+    "t": ""
+   },
+   "parts": []
+  },
+  {
+   "k": "item",
+   "t": "休息 1 分钟，换下一个",
+   "s": "",
+   "ico": "gap",
+   "c": {
+    "c": "btn",
+    "r": "76",
+    "t": ""
+   },
+   "parts": []
+  },
+  {
+   "k": "item",
+   "t": "绳索下压",
+   "s": "3×12",
+   "ico": "",
+   "c": {
+    "c": "btn",
+    "r": "82",
+    "t": ""
+   },
+   "parts": []
+  },
+  {
+   "k": "item",
+   "t": "休息 1 分钟，换下一个",
+   "s": "",
+   "ico": "gap",
+   "c": {
+    "c": "btn",
+    "r": "77",
+    "t": ""
+   },
+   "parts": []
+  },
+  {
+   "k": "item",
+   "t": "过头臂屈伸",
+   "s": "3×12",
+   "ico": "",
+   "c": {
+    "c": "btn",
+    "r": "83",
+    "t": ""
+   },
+   "parts": []
+  },
+  {
+   "k": "line",
+   "parts": [
+    {
+     "c": "btn",
+     "r": "39",
+     "t": "＋ 加动作 / 换动作",
+     "st": "g",
+     "dis": false,
+     "sub": false
+    }
+   ]
+  }
+ ],
+ "panelEdit": [
+  {
+   "k": "p",
+   "t": "今天的计划：推",
+   "s": "b"
+  },
+  {
+   "k": "p",
+   "t": "推拉腿 · 第 1 / 3 天 · 6 个动作 · 约 43 分钟",
+   "s": "m"
+  },
+  {
+   "k": "btn",
+   "c": "btn",
+   "r": "31",
+   "t": "换（周期里的哪天 / 我存的计划）",
+   "st": "g",
+   "dis": false
+  },
+  {
+   "k": "line",
+   "parts": [
+    {
+     "c": "btn",
+     "r": "32",
+     "t": "跳过这天 ›",
+     "st": "g",
+     "dis": false,
+     "sub": false
+    }
+   ]
+  },
+  {
+   "k": "p",
+   "t": "胸 · 肩 · 三头",
+   "s": "m"
+  },
+  {
+   "k": "h",
+   "t": ""
+  },
+  {
+   "k": "p",
+   "t": "编辑：推拉腿 · 第 1 / 3 天「推」",
+   "s": "b"
+  },
+  {
+   "k": "p",
+   "t": "改动自动保存 · 6 个动作 · 20 组 · 预计 43 分钟",
+   "s": "m"
+  },
+  {
+   "k": "btn",
+   "c": "btn",
+   "r": "33",
+   "t": "编辑好了",
+   "st": "g",
+   "dis": false,
+   "sub": false
+  },
+  {
+   "k": "item",
+   "t": "杠铃卧推",
+   "s": "",
+   "ico": "cur",
+   "parts": [
+    {
+     "c": "btn",
+     "r": "108",
+     "t": "4×8",
+     "st": "g",
+     "dis": false,
+     "sub": false
+    },
+    {
+     "c": "btn",
+     "r": "109",
+     "t": "↑",
+     "st": "g",
+     "dis": true,
+     "sub": false
+    },
+    {
+     "c": "btn",
+     "r": "110",
+     "t": "✕",
+     "st": "g",
+     "dis": false,
+     "sub": false
+    }
+   ]
+  },
+  {
+   "k": "item",
+   "t": "上斜哑铃卧推",
+   "s": "",
+   "ico": "",
+   "parts": [
+    {
+     "c": "btn",
+     "r": "111",
+     "t": "3×10",
+     "st": "g",
+     "dis": false,
+     "sub": false
+    },
+    {
+     "c": "btn",
+     "r": "112",
+     "t": "↑",
+     "st": "g",
+     "dis": false,
+     "sub": false
+    },
+    {
+     "c": "btn",
+     "r": "113",
+     "t": "✕",
+     "st": "g",
+     "dis": false,
+     "sub": false
+    }
+   ]
+  },
+  {
+   "k": "item",
+   "t": "坐姿哑铃推举",
+   "s": "",
+   "ico": "",
+   "parts": [
+    {
+     "c": "btn",
+     "r": "114",
+     "t": "3×10",
+     "st": "g",
+     "dis": false,
+     "sub": false
+    },
+    {
+     "c": "btn",
+     "r": "115",
+     "t": "↑",
+     "st": "g",
+     "dis": false,
+     "sub": false
+    },
+    {
+     "c": "btn",
+     "r": "116",
+     "t": "✕",
+     "st": "g",
+     "dis": false,
+     "sub": false
+    }
+   ]
+  },
+  {
+   "k": "item",
+   "t": "哑铃侧平举",
+   "s": "",
+   "ico": "",
+   "parts": [
+    {
+     "c": "btn",
+     "r": "117",
+     "t": "4×12",
+     "st": "g",
+     "dis": false,
+     "sub": false
+    },
+    {
+     "c": "btn",
+     "r": "118",
+     "t": "↑",
+     "st": "g",
+     "dis": false,
+     "sub": false
+    },
+    {
+     "c": "btn",
+     "r": "119",
+     "t": "✕",
+     "st": "g",
+     "dis": false,
+     "sub": false
+    }
+   ]
+  },
+  {
+   "k": "item",
+   "t": "绳索下压",
+   "s": "",
+   "ico": "",
+   "parts": [
+    {
+     "c": "btn",
+     "r": "120",
+     "t": "3×12",
+     "st": "g",
+     "dis": false,
+     "sub": false
+    },
+    {
+     "c": "btn",
+     "r": "121",
+     "t": "↑",
+     "st": "g",
+     "dis": false,
+     "sub": false
+    },
+    {
+     "c": "btn",
+     "r": "122",
+     "t": "✕",
+     "st": "g",
+     "dis": false,
+     "sub": false
+    }
+   ]
+  },
+  {
+   "k": "item",
+   "t": "过头臂屈伸",
+   "s": "",
+   "ico": "",
+   "parts": [
+    {
+     "c": "btn",
+     "r": "123",
+     "t": "3×12",
+     "st": "g",
+     "dis": false,
+     "sub": false
+    },
+    {
+     "c": "btn",
+     "r": "124",
+     "t": "↑",
+     "st": "g",
+     "dis": false,
+     "sub": false
+    },
+    {
+     "c": "btn",
+     "r": "125",
+     "t": "✕",
+     "st": "g",
+     "dis": false,
+     "sub": false
+    }
+   ]
+  },
+  {
+   "k": "line",
+   "parts": [
+    {
+     "c": "btn",
+     "r": "126",
+     "t": "＋ 加动作",
+     "st": "g",
+     "dis": false,
+     "sub": false
+    }
+   ]
+  }
+ ],
+ "tRest": {
+  "title": "推",
+  "ico": "🏋️",
+  "est": 0,
+  "hint": "",
+  "pg": null,
+  "best": "",
+  "ws": 2.5,
+  "room": false,
+  "viewing": false,
+  "restDay": true,
+  "type": "strength",
+  "types": [
+   {
+    "id": "strength",
+    "name": "力量",
+    "ico": "🏋️"
+   }
+  ],
+  "day": "push",
+  "sug": "push",
+  "days": [
+   {
+    "id": "push",
+    "name": "推"
+   },
+   {
+    "id": "pull",
+    "name": "拉"
+   },
+   {
+    "id": "legs",
+    "name": "腿"
+   }
+  ],
+  "hf": true,
+  "all": true,
+  "sum": "今日 0 分钟 · 本周 0 / 150 · 连续 0 天",
+  "rw": "跳过了推",
+  "auth": "",
+  "rm": null,
+  "rc": false,
+  "vn": "",
+  "dh": [],
+  "nx": "",
+  "sy": {
+   "s": "ok",
+   "t": "已同步"
+  }
+ },
+ "tAuth": {
+  "title": "推",
+  "ico": "🏋️",
+  "est": 2588,
+  "hint": "",
+  "pg": null,
+  "best": "",
+  "ws": 2.5,
+  "room": false,
+  "viewing": false,
+  "restDay": false,
+  "type": "strength",
+  "types": [
+   {
+    "id": "strength",
+    "name": "力量",
+    "ico": "🏋️"
+   }
+  ],
+  "day": "push",
+  "sug": "push",
+  "days": [
+   {
+    "id": "push",
+    "name": "推"
+   },
+   {
+    "id": "pull",
+    "name": "拉"
+   },
+   {
+    "id": "legs",
+    "name": "腿"
+   }
+  ],
+  "hf": true,
+  "all": true,
+  "sum": "今日 0 分钟 · 本周 0 / 150 · 连续 0 天",
+  "rw": "",
+  "auth": "登录后记录会存到服务器，换设备也能看到；不登录也能用，记录只存在这台设备上，以后登录时会一起传上去",
+  "rm": null,
+  "rc": false,
+  "vn": "",
+  "dh": [
+   "胸 · 肩 · 三头"
+  ],
+  "nx": "",
+  "sy": {
+   "s": "ok",
+   "t": "已同步"
+  }
+ },
+ "setDlg": {
+  "id": "setDialog",
+  "r": "305",
+  "t": "杠铃卧推 · 第 2 组",
+  "ask": false,
+  "nodes": [
+   {
+    "k": "line",
+    "parts": [
+     {
+      "c": "num",
+      "r": "295",
+      "v": "60",
+      "ph": "0",
+      "min": 0,
+      "max": 999,
+      "dec": true,
+      "dis": false,
+      "t": "重量 kg"
+     },
+     {
+      "c": "num",
+      "r": "296",
+      "v": "8",
+      "ph": "",
+      "min": 1,
+      "max": 999,
+      "dec": false,
+      "dis": false,
+      "t": "次数"
+     }
+    ]
+   },
+   {
+    "k": "p",
+    "t": "记法",
+    "s": ""
+   },
+   {
+    "k": "row",
+    "t": "「杠铃卧推」的记法",
+    "s": "",
+    "c": {
+     "c": "seg",
+     "opts": [
+      {
+       "r": "297",
+       "t": "重量",
+       "on": true,
+       "dis": false
+      },
+      {
+       "r": "298",
+       "t": "自重",
+       "on": false,
+       "dis": false
+      },
+      {
+       "r": "299",
+       "t": "计时",
+       "on": false,
+       "dis": false
+      }
+     ]
+    }
+   },
+   {
+    "k": "p",
+    "t": "不填重量会提醒你补上",
+    "s": "m"
+   },
+   {
+    "k": "line",
+    "parts": [
+     {
+      "c": "num",
+      "r": "300",
+      "v": "45",
+      "ph": "",
+      "min": 0,
+      "max": 3600,
+      "dec": false,
+      "dis": false,
+      "t": "这组用时 秒"
+     },
+     {
+      "c": "num",
+      "r": "301",
+      "v": "155",
+      "ph": "",
+      "min": 0,
+      "max": 7200,
+      "dec": false,
+      "dis": false,
+      "t": "组前休息 秒"
+     }
+    ]
+   },
+   {
+    "k": "p",
+    "t": "忘了点「记一组」或「开始」时，把实际的用时 / 休息改对",
+    "s": "m"
+   },
+   {
+    "k": "line",
+    "parts": [
+     {
+      "c": "btn",
+      "r": "302",
+      "t": "删除这组",
+      "st": "d",
+      "dis": false,
+      "sub": false
+     },
+     {
+      "c": "btn",
+      "r": "303",
+      "t": "取消",
+      "st": "g",
+      "dis": false,
+      "sub": false
+     },
+     {
+      "c": "btn",
+      "r": "304",
+      "t": "保存",
+      "st": "p",
+      "dis": false,
+      "sub": true
+     }
+    ]
+   }
+  ]
+ },
+ "tRoom": {
+  "title": "推",
+  "ico": "🏋️",
+  "est": 2514,
+  "hint": "最佳 60 kg",
+  "pg": null,
+  "best": "最佳 60 kg",
+  "ws": 2.5,
+  "room": true,
+  "viewing": false,
+  "restDay": false,
+  "type": "strength",
+  "types": [
+   {
+    "id": "strength",
+    "name": "力量",
+    "ico": "🏋️"
+   }
+  ],
+  "day": "push",
+  "sug": "",
+  "days": [
+   {
+    "id": "push",
+    "name": "推"
+   },
+   {
+    "id": "pull",
+    "name": "拉"
+   },
+   {
+    "id": "legs",
+    "name": "腿"
+   }
+  ],
+  "hf": true,
+  "all": true,
+  "sum": "今日 0 分钟 · 本周 0 / 150 · 连续 0 天",
+  "rw": "",
+  "auth": "",
+  "rm": {
+   "code": "4821",
+   "mine": false,
+   "tog": true,
+   "turn": "小明",
+   "ahead": 1
+  },
+  "rc": true,
+  "vn": "",
+  "dh": [],
+  "nx": "上斜哑铃卧推",
+  "sy": {
+   "s": "",
+   "t": "本机"
+  }
+ },
+ "room": [
+  {
+   "k": "line",
+   "parts": [
+    {
+     "c": "lbl",
+     "t": "👥 一起练 · 房间 4821",
+     "b": true
+    },
+    {
+     "c": "btn",
+     "r": "306",
+     "t": "离开",
+     "st": "g",
+     "dis": false,
+     "sub": false
+    }
+   ]
+  },
+  {
+   "k": "p",
+   "t": "轮到：小明 · 下一个就是你",
+   "s": ""
+  },
+  {
+   "k": "p",
+   "t": "▶ 小明 · 杠铃卧推 · 第 2 组 · 在做",
+   "s": ""
+  },
+  {
+   "k": "p",
+   "t": "我（我） · 杠铃卧推 · 第 2 组 · 休息",
+   "s": ""
+  },
+  {
+   "k": "line",
+   "parts": [
+    {
+     "c": "btn",
+     "r": "307",
+     "t": "轮到我",
+     "st": "p",
+     "dis": false,
+     "sub": false
+    },
+    {
+     "c": "btn",
+     "r": "308",
+     "t": "跳过 小明",
+     "st": "g",
+     "dis": false,
+     "sub": false
+    }
+   ]
+  }
+ ],
+ "tView": {
+  "title": "推",
+  "ico": "🏋️",
+  "est": 2404,
+  "hint": "最佳 60 kg",
+  "pg": null,
+  "best": "最佳 60 kg",
+  "ws": 2.5,
+  "room": false,
+  "viewing": true,
+  "restDay": false,
+  "type": "strength",
+  "types": [
+   {
+    "id": "strength",
+    "name": "力量",
+    "ico": "🏋️"
+   }
+  ],
+  "day": "push",
+  "sug": "",
+  "days": [
+   {
+    "id": "push",
+    "name": "推"
+   },
+   {
+    "id": "pull",
+    "name": "拉"
+   },
+   {
+    "id": "legs",
+    "name": "腿"
+   }
+  ],
+  "hf": true,
+  "all": true,
+  "sum": "今日 0 分钟 · 本周 0 / 150 · 连续 0 天",
+  "rw": "",
+  "auth": "",
+  "rm": null,
+  "rc": false,
+  "vn": "iPad",
+  "dh": [],
+  "nx": "上斜哑铃卧推",
+  "sy": {
+   "s": "",
+   "t": "本机"
+  }
+ }
+}
