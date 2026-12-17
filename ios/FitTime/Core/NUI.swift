@@ -13,8 +13,18 @@ final class NUI {
     func commit() { handlers = building }
     func run(_ r: String, _ op: String, _ v: Any?) -> Bool {
         guard let h = handlers[r] else { return false }
-        h(op, v); return true
+        // 2.22：数字框边打边记下来（还没收键盘的那个数）；点任何按钮之前先把它交给数字框（op = set）。
+        // 以前数字框只在收键盘时才记：打完数字直接点「保存」，保存先跑、存的是旧数（改一组改了没变）
+        if op == "input" { if nums.contains(r) { pending[r] = v }; h(op, v); return true }
+        if op == "set" { pending[r] = nil }
+        if op == "click" && !pending.isEmpty {
+            let p = pending; pending = [:]
+            for (k, x) in p { handlers[k]?("set", x) }
+        }
+        (handlers[r] ?? h)(op, v); return true
     }
+    private var pending: [String: Any?] = [:] // 数字框打了、还没收键盘的数
+    private var nums: Set<String> = []
 
     // MARK: 控件
     func on(_ r: String, _ h: @escaping Handler) -> String { building[r] = h; return r }
@@ -22,6 +32,7 @@ final class NUI {
         var c = MCtl(c: "tog", r: self.on(r) { op, v in if op == "set" { f((v as? Bool) ?? false) } }); c.on = on; c.dis = dis; return c
     }
     func num(_ r: String, _ v: Double?, unit: String = "", ph: String = "", min: Double? = nil, max: Double? = nil, dec: Bool = false, dis: Bool = false, _ f: @escaping (Double?) -> Void) -> MCtl {
+        nums.insert(r)
         var c = MCtl(c: "num", r: on(r) { op, x in if op == "set" { let s = (x as? String ?? "").trimmingCharacters(in: .whitespaces); f(s.isEmpty ? nil : Double(s)) } })
         c.v = v.map { JSON.fmt($0) } ?? ""; c.u = unit; c.ph = ph; c.min = min; c.max = max; c.dec = dec; c.dis = dis; return c
     }
