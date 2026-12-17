@@ -20,11 +20,11 @@ extension Hub {
         if mine.isEmpty && Strength.Split.find(ft.splits, "rcj") == nil { ns.append(NUI.p("还没有自己的周期", "m")) }
         for c in mine {
             let id = c.s("id")
-            ns.append(NUI.item(c.s("name") + (id == cur ? " · 当前" : ""), daysText(c.a("days").map { ($0.s("name"), $0.b("rest")) }),
+            ns.append(NUI.item(c.s("name") + (id == cur ? " · 当前" : ""), daysText(c.a("days").map { ($0.s("name"), $0.b("rest")) }), ico: "none",
                                tap: ui.btn("cp.c.\(id)", c.s("name")) { [self] in openCycEditor(ft.cycleById(id)) }))
         }
         if let r = Strength.Split.find(ft.splits, "rcj") {
-            ns.append(NUI.item(r.name + " · 同步" + (cur == "rcj" ? " · 当前" : ""), "由日常记排，在这里改不了 · 点了可以复制成我的周期",
+            ns.append(NUI.item(r.name + " · 同步" + (cur == "rcj" ? " · 当前" : ""), "由日常记排，在这里改不了 · 点了可以复制成我的周期", ico: "none",
                                tap: ui.btn("cp.c.rcj", r.name) { [self] in copySampleAsk("rcj") }))
         }
         ns.append(NUI.line([ui.btn("cp.new", "＋ 新建周期") { [self] in openCycEditor(nil) },
@@ -39,7 +39,7 @@ extension Hub {
         if tpls.isEmpty { ns.append(NUI.p("还没有。自己排的一套动作，不在轮换里，想练就选", "m")) }
         for t in tpls {
             let items = t.a("items").map(PItem.init), id = t.s("id")
-            ns.append(NUI.item("📋 " + t.s("name"), "\(items.count) 个动作 · 约 \(Fmt.est(Double(ft.estSec(items))))",
+            ns.append(NUI.item("📋 " + t.s("name"), "\(items.count) 个动作 · 约 \(Fmt.est(Double(ft.estSec(items))))", ico: "none",
                                tap: ui.btn("cp.t.\(id)", t.s("name")) { [self] in if let x = visTpls.first(where: { $0.s("id") == id }) { openTplEditor(x) } }))
         }
         var row = [ui.btn("cp.tnew", "＋ 新建计划") { [self] in openTplEditor(nil) }]
@@ -52,7 +52,7 @@ extension Hub {
         ns.append(NUI.h("样板（只能看、复制）"))
         for sid in FT.SAMPLE_IDS {
             guard let sp = Strength.Split.find(ft.splits, sid) else { continue }
-            ns.append(NUI.item(sp.name, daysText(sp.days.map { ($0.name, $0.rest) }), tap: ui.btn("cp.s.\(sid)", sp.name) { [self] in copySampleAsk(sid) },
+            ns.append(NUI.item(sp.name, daysText(sp.days.map { ($0.name, $0.rest) }), ico: "none", tap: ui.btn("cp.s.\(sid)", sp.name) { [self] in copySampleAsk(sid) },
                                parts: [ui.btn("cp.sc.\(sid)", "复制") { [self] in copySampleAsk(sid) }]))
         }
         return ns
@@ -124,7 +124,7 @@ extension Hub {
             for (i, d) in days.enumerated() {
                 let items = d.a("items").map(PItem.init), rest = d.b("rest")
                 let sub = rest ? "" : "\(items.count) 个动作" + (items.isEmpty ? " · 点了加动作" : " · 约 \(Fmt.est(Double(ft.estSec(items))))")
-                ns.append(NUI.item("\(i + 1)  " + (rest ? "休息" : d.s("name")), sub, ico: rest ? "😴" : "",
+                ns.append(NUI.item("\(i + 1)  " + (rest ? "休息" : d.s("name")), sub, ico: rest ? "😴" : "none",
                                    tap: rest ? nil : ui.btn("ce.d.\(i)", d.s("name")) { [self] in editDay(i) },
                                    parts: [ui.btn("ce.up.\(i)", "↑", dis: i == 0) { [self] in days.swapAt(i - 1, i); refresh() },
                                            ui.btn("ce.del.\(i)", "删除", st: "d") { [self] in days.remove(at: i); refresh() }]))

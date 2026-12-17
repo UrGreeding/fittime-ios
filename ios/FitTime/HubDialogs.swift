@@ -124,7 +124,7 @@ extension Hub {
         guard !ss.isEmpty else { return [] }
         var order: [String] = [], by: [String: [JSON]] = [:]
         for x in ss { if by[x.s("ex")] == nil { order.append(x.s("ex")) }; by[x.s("ex"), default: []].append(x) }
-        return [NUI.h("动作")] + order.map { ex in NUI.p("\(ex)　" + by[ex]!.map { ft.fmtSet($0) }.joined(separator: "、")) }
+        return [NUI.h("动作")] + order.map { ex in NUI.p("\(ex)　" + by[ex]!.map { ft.recSetText($0) }.joined(separator: "、")) }
             + [NUI.p("共 \(ss.count) 组 · 总容量 \(Fmt.vol(ft.volume(ss))) kg", "m")]
     }
 
@@ -460,7 +460,7 @@ extension Hub {
                 return plan.contains(ex) ? "计划里" : ""
             }
             let row = { [self] (ex: String) -> MNode in
-                NUI.item(ex, tag(ex), ico: ex == cur ? "✓" : "", tap: ui.btn("x.e.\(ex)", ex) { [self] in close(did); onPick(ex) })
+                NUI.item(ex, tag(ex), ico: ex == cur ? "cur" : training && items.contains(where: { $0.ex == ex && ft.doneSets(ex) >= $0.sets }) ? "done" : "none", tap: ui.btn("x.e.\(ex)", ex) { [self] in close(did); onPick(ex) })
             }
             let key = q.lowercased().replacingOccurrences(of: " ", with: "")
             if !key.isEmpty {

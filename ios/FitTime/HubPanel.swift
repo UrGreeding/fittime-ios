@@ -49,7 +49,7 @@ extension Hub {
             } else {
                 let tag = cur ? (active ? " · 正在练" : " · 先练") : ""
                 let s = active ? "\(min(done, p.sets))/\(p.sets) 组 · \(target)" : target
-                ns.append(NUI.item(p.ex + tag, s, ico: finished ? "✓" : cur ? "▶" : "", tap: ui.btn("pn.x.\(i)", p.ex) { [self] in if canSwitchEx() { pickPanelEx(p.ex) } }))
+                ns.append(NUI.item(p.ex + tag, s, ico: finished ? "done" : cur ? "cur" : "", tap: ui.btn("pn.x.\(i)", p.ex) { [self] in if canSwitchEx() { pickPanelEx(p.ex) } }))
                 if !active && showGaps && i < plan.count - 1 {
                     ns.append(NUI.item("⏱ 休息 \(Fmt.rest(ft.gapSec(p)))，换下一个", "", tap: ui.btn("pn.g.\(i)", "休息") { [self] in editPlanItem(i, only: "next") }))
                 }
@@ -62,7 +62,7 @@ extension Hub {
             if !ft.curEx.isEmpty && !inPlan.contains(ft.curEx) && !xs.contains(ft.curEx) { xs.append(ft.curEx) }
             for ex in xs {
                 let n = (ft.active?.a("laps") ?? []).filter { $0.s("ex") == ex }.count, cur = ex == ft.curEx
-                ns.append(NUI.item(ex + (cur ? (active ? " · 正在练" : " · 先练") : ""), "计划外" + (n > 0 ? " · \(n) 组" : ""), ico: cur ? "▶" : "",
+                ns.append(NUI.item(ex + (cur ? (active ? " · 正在练" : " · 先练") : ""), "计划外" + (n > 0 ? " · \(n) 组" : ""), ico: cur ? "cur" : "",
                                    tap: ui.btn("pn.o.\(ex)", ex) { [self] in if canSwitchEx() { pickPanelEx(ex) } }))
             }
             // 2.20：没开始时往计划里加；训练中是「先练别的…」（和点动作名一样）
