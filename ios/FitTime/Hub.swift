@@ -203,7 +203,8 @@ final class Hub: NSObject {
             flushPending(); skipToday()
         case .pickEx(let ex):
             guard canSwitchEx() else { break }   // 2.20：正在做一组不能换
-            if app.tap(.pick(ex)) { UISelectionFeedbackGenerator().selectionChanged() } else { flushPending(); ft.pickEx(ex) }
+            // 2.22：首页点一个动作也走这里（还没开始）：改完马上刷新计时页（以前要等下次刷新，首页「先练」还标在原来那个）
+            if app.tap(.pick(ex)) { Haptic.tap() } else { flushPending(); ft.pickEx(ex); Haptic.tap(); refreshTimer(); refresh() }
         case .editSet(let i):
             flushPending(); openSetDialog(i, draft: nil)
         case .deleteSet(let i):
