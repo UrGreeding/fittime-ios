@@ -591,6 +591,7 @@ extension Hub {
             if list.isEmpty { ns.append(NUI.p("还没有动作，点下面「＋ 加动作」", "m")) }
             for (i, it) in list.enumerated() {
                 ns.append(NUI.item(it.ex, "\(ft.itemTarget(it)) · 休息 \(Fmt.rest(ft.itemRest(it)))\(it.rest == nil ? "（建议）" : "")",
+                                   ico: "none",
                                    tap: ui.btn("te.e.\(i)", it.ex) { [self] in
                                        openItemDialog(list[i], onSave: { [self] n, _ in list[i] = n; refresh() }, onDelete: { [self] in list.remove(at: i); refresh() }) },
                                    parts: [ui.btn("te.up.\(i)", "↑", dis: i == 0) { [self] in list.swapAt(i - 1, i); refresh() },
