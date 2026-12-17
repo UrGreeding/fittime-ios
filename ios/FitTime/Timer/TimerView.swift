@@ -424,7 +424,7 @@ struct StartCard: View {
                             Text(it.ex).font(.subheadline).lineLimit(1)
                             if i == 0 { Text("先练").font(.caption.weight(.semibold)).foregroundColor(Color(.systemBlue)) }
                             Spacer(minLength: 6)
-                            Text(m.session?.queue.first(where: { $0.ex == it.ex })?.tgt.map { "\(it.sets) 组 · \($0)" } ?? "\(it.sets) 组")
+                            Text(m.session?.queue.first(where: { $0.ex == it.ex }).map { "\(it.sets) 组 · \(Self.setText($0))" } ?? "\(it.sets) 组")
                                 .font(.footnote).foregroundColor(.secondary).lineLimit(1)
                         }
                     }
@@ -449,6 +449,14 @@ struct StartCard: View {
         }
         .padding(14)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    /// 2.20：和编辑记录一样的写法「自重 × 8」「+10kg × 6」「60kg × 8」「60 秒」，没填重量的器械动作「? × 12」
+    static func setText(_ q: QueuedSet) -> String {
+        let r = TimerFace.num(q.r), w = TimerFace.num(q.w)
+        if q.k == "s" { return "\(r) 秒" }
+        if q.k == "b" { return q.w > 0 ? "+\(w)kg × \(r)" : "自重 × \(r)" }
+        return q.w > 0 ? "\(w)kg × \(r)" : "? × \(r)"
     }
 
     /// 一排放不下就换行（2.7：以前横着滑，最后一个被切掉看不到）
