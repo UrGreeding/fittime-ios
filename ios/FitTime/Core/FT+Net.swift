@@ -35,16 +35,20 @@ extension FT {
     struct Coll { let name: String, key: String, push: String, pull: String }
     static let colls = [Coll(name: "workouts", key: Key.workouts, push: "lastPushLocal", pull: "lastPullServer"),
                         Coll(name: "templates", key: Key.templates, push: "tplPush", pull: "tplPull"),
-                        Coll(name: "plans", key: Key.plans, push: "planPush", pull: "planPull")]
-    private func list(_ name: String) -> [JSON] { name == "workouts" ? workouts : name == "templates" ? templates : plansList }
+                        Coll(name: "plans", key: Key.plans, push: "planPush", pull: "planPull"),
+                        Coll(name: "cycles", key: Key.cycles, push: "cycPush", pull: "cycPull"), // 1.36.0 我的周期
+                        Coll(name: "prefs", key: Key.prefs, push: "prefPush", pull: "prefPull")] // 1.36.0 当前周期、动作的记法、自己加的动作
+    private func list(_ name: String) -> [JSON] {
+        switch name { case "workouts": return workouts; case "templates": return templates; case "cycles": return cycles; case "prefs": return prefs; default: return plansList }
+    }
     private func setList(_ name: String, _ v: [JSON]) {
-        if name == "workouts" { workouts = v } else if name == "templates" { templates = v } else { plansList = v }
+        switch name { case "workouts": workouts = v; case "templates": templates = v; case "cycles": cycles = v; case "prefs": prefs = v; default: plansList = v }
     }
 
     /// 同步一次：返回（上传几条、更新几条）。失败抛错
     func syncOnce() async throws -> (up: Int, pulled: Int) {
         guard !serverBase().isEmpty else { throw APIError(status: 0, message: "没有服务器") }
-        var next = syncState, up = 0, pulled = 0, anyTpl = false
+        var next = syncState, up = 0, pulled = 0, anyTpl = false, anyCyc = false
         for c in Self.colls {
             let started = now()
             let changed = list(c.name).filter { $0.d("updatedAt") > syncState.d(c.push) }
@@ -63,17 +67,23 @@ extension FT {
             }
             setList(c.name, cur); kv.set(c.key, .arr(cur))
             next[c.push] = .num(started); next[c.pull] = r["now"]
-            if c.name == "workouts" { pulled += n } else if n > 0 { pulled += n; anyTpl = true }
+            if c.name == "workouts" { pulled += n } else if n > 0 { pulled += n; if c.name == "cycles" || c.name == "prefs" { anyCyc = true } else { anyTpl = true } }
         }
         next["lastOk"] = .num(now()); syncState = next; kv.set(Key.sync, syncState)
         if anyTpl { dropImportedRcjTpls(); registerTplStatics() }
+        if anyCyc { applyCycles(); applyPrefs() }
         if pulled > 0 { applyCustomTypes() }
         changed(sync: false)
         return (up, pulled)
     }
     func unsyncedCount() -> Int {
-        workouts.filter { $0.d("updatedAt") > syncState.d("lastPushLocal") }.count + templates.filter { $0.d("updatedAt") > syncState.d("tplPush") }.count
-            + plansList.filter { $0.d("updatedAt") > syncState.d("planPush") }.count
+        let n = { (list: [JSON], key: String) -> Int in let t = self.syncState.d(key); return list.filter { $0.d("updatedAt") > t }.count }
+        var c = n(workouts, "lastPushLocal")
+        c += n(templates, "tplPush")
+        c += n(plansList, "planPush")
+        c += n(cycles, "cycPush")
+        c += n(prefs, "prefPush")
+        return c
     }
 
     // MARK: 动作库（日常记同步来的，经服务器）

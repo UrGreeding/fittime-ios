@@ -43,6 +43,9 @@ final class FT: ObservableObject {
     var syncState: JSON = [:]
     var templates: [JSON] = []
     var plansList: [JSON] = []
+    /// 1.36.0 我的周期（同步）、同步的偏好（当前周期、动作的记法、自己加的动作）
+    var cycles: [JSON] = []
+    var prefs: [JSON] = []
     var rcjPlan: JSON? = nil
     var rcjQueue: [String] = []
     /// 日常记连接状态（服务器说的）
@@ -91,6 +94,8 @@ final class FT: ObservableObject {
     var exLibAdded = 0
     // 分化方案（自带 + 日常记的 rcj）
     var splits: [Strength.Split] = Strength.splits
+    var rcjSplits: [Strength.Split] = []
+    var cycleSplits: [Strength.Split] = []
     var rcjItems: [String: [PItem]] = [:]
     var types: [SportType] = FT.builtinTypes
     var typeById: [String: SportType] = [:]
@@ -119,11 +124,13 @@ final class FT: ObservableObject {
         // 1.35.51：「按计划」分成「保持」和「加次数」；以前选「按计划」的人要的是只加次数
         if settings.s("fillMode") == "plan" && !settings.b("fillV2") { settings["fillMode"] = "reps" }
         if !settings.b("fillV2") { settings["fillV2"] = 1; kv.set(Key.settings, settings) }
-        var sy: JSON = ["lastPushLocal": 0, "lastPullServer": 0, "tplPush": 0, "tplPull": 0, "planPush": 0, "planPull": 0, "lastOk": 0]
+        var sy: JSON = ["lastPushLocal": 0, "lastPullServer": 0, "tplPush": 0, "tplPull": 0, "planPush": 0, "planPull": 0, "cycPush": 0, "cycPull": 0, "prefPush": 0, "prefPull": 0, "lastOk": 0]
         for (k, v) in kv.load(Key.sync, [:]).obj ?? [:] { sy[k] = v }
         syncState = sy
         templates = kv.load(Key.templates, []).arr ?? []
         plansList = kv.load(Key.plans, []).arr ?? []
+        cycles = kv.load(Key.cycles, []).arr ?? []
+        prefs = kv.load(Key.prefs, []).arr ?? []
         if let old = settings["plans"].obj { // 老版本放在 settings.plans
             for (id, items) in old where items.arr != nil && !plansList.contains(where: { $0.s("id") == id }) {
                 plansList.append(["id": .str(id), "items": items, "updatedAt": .num(now())])
@@ -141,6 +148,7 @@ final class FT: ObservableObject {
         if !enabledTypes().contains(where: { $0.id == selectedType }) { selectedType = "strength" }
         curEx = active?.s("curEx") ?? ""
         registerTplStatics()
+        applyCycles(); applyPrefs(); migrateCycles() // 1.36.0（照网页：applyPrefs → applyCycles → migrateCycles → applyRcjPlan）
         applyRcjPlan()
         restorePick()
         rev += 1
@@ -199,7 +207,7 @@ final class FT: ObservableObject {
         }
         return added
     }
-    var customEx: [JSON] { settings.a("customEx") }
+    var customEx: [JSON] { customExList() }
     func exMuscleMap() -> [String: String] {
         var m: [String: String] = [:]
         for (mu, list) in exercises { for n in list { m[n] = mu } }
@@ -215,10 +223,10 @@ final class FT: ObservableObject {
     var visibleTpls: [JSON] { templates.filter { !$0.b("deleted") } }
     /// 力量记录里的组（对象、有动作名的）
     static func setsOf(_ w: JSON) -> [JSON] { w.a("sets").filter { $0.obj != nil && !$0.s("ex").isEmpty } }
-    func isBW(_ ex: String) -> Bool { Strength.bwEx.contains(ex) || ex.contains("自重") }
+    func isBW(_ ex: String) -> Bool { exKind(ex) == "bw" }
     static let LR_RE = try! NSRegularExpression(pattern: "单臂|单腿|单侧|单手|单边|分腿|弓步")
     func isLR(_ ex: String) -> Bool {
-        if ex.isEmpty || staticEx.contains(ex) { return false }
+        if ex.isEmpty || isTimed(ex) { return false }
         if let v = settings["lrEx"][ex].bool { return v }
         return Self.LR_RE.firstMatch(in: ex, range: NSRange(ex.startIndex..., in: ex)) != nil
     }
@@ -234,7 +242,7 @@ final class FT: ObservableObject {
     }
     func fmtSet(_ x: JSON) -> String {
         let ex = x.s("ex"), r = Fmt.n(x.d("r")), w = x.d("w")
-        if staticEx.contains(ex) { return (w != 0 ? "\(Fmt.n(w))kg " : "") + "\(r)秒" }
+        if isTimed(ex) { return (w != 0 ? "\(Fmt.n(w))kg " : "") + "\(r)秒" }
         if loadW(x) != 0 { return (isBW(ex) ? "+" : "") + "\(Fmt.n(w))×\(r)" }
         if isBW(ex) { let b = x.d("bw") != 0 ? x.d("bw") : w; return "自重\(b != 0 ? Fmt.n(b) : "")×\(r)" }
         return "0×\(r)"

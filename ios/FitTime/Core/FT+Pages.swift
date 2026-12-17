@@ -65,7 +65,7 @@ extension FT {
     // MARK: 统计
     func weekLoad(_ from: Double, _ to: Double) -> (n: Int, sets: Int, vol: Double) {
         let ws = visible.filter { $0.d("startedAt") >= from && $0.d("startedAt") < to }, sets = ws.flatMap(Self.setsOf)
-        return (ws.count, sets.count, Fmt.round(volume(sets.filter { !staticEx.contains($0.s("ex")) })))
+        return (ws.count, sets.count, Fmt.round(volume(sets.filter { !isTimed($0.s("ex")) })))
     }
     func muscleSets(_ from: Double, _ to: Double = .infinity) -> [String: Int] {
         let map = exMuscleMap(); var out: [String: Int] = [:]

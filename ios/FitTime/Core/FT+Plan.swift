@@ -20,10 +20,19 @@ extension FT {
         let k = key ?? planKey()
         return plansList.first { $0.s("id") == k && !$0.b("deleted") }
     }
-    /// 计划：模板 > 自己改过的 > 日常记 > 默认
+    /// "周期 id:训练日 id" → 我的周期里的那一天（周期下标、天下标）
+    func cycleDay(_ key: String) -> (ci: Int, di: Int)? {
+        guard let i = key.firstIndex(of: ":") else { return nil }
+        let cid = String(key[..<i]), did = String(key[key.index(after: i)...])
+        guard let ci = cycles.firstIndex(where: { $0.s("id") == cid && !$0.b("deleted") }),
+              let di = cycles[ci].a("days").firstIndex(where: { $0.s("id") == did }) else { return nil }
+        return (ci, di)
+    }
+    /// 计划：模板 > 我的周期里的这一天 > 自己改过的 > 日常记 > 默认
     func getPlan(_ key: String? = nil) -> [PItem] {
         var k = key ?? ""
         if key == nil { if let t = curTpl() { return t.a("items").map(PItem.init) }; k = planKey() }
+        if let cd = cycleDay(k) { return cycles[cd.ci]["days"][cd.di].a("items").map(PItem.init) }
         if let c = customPlan(k) { return c.a("items").map(PItem.init) }
         if k.hasPrefix("rcj:") { return rcjItems[String(k.dropFirst(4))] ?? [] }
         return (Strength.defaultPlans[k] ?? []).map { PItem(ex: $0.0, sets: $0.1, reps: $0.2) }
@@ -31,6 +40,10 @@ extension FT {
     func setPlan(_ list: [PItem]) {
         if let t = curTpl() { updateTpl(t.s("id"), ["items": .arr(list.map { $0.json })]); return }
         let key = planKey(), items = JSON.arr(list.map { $0.json })
+        if let cd = cycleDay(key) { // 我的周期：改的就是周期里这一天
+            var days = cycles[cd.ci].a("days"); days[cd.di]["items"] = items
+            cycles[cd.ci]["days"] = .arr(days); cycles[cd.ci]["updatedAt"] = .num(now()); persistCycles(); return
+        }
         if let i = plansList.firstIndex(where: { $0.s("id") == key }) {
             plansList[i]["items"] = items; plansList[i]["deleted"] = nil; plansList[i]["updatedAt"] = .num(now())
         } else { plansList.append(["id": .str(key), "items": items, "updatedAt": .num(now())]) }
@@ -61,7 +74,7 @@ extension FT {
     /// 同一天分几次练：今天已经练过的同一个训练日，做过的组算进计划进度
     func todayCarry(_ scheme: String, _ day: String) -> [String: Int] {
         var out: [String: Int] = [:]; let today = Fmt.dayKey(now())
-        for w in visible where w.s("type") == "strength" && w["split"].s("scheme") == scheme && w["split"].s("day") == day && Fmt.dayKey(w.d("startedAt")) == today {
+        for w in visible where w.s("type") == "strength" && ofScheme(w, scheme) && w["split"].s("day") == day && Fmt.dayKey(w.d("startedAt")) == today {
             for x in Self.setsOf(w) { out[x.s("ex"), default: 0] += 1 }
         }
         return out
@@ -75,11 +88,12 @@ extension FT {
     func carryText() -> String { let n = carryNow().values.reduce(0, +); return n > 0 ? "　今天已练 \(n) 组，接着练剩下的" : "" }
 
     func lastStrength(_ scheme: String) -> JSON? {
-        visible.filter { $0.s("type") == "strength" && $0["split"].s("scheme") == scheme }.max { $0.d("startedAt") < $1.d("startedAt") }
+        visible.filter { $0.s("type") == "strength" && ofScheme($0, scheme) }.max { $0.d("startedAt") < $1.d("startedAt") }
     }
     func suggestedDayId(_ sch: String? = nil) -> String {
         let scheme = sch ?? self.scheme
         if scheme == "rcj", let id = rcjSuggest() { return id }
+        if let cy = cycleById(scheme) { let p = cycleToday(cy); return p >= 0 ? cy.a("days")[p].s("id") : "" }
         guard let days = Strength.Split.find(splits, scheme)?.days, !days.isEmpty else { return "" }
         guard let last = lastStrength(scheme) else { return days[0].id }
         let lastDay = last["split"].s("day")
@@ -109,8 +123,9 @@ extension FT {
                 days.append(Strength.Day(id: d.s("id"), name: short.isEmpty ? name : short, muscles: mus.isEmpty ? ["full"] : mus))
             }
         }
-        splits = (days.isEmpty ? [] : [Strength.Split(id: "rcj", name: "日常记 · \(P?.s("name") ?? "")", days: days)]) + Strength.splits
-        if Strength.Split.find(splits, scheme) == nil { settings["splitScheme"] = "ppl"; kv.set(Key.settings, settings) }
+        rcjSplits = days.isEmpty ? [] : [Strength.Split(id: "rcj", name: "日常记 · \(P?.s("name") ?? "")", days: days)]
+        rebuildSplits()
+        if Strength.Split.find(splits, scheme) == nil { settings["splitScheme"] = .str(visCycles.first?.s("id") ?? "ppl"); kv.set(Key.settings, settings) }
     }
     func rcjSuggest() -> String? {
         guard let P = rcjPlan?["program"], P.obj != nil, let t = rcjPlan?["today"], let idx0 = t.n("idx").map({ Int($0) }) else { return nil }
@@ -127,8 +142,12 @@ extension FT {
         guard let P = rcjPlan?["program"], P.obj != nil, let t = rcjPlan?["today"], let idx = t.n("idx").map({ Int($0) }), t.s("date") == Fmt.dayKey(now()) else { return false }
         return t.b("rest") || P["days"][idx].b("rest") || t.s("status") == "rest" || t.s("status") == "skipped"
     }
-    /// 留空：跟着日常记的计划、今天休息、还没开始、今天也没自己选天或模板
-    func restMode() -> Bool { active == nil && currentScheme() == "rcj" && pickedDay == nil && pickedTpl == nil && rcjRestToday() }
+    /// 留空：跟着日常记的计划 / 我的周期、今天休息、还没开始、今天也没自己选天或模板
+    func restMode() -> Bool {
+        guard active == nil, pickedDay == nil, pickedTpl == nil else { return false }
+        let s = currentScheme()
+        return s == "rcj" ? rcjRestToday() : isCycle(s) && splitDay(s, suggestedDayId(s))?.rest == true
+    }
     func rcjRestWhy() -> String {
         let t = rcjPlan?["today"] ?? .null, d = rcjPlan?["program"]["days"][Int(t.d("idx"))] ?? .null
         return t.s("status") == "rest" ? "改成休息，原计划\(d.s("name"))" : t.s("status") == "skipped" ? "跳过了\(d.s("name"))" : "休息日"

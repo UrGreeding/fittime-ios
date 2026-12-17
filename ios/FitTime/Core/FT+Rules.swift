@@ -15,7 +15,7 @@ extension FT {
         let p = Int(settings.d("partners")); return [2, 3].contains(p) ? p : 1
     }
     func suggestRest(_ ex: String, _ reps: Int?) -> Int {
-        if staticEx.contains(ex) { return 60 }
+        if isTimed(ex) { return 60 }
         let mu = exMuscleMap()[ex]
         if mu == "core" { return 60 }
         if mu == "full" { return 90 }
@@ -23,7 +23,7 @@ extension FT {
         if Self.compound(ex) { return r > 0 && r <= 6 ? 180 : r > 0 && r <= 10 ? 120 : 90 }
         return r > 0 && r <= 8 ? 90 : 60
     }
-    func setWorkSec(_ it: PItem) -> Int { staticEx.contains(it.ex) ? it.reps : min(75, max(20, it.reps * 4)) }
+    func setWorkSec(_ it: PItem) -> Int { isTimed(it.ex) ? it.reps : min(75, max(20, it.reps * 4)) }
     func partnerWait(_ it: PItem) -> Int { Int((Double((partnerN() - 1) * (setWorkSec(it) + Self.SWAP_SEC)) / 5).rounded(.up)) * 5 }
     func itemRest(_ it: PItem) -> Int { max((it.rest ?? 0) > 0 ? it.rest! : suggestRest(it.ex, it.reps), partnerWait(it)) }
     func gapSec(_ it: PItem) -> Int { max((it.next ?? 0) > 0 ? it.next! : itemRest(it), partnerWait(it)) }
@@ -45,7 +45,7 @@ extension FT {
     func planEstText(_ items: [PItem]) -> String {
         items.isEmpty ? "" : "\(items.count) 个动作 · \(items.reduce(0) { $0 + $1.sets }) 组 · 预计 \(Fmt.est(Double(estSec(items))))"
     }
-    func itemTarget(_ it: PItem) -> String { "\(it.sets)×\(it.reps)\(staticEx.contains(it.ex) ? "秒" : "")" + ((it.w ?? 0) > 0 ? " · \(Fmt.n(it.w!))kg" : "") }
+    func itemTarget(_ it: PItem) -> String { "\(it.sets)×\(it.reps)\(isTimed(it.ex) ? "秒" : "")" + ((it.w ?? 0) > 0 ? " · \(Fmt.n(it.w!))kg" : "") }
     /// 做完这一组后该休息多久：做完这个动作最后一组、又设了换动作休息就用它
     func restAfter(_ ex: String) -> Int {
         if let it = getPlan().first(where: { $0.ex == ex }), (it.next ?? 0) > 0, doneSets(ex) >= it.sets { return max(it.next!, partnerWait(it)) }
@@ -79,7 +79,7 @@ extension FT {
         let top = sets.map(loadW).max() ?? 0, work = sets.filter { loadW($0) == top }
         let rs = work.map { $0.d("r") }
         let target = Double(getPlan().first { $0.ex == ex }?.reps ?? 0) > 0 ? Double(getPlan().first { $0.ex == ex }!.reps) : (rs.max() ?? 0)
-        let minR = rs.min() ?? 0, isH = staticEx.contains(ex)
+        let minR = rs.min() ?? 0, isH = isTimed(ex)
         let repsTxt = rs.map { Fmt.n($0) }.joined(separator: "/") + (isH ? " 秒" : "")
         let lastTxt = "\(Fmt.relDay(w.d("startedAt"), now: now()))\(top != 0 ? " \(Fmt.n(top))kg" : "") \(work.count) 组 \(repsTxt)"
         let sh = { (p: Progress, s: String) -> Progress in var q = p; q.short = "上次 \(repsTxt) \(s)"; return q }

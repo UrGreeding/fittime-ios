@@ -1,7 +1,7 @@
 import UIKit
 
 /// 一串组（补录 / 编辑记录时在弹窗之间共用）
-final class SetsBox { var sets: [JSON]; init(_ s: [JSON]) { sets = s } }
+final class SetsBox { var sets: [JSON]; var undo: (ex: String, sets: [JSON])?; init(_ s: [JSON]) { sets = s } }
 
 /// 弹窗：训练记录（结束 / 编辑 / 补录）、改一组、计划里一个动作、今天练什么、搜动作、我的计划（照网页 app.js 同名的弹窗）
 extension Hub {
@@ -21,6 +21,18 @@ extension Hub {
         var viewing = view && mode == .edit, saved = false
         var ups = mode == .finish ? ft.rcjUpdates() : [], upOn = Set(ups.indices), upMsg = "", upBusy = false
         let did = "editDialog"
+        // 2.20：没点保存就关先问（编辑、补录；结束训练时关掉 = 继续训练）
+        var d0 = d, sets0 = box.sets
+        let saveNow = { [self] in
+            d.sets = box.sets
+            saved = true
+            let msg = ft.saveDraft(d)
+            close(did)
+            if !msg.isEmpty { toast(msg) }
+            refreshTimer(); refreshPages()
+            if mode == .finish { ups = [] }
+        }
+        let dirty = { !viewing && mode != .finish && (d != d0 || box.sets != sets0) }
         open(did, onClose: { [self] in if mode == .finish && !saved && ft.active != nil { ft.cancelFinish() } }) { [self] in
             d.sets = box.sets
             var ns: [MNode] = []
@@ -36,8 +48,8 @@ extension Hub {
                 ns += exSummary(ss)
                 if !w.s("note").isEmpty { ns += [NUI.h("备注"), NUI.p(w.s("note"))] }
                 if !ss.isEmpty { ns.append(NUI.btnRow(ui.btn("f.vtpl", "📋 把这次训练存成我的计划") { [self] in saveAsTpl(d, box) })) }
-                ns.append(NUI.line([ui.btn("f.close", "关闭") { [self] in close(did) }, ui.btn("f.edit", "编辑", st: "p") { viewing = false }]))
-                return dialog(did, "训练详情", ns)
+                // 2.20：只是看，往下拉就关（不放「关闭」）；右上「编辑」
+                return dialog(did, "训练详情", ns, right: ui.btn("f.edit", "编辑", st: "p") { d.sets = box.sets; d0 = d; sets0 = box.sets; viewing = false })
             }
             let en = ft.enabledTypes()
             if !(en.count < 2 && en.contains { $0.id == d.type }) {
@@ -83,37 +95,28 @@ extension Hub {
             if strength && !FT.itemsFromSets(box.sets).isEmpty {
                 ns.append(NUI.btnRow(ui.btn("f.tpl", "📋 把这次训练存成我的计划") { [self] in saveAsTpl(d, box) }))
             }
-            var row: [MCtl] = []
+            // 2.20：顶上左「取消」/「继续训练」，右「保存」；删除、不保存丢掉放最底下（红字，点了还会再问）
             switch mode {
             case .finish:
-                row = [ui.btn("f.del", "放弃", st: "d") { [self] in
+                ns.append(NUI.btnRow(ui.btn("f.del", "不保存，丢掉这次", st: "d") { [self] in
                     Task {
-                        guard await ask("放弃本次训练？", text: "计时和记的组都不会保存。", ok: "放弃", danger: true) != nil else { return }
+                        guard await ask("丢掉这次训练？", text: "计时和记的组都不会保存。", ok: "丢掉", danger: true) != nil else { return }
                         saved = true; ft.discardActive(); close(did); refreshTimer()
                     }
-                }, ui.btn("f.cancel", "继续训练") { [self] in close(did) }]
+                }))
             case .edit:
-                row = [ui.btn("f.del", "删除", st: "d") { [self] in
+                ns.append(NUI.btnRow(ui.btn("f.del", "删除这条记录", st: "d") { [self] in
                     Task {
                         guard await ask("删除这条记录？", ok: "删除", danger: true) != nil, let id = d.id else { return }
                         ft.deleteWorkout(id); close(did)
                     }
-                }, ui.btn("f.cancel", "取消") { [self] in close(did) }]
-            case .new:
-                row = [ui.btn("f.cancel", "取消") { [self] in close(did) }]
+                }))
+            case .new: break
             }
-            row.append(ui.btn("f.save", "保存", st: "p") { [self] in
-                d.sets = box.sets
-                saved = true
-                let msg = ft.saveDraft(d)
-                close(did)
-                if !msg.isEmpty { toast(msg) }
-                refreshTimer(); refreshPages()
-                if mode == .finish { ups = [] }
-            })
-            ns.append(NUI.line(row))
             let title = mode == .finish ? "完成训练 🎉 \(Fmt.clock(Double(d.durMin == d.initDur ? Int(ft.activeMs() / 1000) : d.durMin * 60)))" : mode == .edit ? "编辑记录" : "补录训练"
-            return dialog(did, title, ns)
+            let left = mode == .finish ? ui.btn("f.cancel", "继续训练") { [self] in close(did) } : ui.btn("f.cancel", "取消") { [self] in tryClose(did) }
+            return dialog(did, title, ns, left: left, right: ui.btn("f.save", "保存", st: "p") { saveNow() },
+                          dirty: mode == .finish ? nil : dirty, save: mode == .finish ? nil : saveNow)
         }
     }
 
@@ -121,7 +124,7 @@ extension Hub {
         guard !ss.isEmpty else { return [] }
         var order: [String] = [], by: [String: [JSON]] = [:]
         for x in ss { if by[x.s("ex")] == nil { order.append(x.s("ex")) }; by[x.s("ex"), default: []].append(x) }
-        return [NUI.h("动作")] + order.map { ex in NUI.p("\(ex)　" + by[ex]!.map { ft.fmtSet($0) }.joined(separator: "、")) }
+        return [NUI.h("动作")] + order.map { ex in NUI.p("\(ex)　" + by[ex]!.map { ft.recSetText($0) }.joined(separator: "、")) }
             + [NUI.p("共 \(ss.count) 组 · 总容量 \(Fmt.vol(ft.volume(ss))) kg", "m")]
     }
 
@@ -132,12 +135,21 @@ extension Hub {
         for (i, x) in box.sets.enumerated() where x.obj != nil && !x.s("ex").isEmpty {
             if idx[x.s("ex")] == nil { order.append(x.s("ex")) }; idx[x.s("ex"), default: []].append(i)
         }
+        // 2.20：删了一个动作，上面一行能撤销（不点保存不算数）
+        if let u = box.undo {
+            ns.append(NUI.line([MCtl(c: "lbl", r: "", t: "已删掉「\(u.ex)」"), ui.btn("rx.undo", "撤销") { [self] in box.sets = u.sets; box.undo = nil; refresh() }]))
+        }
         for ex in order {
             let ii = idx[ex]!
-            ns.append(NUI.item(ex, "\(ii.count) 组", parts: [ui.btn("rx.del.\(ex)", "✕", st: "d") { [self] in
-                box.sets.removeAll { $0.s("ex") == ex }; refresh() }]))
-            var chips = ii.enumerated().map { n, i in ui.btn("rx.s.\(i)", "\(n + 1)  \(ft.recSetText(box.sets[i]))") { [self] in openSetDialog(i, draft: box) } }
-            chips.append(ui.btn("rx.add.\(ex)", "＋ 一组") { [self] in
+            // 「删除」（以前是 ✕，看着像关掉）
+            ns.append(NUI.item(ex, "\(ii.count) 组", parts: [ui.btn("rx.del.\(ex)", "删除", st: "d") { [self] in
+                box.undo = (ex, box.sets); box.sets.removeAll { $0.s("ex") == ex }; refresh() }]))
+            // 每组一个一样宽的方块：上面「第 1 组」，下面「自重 × 20」「+10kg × 12」；上重量的没填重量是橙色「? × 10」
+            var chips = ii.enumerated().map { n, i -> MCtl in
+                let t = ft.recSetText(box.sets[i])
+                return ui.btn("rx.s.\(i)", "第 \(n + 1) 组\n\(t)", st: t.hasPrefix("? ") ? "setm" : "set") { [self] in openSetDialog(i, draft: box) }
+            }
+            chips.append(ui.btn("rx.add.\(ex)", "＋ 一组", st: "setadd") { [self] in
                 guard let at = box.sets.lastIndex(where: { $0.s("ex") == ex }) else { return }
                 let l = box.sets[at]; box.sets.insert(ft.recSet(ex, l.d("w"), l.d("r")), at: at + 1); refresh()
             })
@@ -181,12 +193,15 @@ extension Hub {
         let timed = !ex.isEmpty && l.n("d") != nil
         var dd = l.d("d"), rb = l.n("rb"), lr = l["lr"].arr?.map { $0.num ?? 0 }
         let did = "setDialog"
+        let w0 = w, r0 = r, dd0 = dd, rb0 = rb, lr0 = lr
+        var saveSet: () -> Void = {}
         open(did) { [self] in
             var ns: [MNode] = []
             if !ex.isEmpty {
+                ns.append(kindRow("s", ex))
                 let bw = ft.bodyWeight()
                 ns.append(NUI.row(ft.isBW(ex) ? "负重 kg" : "重量 kg", "", ui.num("s.w", w > 0 ? w : nil, ph: ft.isBW(ex) ? (bw > 0 ? "自重 \(Fmt.n(bw))" : "自重") : "0", min: 0, max: 1000, dec: true) { w = max(0, $0 ?? 0) }))
-                ns.append(NUI.row(ft.staticEx.contains(ex) ? "秒" : "次数", "", ui.num("s.r", r > 0 ? r : nil, min: 1, max: 999) { r = ($0 ?? 0).rounded() }))
+                ns.append(NUI.row(ft.isTimed(ex) ? "秒" : "次数", "", ui.num("s.r", r > 0 ? r : nil, min: 1, max: 999) { r = ($0 ?? 0).rounded() }))
             }
             if timed {
                 if let a = lr, a.count == 2 {
@@ -203,12 +218,12 @@ extension Hub {
                 if ft.deleteLap(i) { toast("已删除这一组") }
                 close(did); refreshTimer()
             }))
-            ns.append(NUI.line([ui.btn("s.cancel", "取消") { [self] in close(did) }, ui.btn("s.save", "保存", st: "p") { [self] in
+            saveSet = { [self] in
                 guard !ex.isEmpty else { close(did); return }
                 if r <= 0 { toast("请填写次数"); return }
                 if let b = draft {
                     let same = { (x: JSON) in x.s("ex") == ex && x.d("w") == l.d("w") && x.d("r") == l.d("r") }
-                    let upd = { (x: JSON) -> JSON in var o = x; for (k, v) in self.ft.recSet(ex, w, r).obj! { o[k] = v }; if w > 0 || self.ft.staticEx.contains(ex) { o["bw"] = nil }; return o }
+                    let upd = { (x: JSON) -> JSON in var o = x; for (k, v) in self.ft.recSet(ex, w, r).obj! { o[k] = v }; if w > 0 || self.ft.isTimed(ex) { o["bw"] = nil }; return o }
                     for k in stride(from: b.sets.count - 1, to: i, by: -1) where same(b.sets[k]) { b.sets[k] = upd(b.sets[k]) }
                     b.sets[i] = upd(l)
                     if timed { var s = b.sets; if retime(&s, i, dd, rb, lr, nowT: .infinity, l) != nil { b.sets = s } }
@@ -225,8 +240,10 @@ extension Hub {
                 close(did)
                 toast(msg.map { $0.isEmpty ? "已修改" : "已修改：\($0)" } ?? "已修改")
                 refreshTimer()
-            }]))
-            return dialog(did, ex.isEmpty ? "第 \(n) 组（\(Fmt.clock(l.d("t"))))" : "\(ex) · 第 \(n) 组", ns)
+            }
+            return dialog(did, ex.isEmpty ? "第 \(n) 组（\(Fmt.clock(l.d("t"))))" : "\(ex) · 第 \(n) 组", ns,
+                          left: ui.btn("s.cancel", "取消") { [self] in tryClose(did) }, right: ui.btn("s.save", "保存", st: "p") { saveSet() },
+                          dirty: { w != w0 || r != r0 || dd != dd0 || rb != rb0 || lr != lr0 }, save: { saveSet() })
         }
     }
 
@@ -252,10 +269,14 @@ extension Hub {
         if (it.w ?? 0) <= 0 { it.w = nil }
         if (it.rest ?? 0) <= 0 { it.rest = nil }
         if (it.next ?? 0) <= 0 { it.next = nil }
-        let origW = it.w ?? 0
+        let origW = it.w ?? 0, it0 = it
         let did = "itemDialog"
+        let saveItem = { [self] in
+            let nw = (it.w ?? 0) != origW ? (it.w ?? 0) : nil
+            close(did); onSave(it, nw)
+        }
         open(did) { [self] in
-            let st = ft.staticEx.contains(it.ex), inc = ft.increment(it.ex), sug = ft.suggestRest(it.ex, it.reps), bw = ft.isBW(it.ex)
+            let st = ft.isTimed(it.ex), inc = ft.increment(it.ex), sug = ft.suggestRest(it.ex, it.reps), bw = ft.isBW(it.ex)
             let ref = [ft.exStats(it.ex).last.map { ft.loadW($0) } ?? 0, ft.progression(it.ex)?.w ?? 0].filter { $0 > 0 }
             let base = it.w ?? ref.first ?? 0
             let autoW = ft.settings.s("fillMode") == "plan" ? ref.first ?? 0 : (ft.progression(it.ex)?.w ?? ref.first ?? 0)
@@ -269,6 +290,7 @@ extension Hub {
                 ns.append(NUI.row("", "", ui.seg("i.\(k).c", chips.map { (id: JSON.fmt($0.0), t: $0.1) }, JSON.fmt(cur), chips: true) { s in set(Double(s).flatMap { $0 > 0 ? $0 : nil }) }))
             }
             if only == nil {
+                ns.append(kindRow("i", it.ex))
                 group("sets", "组数", "组", Double(it.sets), ph: "", lo: 1, hi: 20, chips: [1, 2, 3, 4, 5, 6, 8, 10].map { (Double($0), "\($0)") }, hint: "") { v in if let v = v, v >= 1 { it.sets = Int(v.rounded()) } }
                 group("reps", st ? "每组秒数" : "每组次数", st ? "秒" : "次", Double(it.reps), ph: "", lo: 1, hi: 999,
                       chips: (st ? [10, 15, 20, 30, 45, 60, 90, 120, 180] : [1, 3, 5, 6, 8, 10, 12, 15, 20, 25, 30]).map { (Double($0), "\($0)") }, hint: "") { v in if let v = v, v >= 1 { it.reps = Int(v.rounded()) } }
@@ -288,81 +310,157 @@ extension Hub {
             if let del = onDelete, only == nil {
                 ns.append(NUI.btnRow(ui.btn("i.del", "从计划里删掉", st: "d") { [self] in close(did); del() }))
             }
-            ns.append(NUI.line([ui.btn("i.cancel", "取消") { [self] in close(did) }, ui.btn("i.save", isNew ? "加入计划" : "保存", st: "p") { [self] in
-                let nw = (it.w ?? 0) != origW ? (it.w ?? 0) : nil
-                close(did); onSave(it, nw)
-            }]))
-            return dialog(did, only != nil ? "「\(it.ex)」做完，换下一个前休息" : it.ex, ns)
+            return dialog(did, only != nil ? "「\(it.ex)」做完，换下一个前休息" : it.ex, ns,
+                          left: ui.btn("i.cancel", "取消") { [self] in tryClose(did) }, right: ui.btn("i.save", isNew ? "加入计划" : "保存", st: "p") { saveItem() },
+                          dirty: { isNew || it != it0 }, save: saveItem)
         }
+    }
+
+    /// 「记法 [重量 | 自重 | 计时]」：改了马上生效（不算弹窗里的草稿），跟账号同步
+    func kindRow(_ p: String, _ ex: String) -> MNode {
+        let k = ft.exKind(ex), def = ft.exDefaultKind(ex)
+        let tip = (FT.KIND_TIPS[k] ?? "") + (k == def ? "" : "（默认是\(FT.KIND_NAMES[def] ?? "")）")
+        return NUI.row("记法", tip, ui.seg("\(p).kind", ["w", "bw", "time"].map { (id: $0, t: FT.KIND_NAMES[$0] ?? $0) }, k) { [self] v in
+            ft.setExKind(ex, v); toast("「\(ex)」改成按\(FT.KIND_NAMES[v] ?? v)记"); refreshTimer(); refresh()
+        })
     }
 
     // MARK: 今天练什么
 
+    /// 2.20「今天的计划」：当前周期的每一天（休息日不能选）+ 我存的计划，单选；点一行先选中、展开看它的动作，底下「练『xx』」才生效。
+    /// 只是选的面板：不放「取消」（往下拉就关）
     func openPick() {
         let did = "pickDialog"
+        var sel: (t: String, id: String)? = ft.curTpl().map { ("tpl", $0.s("id")) } ?? (ft.restMode() ? nil : ("day", ft.currentDayId()))
         open(did) { [self] in
             var ns: [MNode] = []
-            let scheme = ft.currentScheme(), tpl = ft.curTpl(), sug = ft.suggestedDayId(scheme), active = ft.active != nil
-            let rest = ft.restMode()
-            let dayId = rest ? "" : ft.currentDayId()
-            ns.append(NUI.h("训练日"))
-            ns.append(NUI.row("分化方案", active ? "训练中不能换方案" : "", ui.sel("pk.scheme", scheme, ft.splits.map { (v: $0.id, t: $0.name) }, dis: active) { [self] v in
-                ft.settings["splitScheme"] = .str(v); ft.saveSettings(); ft.pickedDay = nil; ft.pickedTpl = nil; ft.savePick(); ft.curExPicked = false; refreshTimer() }))
+            let scheme = ft.currentScheme(), cy = ft.cycleById(scheme), sug = ft.suggestedDayId(scheme), active = ft.active != nil
+            let sp = Strength.Split.find(ft.splits, scheme)
             let lastOf = { [self] (id: String) -> String in
-                let w = visWorkouts.filter { $0.s("type") == "strength" && $0["split"].s("scheme") == scheme && $0["split"].s("day") == id }.max { $0.d("startedAt") < $1.d("startedAt") }
+                let w = visWorkouts.filter { $0.s("type") == "strength" && ft.ofScheme($0, scheme) && $0["split"].s("day") == id && !$0.b("tplName") }.max { $0.d("startedAt") < $1.d("startedAt") }
                 return w.map { "上次 \(relDay($0.d("startedAt")))" } ?? ""
             }
-            for d in Strength.Split.find(ft.splits, scheme)?.days ?? [] {
-                let on = tpl == nil && !rest && d.id == dayId
-                let sub = [d.muscles.map { Strength.muscleName[$0] ?? $0 }.joined(separator: " · "), lastOf(d.id)].filter { !$0.isEmpty }.joined(separator: " · ")
-                ns.append(NUI.item(d.name + (d.id == sug && !active && !rest ? " · 建议" : ""), sub, ico: on ? "✓" : "",
-                                   tap: ui.btn("pk.d.\(d.id)", d.name) { [self] in flushPending(); _ = ft.pickDay(d.id); close(did); refreshTimer() }))
+            let preview = { [self] (items: [PItem]) -> [MNode] in
+                if items.isEmpty { return [NUI.p("还没有动作", "m")] }
+                return items.prefix(5).map { NUI.p("　\($0.ex)　\(ft.itemTarget($0))", "m") } + (items.count > 5 ? [NUI.p("　还有 \(items.count - 5) 个…", "m")] : [])
             }
-            ns.append(NUI.h("我的计划"))
-            for t in visTpls.sorted(by: { $0.s("name").localizedCompare($1.s("name")) == .orderedAscending }) {
-                let items = t.a("items").map(PItem.init), on = t.s("id") == tpl?.s("id")
-                ns.append(NUI.item("📋 \(t.s("name"))", "\(items.count) 个动作 · 约 \(Fmt.est(Double(ft.estSec(items))))", ico: on ? "✓" : "",
-                                   tap: ui.btn("pk.t.\(t.s("id"))", t.s("name")) { [self] in useTpl(on ? nil : t.s("id")); close(did) }))
+            let radio = { [self] (t: String, id: String, title: String, sub: String, items: [PItem]?, dis: Bool) -> [MNode] in
+                let on = sel?.t == t && sel?.id == id
+                var out = [NUI.item(title, sub, ico: dis ? "radio-dis" : on ? "radio-on" : "radio",
+                                    tap: dis ? nil : ui.btn("pk.\(t).\(id)", title) { sel = (t, id); refresh() })]
+                if on, let it = items { out += preview(it) }
+                return out
             }
-            ns.append(NUI.btnRow(ui.btn("pk.tpl", visTpls.isEmpty ? "＋ 新建我的计划" : "＋ 新建 / 管理我的计划") { [self] in openTplList() }))
-            ns.append(NUI.btnRow(ui.btn("pk.close", "关闭") { [self] in close(did) }))
-            return dialog(did, "今天练什么", ns)
+            var dayRows: [MNode] = []
+            for (i, d) in (sp?.days ?? []).enumerated() {
+                if d.rest { dayRows += radio("day", d.id, "休息", cy != nil ? "第 \(i + 1) 天" : "", nil, true); continue }
+                let items = ft.getPlan("\(scheme):\(d.id)")
+                let badge = d.id == sug && !active && ft.curTpl() == nil ? " · 轮到" : ""
+                dayRows += radio("day", d.id, d.name + badge, [cy != nil ? "第 \(i + 1) 天" : "", "\(items.count) 个动作", lastOf(d.id)].filter { !$0.isEmpty }.joined(separator: " · "), items, false)
+            }
+            let headT = scheme == "rcj" ? "日常记的计划" : cy != nil ? "当前周期 · \(cy!.s("name"))" : sp?.name ?? ""
+            var hb = MCtl(c: "btns"); hb.b = [ui.btn("pk.cycle", "换周期 ›") { [self] in openCycPick() }]
+            let head: [MNode] = [active ? NUI.h(headT) : NUI.row(headT, "", hb)]
+            let days = head + (dayRows.isEmpty ? [NUI.p("这个周期还没有训练日", "m")] : dayRows)
+            var tplBox: [MNode] = [NUI.h("我存的计划")]
+            let tpls = visTpls.sorted { $0.s("name").localizedCompare($1.s("name")) == .orderedAscending }
+            if tpls.isEmpty { tplBox.append(NUI.p("还没有。可以在 设置 →「周期和我存的计划」里新建，或者把这次练的存起来", "m")) }
+            for t in tpls {
+                let items = t.a("items").map(PItem.init)
+                tplBox += radio("tpl", t.s("id"), "📋 \(t.s("name"))", "\(items.count) 个动作 · 约 \(Fmt.est(Double(ft.estSec(items))))", items, false)
+            }
+            // 现在选着的是我存的计划：放上面
+            ns += ft.curTpl() != nil ? tplBox + [NUI.h("")] + days : days + tplBox
+            ns.append(NUI.btnRow(ui.btn("pk.manage", "管理周期和我存的计划 ›") { [self] in close(did); go("settings", sec: "cycles") }))
+            let selName = sel.flatMap { s in s.t == "tpl" ? ft.templates.first { $0.s("id") == s.id }?.s("name") : ft.splitDay(scheme, s.id)?.name } ?? ""
+            ns.append(NUI.btnRow(ui.btn("pk.ok", selName.isEmpty ? "练" : "练「\(selName)」", st: "p", dis: selName.isEmpty) { [self] in
+                guard let s = sel else { return }
+                close(did)
+                if s.t == "tpl" { if ft.curTpl()?.s("id") != s.id { useTpl(s.id) }; return }
+                flushPending()
+                if ft.curTpl() != nil { useTpl(nil, quiet: true) }
+                let sug = ft.suggestedDayId()
+                if ft.active != nil { if ft.active?["split"].s("day") != s.id || ft.active?.has("tpl") == true { _ = ft.pickDay(s.id) } }
+                else if s.id == sug { ft.pickedDay = nil; ft.savePick(); ft.curExPicked = false; ft.changed(sync: false) }
+                else { _ = ft.pickDay(s.id) }
+                toast("今天练：\(ft.splitDay(ft.currentScheme(), s.id)?.name ?? "")")
+                refreshTimer()
+            }))
+            return dialog(did, "今天的计划", ns)
         }
     }
 
-    func useTpl(_ id: String?) {
+    /// 换周期：我的周期（日常记同步的也在这）+ 样板（选了先复制成我的周期）
+    func openCycPick() {
+        let did = "cycDialog"
+        var sel = ft.currentScheme()
+        open(did) { [self] in
+            var ns: [MNode] = [NUI.h("我的周期")]
+            let cur = ft.currentScheme()
+            let row = { [self] (id: String, title: String, sub: String) -> MNode in
+                NUI.item(title, sub, ico: sel == id ? "radio-on" : "radio", tap: ui.btn("cy.\(id)", title) { sel = id; refresh() })
+            }
+            for c in ft.visCycles {
+                let days = c.a("days"), nr = days.filter { $0.b("rest") }.count, p = ft.cycleToday(c)
+                ns.append(row(c.s("id"), c.s("name") + (c.s("id") == cur ? " · 当前" : ""),
+                              "\(days.count) 天" + (nr > 0 ? "（含 \(nr) 天休息）" : "") + (p >= 0 && c.s("id") == cur ? " · 轮到第 \(p + 1) 天" : "")))
+            }
+            if let r = Strength.Split.find(ft.splits, "rcj") { ns.append(row("rcj", r.name + " · 同步", "由日常记排，按它的进度轮")) }
+            if ft.visCycles.isEmpty && Strength.Split.find(ft.splits, "rcj") == nil { ns.append(NUI.p("还没有", "m")) }
+            ns.append(NUI.h("样板（复制后才能改）"))
+            for id in FT.SAMPLE_IDS { if let sp = Strength.split(id) { ns.append(row(id, sp.name, "\(sp.days.count) 天 · 选了先复制一份")) } }
+            let n = Strength.Split.find(ft.splits, sel)?.name ?? ""
+            ns.append(NUI.btnRow(ui.btn("cy.ok", FT.SAMPLE_IDS.contains(sel) ? "复制「\(n)」并用它" : "用「\(sel == "rcj" ? "日常记的计划" : n)」", st: "p") { [self] in
+                var id = sel
+                close(did)
+                guard ft.active == nil else { return }
+                if FT.SAMPLE_IDS.contains(id) {
+                    let c = ft.copyCycle(sample: id, name: FT.SAMPLE_SHORT[id] ?? id); id = c.s("id")
+                    toast("已复制成我的周期「\(c.s("name"))」，在「周期和我存的计划」里可以改")
+                }
+                if id != ft.currentScheme() || ft.curTpl() != nil { if ft.curTpl() != nil { useTpl(nil, quiet: true) }; ft.setCurScheme(id) }
+                refreshTimer(); refresh()
+            }))
+            return dialog(did, "换周期", ns)
+        }
+    }
+
+    func useTpl(_ id: String?, quiet: Bool = false) {
         flushPending()
         let t = id.flatMap { i in visTpls.first { $0.s("id") == i } }
         if var a = ft.active {
             a["tpl"] = t.map { .str($0.s("id")) } ?? .null; a["curEx"] = nil
-            if let sp = t?["split"], sp.obj != nil, sp.s("scheme") == a["split"].s("scheme") { a["split"]["day"] = sp["day"] }
             ft.active = a
         } else {
-            ft.pickedTpl = t?.s("id")
-            if let sp = t?["split"], Strength.Split.find(ft.splits, sp.s("scheme")) != nil {
-                ft.settings["splitScheme"] = sp["scheme"]; ft.saveSettings(); ft.pickedDay = sp.s("day")
-            }
+            ft.pickedTpl = t?.s("id") // 1.36.0：不再顺便换周期 / 训练日
             ft.savePick()
         }
         ft.curExPicked = false; panelEditing = false
         ft.syncCurEx()
         if ft.active != nil { ft.active?["curEx"] = .str(ft.curEx); ft.saveActive() }
         ft.changed(sync: false)
-        toast(t != nil ? "今天练：\(t!.s("name"))" : "已改回训练日的计划")
+        if !quiet { toast(t != nil ? "今天练：\(t!.s("name"))" : "已改回周期里的计划") }
         refreshTimer()
     }
 
     // MARK: 搜动作
 
     /// plan：计划里的动作（标「计划里」）；onPick：选了哪个
-    func openExSearch(title: String, plan: [String], cur: String = "", showPlan: Bool = false, onPick: @escaping (String) -> Void) {
+    func openExSearch(title: String, plan: [String], cur: String = "", showPlan: Bool = false, training: Bool = false, onPick: @escaping (String) -> Void) {
         var q = ""
         let did = "exPickDialog"
         open(did) { [self] in
             var ns: [MNode] = [NUI.row("", "", ui.txt("x.q", q, ph: "搜动作或部位，比如：卧推、背", input: { q = $0; self.refresh() }) { q = $0 })]
             let map = ft.exMuscleMap()
+            // 2.20 训练中（「先练别的」）：计划里的写进度「2 / 4 组」，正在练的写「正在练」
+            let items = ft.getPlan()
+            let tag = { [self] (ex: String) -> String in
+                if training && ex == cur { return "正在练" }
+                if training, let p = items.first(where: { $0.ex == ex }) { return "\(min(ft.doneSets(ex), p.sets)) / \(p.sets) 组" }
+                return plan.contains(ex) ? "计划里" : ""
+            }
             let row = { [self] (ex: String) -> MNode in
-                NUI.item(ex, plan.contains(ex) ? "计划里" : "", ico: ex == cur ? "✓" : "", tap: ui.btn("x.e.\(ex)", ex) { [self] in close(did); onPick(ex) })
+                NUI.item(ex, tag(ex), ico: ex == cur ? "cur" : training && items.contains(where: { $0.ex == ex && ft.doneSets(ex) >= $0.sets }) ? "done" : "none", tap: ui.btn("x.e.\(ex)", ex) { [self] in close(did); onPick(ex) })
             }
             let key = q.lowercased().replacingOccurrences(of: " ", with: "")
             if !key.isEmpty {
@@ -379,119 +477,124 @@ extension Hub {
                     for x in FT.setsOf(w) where !recent.contains(x.s("ex")) { recent.append(x.s("ex")) }
                     if recent.count >= 8 { break }
                 }
-                if showPlan && !plan.isEmpty { ns.append(NUI.h("计划里")); ns += plan.map(row) }
-                let rc = recent.filter { showPlan || !plan.contains($0) }
+                if training {
+                    // 先列计划里还没练完的，练完的放后面，再往下才是计划外的
+                    let left = items.filter { ft.doneSets($0.ex) < $0.sets }.map { $0.ex }, fin = items.filter { ft.doneSets($0.ex) >= $0.sets }.map { $0.ex }
+                    if !left.isEmpty { ns.append(NUI.h("计划里还没练完的")); ns += left.map(row) }
+                    if !fin.isEmpty { ns.append(NUI.h("练完了的")); ns += fin.map(row) }
+                    ns.append(NUI.p("计划外的动作：上面搜，或从下面选", "m"))
+                } else if showPlan && !plan.isEmpty { ns.append(NUI.h("计划里")); ns += plan.map(row) }
+                let rc = recent.filter { (showPlan && !training) || !plan.contains($0) }
                 if !rc.isEmpty { ns.append(NUI.h("最近练过")); ns += rc.map(row) }
                 let dm = day?.muscles ?? []
-                for m in dm { ns.append(NUI.h("今天的部位 · \(Strength.muscleName[m] ?? m)")); ns += ft.exercisesFor(m).map(row) }
+                for m in dm { ns.append(NUI.h("今天的部位 · \(Strength.muscleName[m] ?? m)")); ns += ft.exercisesFor(m).filter { !training || !plan.contains($0) }.map(row) }
                 for m in Strength.muscles where !dm.contains(m.id) { ns.append(NUI.h(m.name)); ns += ft.exercisesFor(m.id).map(row) }
             }
-            ns.append(NUI.line([ui.btn("x.close", "关闭") { [self] in close(did) }, ui.btn("x.custom", "＋ 自定义动作") { [self] in
+            // 2.20：不放「关闭」（往下拉就关）
+            ns.append(NUI.btnRow(ui.btn("x.custom", "＋ 自定义动作") { [self] in
                 Task {
-                    guard let raw = await ask("自定义动作", ok: "下一步", input: (q, "动作名称，例如：史密斯深蹲")) else { return }
-                    let name = String(raw.trimmingCharacters(in: .whitespaces).prefix(30)); if name.isEmpty { return }
-                    if ft.exMuscleMap()[name] == nil {
-                        guard let mu = await ask("「\(name)」属于哪个肌群？", choices: Strength.muscles.map { (v: $0.id, t: $0.name) }) else { return }
-                        ft.settings["customEx"] = .arr(ft.settings.a("customEx") + [["name": .str(name), "muscle": .str(mu)]]); ft.saveSettings()
-                    }
+                    guard let name = await addCustomExAsk(q) else { return }
                     close(did); onPick(name)
                 }
-            }]))
+            }))
             return dialog(did, title, ns)
         }
     }
 
-    // MARK: 我的计划
-
-    func openTplList() {
-        let did = "tplDialog"
-        open(did) { [self] in
-            var ns: [MNode] = []
-            let cur = ft.curTpl()
-            let list = visTpls.sorted { $0.s("name").localizedCompare($1.s("name")) == .orderedAscending }
-            if list.isEmpty { ns.append(NUI.p("还没有自己的计划。可以新建，或者把当前计划、这次练的存成我的计划。", "m")) }
-            for t in list {
-                let items = t.a("items").map(PItem.init), id = t.s("id"), on = id == cur?.s("id")
-                var meta = ["\(items.count) 个动作 · 约 \(Fmt.est(Double(ft.estSec(items))))"]
-                if let sp = t["split"].obj, let dn = ft.splitDay(sp["scheme"]?.str ?? "", sp["day"]?.str ?? "")?.name { meta.append("\(dn)日") }
-                if t.s("source") == "rcj" { meta.append("来自日常记" + (t.b("edited") ? " · 已修改" : "")) }
-                ns.append(NUI.item((on ? "✓ " : "") + t.s("name"), meta.joined(separator: " · ") + "\n" + items.map { "\($0.ex) \($0.sets)×\($0.reps)" }.joined(separator: "、")))
-                ns.append(NUI.line([
-                    ui.btn("tl.use.\(id)", on ? "不用" : "套用", st: on ? "g" : "p") { [self] in useTpl(on ? nil : id); if on { close(did) } },
-                    ui.btn("tl.edit.\(id)", "编辑") { [self] in openTplEditor(t) },
-                    ui.btn("tl.del.\(id)", "删除", st: "d") { [self] in
-                        Task {
-                            guard await ask("删除计划「\(t.s("name"))」？", ok: "删除", danger: true) != nil else { return }
-                            if let i = ft.templates.firstIndex(where: { $0.s("id") == id }) { ft.templates[i]["deleted"] = true; ft.templates[i]["updatedAt"] = .num(ft.now()); ft.persistTemplates() }
-                            if ft.active?.s("tpl") == id { ft.active?["tpl"] = nil; ft.saveActive() } else if ft.pickedTpl == id { ft.pickedTpl = nil; ft.savePick() }
-                            refreshTimer()
-                        }
-                    },
-                ]))
-            }
-            ns.append(NUI.btnRow(ui.btn("tl.new", "＋ 新建计划", st: "p") { [self] in
-                openTplEditor(nil, name: "", items: [], split: (ft.currentScheme(), ft.currentDayId())) }))
-            ns.append(NUI.btnRow(ui.btn("tl.fromplan", "当前计划存成我的计划") { [self] in
-                let plan = ft.getPlan()
-                if plan.isEmpty { toast("当前计划是空的"); return }
-                let dn = ft.splitDay(ft.currentScheme(), ft.currentDayId())?.name ?? ""
-                openTplEditor(nil, name: "\(dn)日 \(Fmt.md(ft.now()))", items: plan, split: (ft.currentScheme(), ft.currentDayId()))
-            }))
-            if (ft.active?.a("laps") ?? []).contains(where: { !$0.s("ex").isEmpty }) {
-                ns.append(NUI.btnRow(ui.btn("tl.fromsess", "这次练的存成我的计划") { [self] in
-                    let sp = ft.active!["split"], dn = ft.splitDay(sp.s("scheme"), sp.s("day"))?.name ?? ""
-                    openTplEditor(nil, name: "\(dn)日 \(Fmt.md(ft.now()))", items: FT.itemsFromSets(ft.active!.a("laps")), split: (sp.s("scheme"), sp.s("day")))
-                }))
-            }
-            ns.append(NUI.btnRow(ui.btn("tl.close", "关闭") { [self] in close(did) }))
-            return dialog(did, "我的计划", ns)
-        }
+    /// 自定义动作：名字 → 部位 → 怎么记（重量 / 自重 / 计时），存进同步的偏好。返回名字（取消 = nil）
+    func addCustomExAsk(_ q: String = "") async -> String? {
+        guard let raw = await ask("自定义动作", ok: "下一步", input: (q, "动作名称，例如：史密斯深蹲")) else { return nil }
+        let name = String(raw.trimmingCharacters(in: .whitespaces).prefix(30)); if name.isEmpty { return nil }
+        if ft.exMuscleMap()[name] != nil { return name }
+        guard let mu = await ask("「\(name)」属于哪个部位？", choices: Strength.muscles.map { (v: $0.id, t: $0.name) }) else { return nil }
+        guard let k = await ask("「\(name)」怎么记？", text: "重量：不填会提醒你补；自重：不填 = 自重，填了是负重；计时：次数那栏是秒。以后在设置 →「动作」里能改",
+                                choices: ["w", "bw", "time"].map { (v: $0, t: FT.KIND_NAMES[$0] ?? $0) }) else { return nil }
+        ft.addCustomEx(name, muscle: mu, kind: k)
+        return name
     }
 
-    func openTplEditor(_ t: JSON?, name: String = "", items: [PItem] = [], split: (String, String)? = nil) {
+    // MARK: 我存的计划（2.20：列表在设置 →「周期和我存的计划」）
+
+    func openTplList() { go("settings", sec: "cycles") }
+
+    /// 编辑我存的计划；day 不为空 = 编辑周期草稿里的一天（保存写回草稿，底部「存成我的计划」）
+    func openTplEditor(_ t: JSON?, name: String = "", items: [PItem] = [], split: (String, String)? = nil,
+                       day: (title: String, save: (String, [PItem]) -> Void)? = nil) {
         var nm = t?.s("name") ?? name
         var list = t.map { $0.a("items").map(PItem.init) } ?? items
-        var sp = t.map { x in x["split"].obj != nil ? "\(x["split"].s("scheme")):\(x["split"].s("day"))" : "" } ?? (split.map { "\($0.0):\($0.1)" } ?? "")
+        let nm0 = nm, list0 = list.map { $0.json }
         let did = "tplEditDialog"
+        let dirty = { nm != nm0 || list.map { $0.json } != list0 }
+        let saveNow = { [self] in
+            let n = String(nm.trimmingCharacters(in: .whitespaces).prefix(40))
+            if n.isEmpty { toast(day != nil ? "给这一天起个名字" : "先给计划起个名字"); return }
+            if let d = day { d.save(n, list); close(did); return }
+            if list.isEmpty { toast("计划里至少要有一个动作"); return }
+            let items = JSON.arr(list.map { $0.json })
+            if let id = t?.s("id"), ft.templates.contains(where: { $0.s("id") == id }) {
+                ft.updateTpl(id, ["name": .str(n), "items": items])
+            } else {
+                ft.templates.append(["id": .str(FT.uid()), "name": .str(n), "items": items, "createdAt": .num(ft.now()), "updatedAt": .num(ft.now())])
+                ft.persistTemplates()
+            }
+            ft.registerTplStatics()
+            close(did); toast("计划「\(n)」已保存"); refreshTimer()
+        }
         open(did) { [self] in
-            var ns: [MNode] = [NUI.row("名字", "", ui.txt("te.name", nm, ph: "比如：周一胸背", maxLen: 40, input: { nm = $0 }) { nm = $0 })]
-            ns.append(NUI.row("对应训练日", "套用时顺便切到这个训练日", ui.selG("te.split", sp, [(v: "", t: "不指定", g: "")] + splitOpts()) { sp = $0 }))
+            var ns: [MNode] = [NUI.row("名字", "", ui.txt("te.name", nm, ph: day != nil ? "比如：推" : "比如：周末胸背", maxLen: 40, input: { nm = $0 }) { nm = $0 })]
             ns.append(NUI.h("动作"))
-            if list.isEmpty { ns.append(NUI.p("还没有动作，点下面「＋ 添加动作」", "m")) }
+            if list.isEmpty { ns.append(NUI.p("还没有动作，点下面「＋ 加动作」", "m")) }
             for (i, it) in list.enumerated() {
                 ns.append(NUI.item(it.ex, "\(ft.itemTarget(it)) · 休息 \(Fmt.rest(ft.itemRest(it)))\(it.rest == nil ? "（建议）" : "")",
                                    tap: ui.btn("te.e.\(i)", it.ex) { [self] in
                                        openItemDialog(list[i], onSave: { [self] n, _ in list[i] = n; refresh() }, onDelete: { [self] in list.remove(at: i); refresh() }) },
                                    parts: [ui.btn("te.up.\(i)", "↑", dis: i == 0) { [self] in list.swapAt(i - 1, i); refresh() },
-                                           ui.btn("te.del.\(i)", "✕", st: "d") { [self] in list.remove(at: i); refresh() }]))
+                                           ui.btn("te.del.\(i)", "删除", st: "d") { [self] in list.remove(at: i); refresh() }]))
             }
             if !list.isEmpty { ns.append(NUI.p("点动作修改组数、次数、重量和组间休息 · \(ft.planEstText(list))", "m")) }
-            ns.append(NUI.btnRow(ui.btn("te.add", "＋ 添加动作") { [self] in
+            ns.append(NUI.btnRow(ui.btn("te.add", "＋ 加动作") { [self] in
                 openExSearch(title: "往计划里加动作", plan: list.map { $0.ex }) { [self] ex in
                     if list.contains(where: { $0.ex == ex }) { toast("计划里已经有这个动作"); return }
                     let last = ft.exStats(ex).last
-                    list.append(PItem(ex: ex, sets: 3, reps: Int(last?.n("r") ?? (ft.staticEx.contains(ex) ? 60 : 10)), w: (last?.d("w") ?? 0) > 0 ? last!.d("w") : nil))
+                    list.append(PItem(ex: ex, sets: 3, reps: Int(last?.n("r") ?? (ft.isTimed(ex) ? 60 : 10)), w: (last?.d("w") ?? 0) > 0 ? last!.d("w") : nil))
                     refresh()
                 }
             }))
-            ns.append(NUI.line([ui.btn("te.cancel", "取消") { [self] in close(did) }, ui.btn("te.save", "保存", st: "p") { [self] in
-                let n = String(nm.trimmingCharacters(in: .whitespaces).prefix(40))
-                if n.isEmpty { toast("先给计划起个名字"); return }
-                if list.isEmpty { toast("计划里至少要有一个动作"); return }
-                let parts = sp.split(separator: ":").map(String.init)
-                let spj: JSON = parts.count == 2 ? ["scheme": .str(parts[0]), "day": .str(parts[1])] : .null
-                let items = JSON.arr(list.map { $0.json })
-                if let id = t?.s("id"), ft.templates.contains(where: { $0.s("id") == id }) {
-                    ft.updateTpl(id, ["name": .str(n), "items": items, "split": spj])
-                } else {
-                    var o: JSON = ["id": .str(FT.uid()), "name": .str(n), "items": items, "createdAt": .num(ft.now()), "updatedAt": .num(ft.now())]
-                    o["split"] = spj
-                    ft.templates.append(o); ft.persistTemplates()
-                }
-                ft.registerTplStatics()
-                close(did); toast("计划「\(n)」已保存"); refreshTimer()
-            }]))
-            return dialog(did, t != nil ? "编辑计划" : "新建计划", ns)
+            if day != nil {
+                // 周期里的一天：按现在的样子另存一份我存的计划
+                ns.append(NUI.btnRow(ui.btn("te.astpl", "存成我的计划", st: "l") { [self] in
+                    if list.isEmpty { toast("还没有动作"); return }
+                    let n = String(nm.trimmingCharacters(in: .whitespaces).prefix(40))
+                    ft.templates.append(["id": .str(FT.uid()), "name": .str(n.isEmpty ? "我的计划" : n), "items": .arr(list.map { $0.json }),
+                                         "createdAt": .num(ft.now()), "updatedAt": .num(ft.now())])
+                    ft.persistTemplates(); ft.registerTplStatics(); toast("已存成我的计划「\(n.isEmpty ? "我的计划" : n)」"); refresh()
+                }))
+            } else if let t = t, ft.templates.contains(where: { $0.s("id") == t.s("id") }) {
+                let id = t.s("id")
+                ns.append(NUI.h())
+                ns.append(NUI.btnRow(ui.btn("te.delete", "删除这个计划", st: "d") { [self] in
+                    Task {
+                        guard await ask("删除计划「\(t.s("name"))」？", text: "以前练的记录不受影响", ok: "删除", danger: true) != nil else { return }
+                        setTplDeleted(id, true)
+                        close(did)
+                        toast("已删除「\(t.s("name"))」", action: "撤销") { [self] in setTplDeleted(id, false); toast("已恢复") }
+                    }
+                }))
+            }
+            return dialog(did, day?.title ?? (t != nil ? "编辑计划" : "新建计划"), ns,
+                          left: ui.btn("te.cancel", "取消") { [self] in tryClose(did) },
+                          right: ui.btn("te.save", "保存", st: "p") { saveNow() },
+                          dirty: dirty, save: saveNow)
         }
+    }
+
+    func setTplDeleted(_ id: String, _ del: Bool) {
+        guard let i = ft.templates.firstIndex(where: { $0.s("id") == id }) else { return }
+        ft.templates[i]["deleted"] = del ? .bool(true) : .null
+        ft.templates[i]["updatedAt"] = .num(ft.now()); ft.persistTemplates()
+        if del {
+            if ft.active?.s("tpl") == id { ft.active?["tpl"] = nil; ft.saveActive() } else if ft.pickedTpl == id { ft.pickedTpl = nil; ft.savePick() }
+        }
+        ft.registerTplStatics(); refreshTimer(); refresh()
     }
 }

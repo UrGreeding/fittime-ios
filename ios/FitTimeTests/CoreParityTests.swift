@@ -13,10 +13,10 @@ final class CoreParityTests: XCTestCase {
         return try XCTUnwrap(JSON.parse(try Data(contentsOf: url)))
     }
 
-    private func make(_ f: JSON, active: Bool) -> FT {
+    private func make(_ f: JSON, active: Bool, ls: String = "ls") -> FT {
         Fmt.tz = TimeZone(identifier: "UTC")!
         let kv = KV(dir: FileManager.default.temporaryDirectory.appendingPathComponent("ft-parity-" + UUID().uuidString))
-        for (k, v) in f["ls"].obj ?? [:] { kv.set(k, v) }
+        for (k, v) in f[ls].obj ?? [:] { kv.set(k, v) }
         if active { kv.set(Key.active, f["active"]) }
         let ft = FT(kv: kv)
         let t = f.d("T")
@@ -73,12 +73,46 @@ final class CoreParityTests: XCTestCase {
                               "prog": ["plan": prog(ft.progression(ex, mode: "plan")), "reps": prog(ft.progression(ex, mode: "reps")), "progress": prog(ft.progression(ex, mode: "progress"))]]
             cmp("\(name).ex.\(ex)", e, mine)
         }
+        checkCyc(name, ft, w["cyc"])
+    }
+
+    /// 2.20（网页 1.36.0）周期：升级成我的周期、今天轮到哪天、休息日、动作记法、编辑记录里每组的写法
+    private func checkCyc(_ name: String, _ ft: FT, _ w: JSON) {
+        guard w.obj != nil else { diffs.append("\(name).cyc：core.json 里没有（重新跑 coreparity.mjs）"); return }
+        let sch = ft.currentScheme()
+        let cycles: [JSON] = ft.visCycles.map { c in
+            let a = c["anchor"]
+            return ["id": c["id"], "name": c["name"], "src": c["src"], "anchor": a.obj != nil ? ["next": a["next"], "from": a["from"]] : .null,
+                    "today": JSON(ft.cycleToday(c)),
+                    "days": .arr(c.a("days").map { d in ["id": d["id"], "name": d["name"], "rest": .bool(d.b("rest")), "items": .arr(d.a("items"))] })]
+        }
+        var kinds: [String: JSON] = [:]
+        for ex in (w["kinds"].obj ?? [:]).keys { kinds[ex] = .str(ft.exKind(ex)) }
+        let sets: [JSON] = [["ex": "杠铃卧推", "w": 60, "r": 8], ["ex": "杠铃卧推", "w": 0, "r": 8], ["ex": "箭步蹲", "w": 0, "r": 20],
+                            ["ex": "引体向上", "w": 10, "r": 6, "bw": 70], ["ex": "平板支撑", "w": 0, "r": 60], ["ex": "我的动作", "w": 0, "r": 12]]
+        let mine: JSON = ["scheme": .str(sch), "day": .str(ft.currentDayId()), "rest": .bool(ft.restMode()), "sug": .str(ft.suggestedDayId()),
+                          "pos": .str(ft.cyclePosText(sch, ft.currentDayId())), "restNext": ft.restNext(sch).map { .str($0.id) } ?? .null,
+                          "cycles": .arr(cycles), "kinds": .obj(kinds), "sets": .arr(sets.map { .str(ft.recSetText($0)) })]
+        cmp("\(name).cyc", w, mine)
     }
 
     func testIdle() throws {
         let f = try fixture()
         diffs = []
         check("idle", make(f, active: false), f["idle"])
+        Fmt.tz = .current
+        XCTAssert(diffs.isEmpty, "和网页不一样的 \(diffs.count) 处： " + diffs.prefix(80).joined(separator: " ¦ "))
+    }
+
+    /// 自己排的周期（有休息日、手动改过「下次轮到」）+ 自定义动作和改过的记法
+    func testMine() throws {
+        let f = try fixture()
+        diffs = []
+        let ft = make(f, active: false, ls: "lsMine")
+        cmp("mine.sug", f["mine"]["sug"]["ppl"], .str(ft.suggestedDayId("ppl")))
+        for (k, v) in f["mine"]["plans"].obj ?? [:] { cmp("mine.plans.\(k)", v, .arr(ft.getPlan(k).map { $0.json })) }
+        cmp("mine.info", f["mine"]["info"], ft.nativeTimerInfo(), skip: ["auth", "sy", "rc", "rm", "room"])
+        checkCyc("mine", ft, f["mine"]["cyc"])
         Fmt.tz = .current
         XCTAssert(diffs.isEmpty, "和网页不一样的 \(diffs.count) 处： " + diffs.prefix(80).joined(separator: " ¦ "))
     }

@@ -43,7 +43,7 @@ extension FT {
         var order: [String] = [], by: [String: [JSON]] = [:]
         for x in all { let ex = x.s("ex"); if by[ex] == nil { order.append(ex) }; by[ex, default: []].append(x) }
         let items: [JSON] = order.map { ex in
-            let ls = by[ex]!, e = lib[norm(ex)], isH = staticEx.contains(ex)
+            let ls = by[ex]!, e = lib[norm(ex)], isH = isTimed(ex)
             let min = max(1, Int(Fmt.round((w.d("durationSec") / 60) * Double(ls.count) / Double(all.count))))
             let cat = e?.s("cat").nilIfEmpty ?? Self.MUSCLE_CAT[map[ex] ?? ""] ?? "全身"
             return ["name": .str(e?.s("name").nilIfEmpty ?? ex), "cat": .str(cat), "type": .str(isH ? "h" : "s"), "met": .num(e?.n("met") ?? 3.5), "min": JSON(min),
@@ -67,7 +67,7 @@ extension FT {
         return ["start": .str(Fmt.hm(w.d("startedAt"))), "end": .str(Fmt.hm(endOf(w))), "dur": .num(Fmt.round(w.d("durationSec"))), "pause": .num(pause),
                 "sets": .arr(sets.map { x in
                     var o: JSON = ["ex": x["ex"], "t": .num(Fmt.round(x.d("t"))), "r": .num(x.d("r"))]
-                    if staticEx.contains(x.s("ex")) { o["h"] = 1 }
+                    if isTimed(x.s("ex")) { o["h"] = 1 }
                     o["rest"] = .num(Fmt.round(restOf(x))); return o
                 })]
     }

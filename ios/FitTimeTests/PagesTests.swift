@@ -51,7 +51,7 @@ final class PagesTests: XCTestCase {
         // 设置：一级分段、要点进去的几项
         let secs = MirrorForm.sections(m.settings["main"] ?? [])
         XCTAssertEqual(secs.map(\.title).filter { !$0.isEmpty }, ["训练", "休息提醒", "外观", "Apple 健康"])
-        XCTAssertEqual((m.settings["main"] ?? []).filter { $0.k == "nav" }.map(\.to), ["types", "sync", "acct", "rcj", "data", "hkold"])
+        XCTAssertEqual((m.settings["main"] ?? []).filter { $0.k == "nav" }.map(\.to), ["cycles", "exkind", "types", "sync", "acct", "rcj", "data", "hkold"])
         let goal = try XCTUnwrap(m.settings["main"]?.first { $0.t == "每周目标" }?.c)
         XCTAssertEqual([goal.c, goal.u], ["num", "分钟"])
         XCTAssertEqual(m.titles["sync"], "云端同步")

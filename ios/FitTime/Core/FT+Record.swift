@@ -47,11 +47,8 @@ extension FT {
     func recDefaults(_ ex: String, _ it: PItem?) -> [JSON] {
         let last = exStats(ex).last
         let w = (it?.w ?? 0) != 0 ? it!.w! : last?.d("w") ?? 0
-        let r = (it?.reps ?? 0) != 0 ? Double(it!.reps) : last?.d("r").nilIfZero ?? (staticEx.contains(ex) ? 60 : 10)
+        let r = (it?.reps ?? 0) != 0 ? Double(it!.reps) : last?.d("r").nilIfZero ?? (isTimed(ex) ? 60 : 10)
         return Array(repeating: recSet(ex, w, r), count: it?.sets ?? 3)
-    }
-    func recSetText(_ x: JSON) -> String {
-        x.d("w") == 0 && !isBW(x.s("ex")) && !staticEx.contains(x.s("ex")) ? "—×\(Fmt.n(x.d("r")))" : fmtSet(x)
     }
     static func itemsFromSets(_ sets: [JSON]) -> [PItem] {
         var order: [String] = [], by: [String: [JSON]] = [:]
@@ -131,7 +128,7 @@ extension FT {
         var out: [RcjUpdate] = []
         for p in getPlan() {
             let ss = a.a("laps").filter { $0.s("ex") == p.ex }; if ss.count < p.sets { continue }
-            let isH = p.isStatic == true || staticEx.contains(p.ex), top = ss.map { $0.d("w") }.max() ?? 0, planW = p.w ?? 0
+            let isH = p.isStatic == true || isTimed(p.ex), top = ss.map { $0.d("w") }.max() ?? 0, planW = p.w ?? 0
             let work = planW > 0 || top > 0 ? ss.filter { $0.d("w") == top } : ss
             if work.count < p.sets { continue }
             let minR = work.map { $0.d("r") }.min() ?? 0, u = isH ? " 秒" : " 次", reps = Double(p.reps)

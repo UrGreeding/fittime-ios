@@ -18,10 +18,11 @@ enum Strength {
     ]
     static let builtinCount = builtin.reduce(0) { $0 + $1.names.count }
     static let staticBuiltin: Set<String> = ["平板支撑"]
-    static let bwEx: Set<String> = ["俯卧撑", "引体向上", "双杠臂屈伸", "凳上臂屈伸", "卷腹", "悬垂举腿", "健腹轮", "俄罗斯转体"]
+    static let bwEx: Set<String> = ["俯卧撑", "引体向上", "双杠臂屈伸", "凳上臂屈伸", "卷腹", "悬垂举腿", "健腹轮", "俄罗斯转体", "箭步蹲", "保加利亚分腿蹲", "臀桥"]
 
-    struct Day: Equatable { let id: String, name: String, muscles: [String] }
-    struct Split { let id: String, name: String, days: [Day] }
+    struct Day: Equatable { let id: String, name: String, muscles: [String]; var rest = false }
+    /// cycle：我的周期（1.36.0）
+    struct Split { let id: String, name: String, days: [Day]; var cycle = false }
     static let splits: [Split] = [
         Split(id: "ppl", name: "三分化（推 / 拉 / 腿）", days: [Day(id: "push", name: "推", muscles: ["chest", "shoulder", "triceps"]), Day(id: "pull", name: "拉", muscles: ["back", "biceps", "shoulder"]), Day(id: "legs", name: "腿", muscles: ["legs", "glutes", "core"])]),
         Split(id: "ul", name: "二分化（上肢 / 下肢）", days: [Day(id: "upper", name: "上肢", muscles: ["chest", "back", "shoulder", "biceps", "triceps"]), Day(id: "lower", name: "下肢", muscles: ["legs", "glutes", "core"])]),

@@ -49,6 +49,13 @@ final class HubTests: XCTestCase {
         hub.refreshNow()
     }
 
+    /// 弹窗里点：先看顶上左右两个（取消 / 保存），再找内容里的
+    private func tapIn(_ id: String, _ t: String, file: StaticString = #filePath, line: UInt = #line) {
+        guard let d = dialog(id) else { XCTFail("弹窗 \(id) 没开", file: file, line: line); return }
+        if let c = [d.lt, d.rt].compactMap({ $0 }).first(where: { $0.t == t }) { hub.mirror(c.r, "click", nil); hub.refreshNow(); return }
+        tap(d.nodes, t, file: file, line: line)
+    }
+
     func testSettings() throws {
         try seed()
         let main = try XCTUnwrap(root.pages.settings["main"])
@@ -65,21 +72,60 @@ final class HubTests: XCTestCase {
         hub.mirror(try XCTUnwrap(fill.opts.first { $0.t == "加次数" }).r, "click", nil)
         XCTAssertEqual(ft.settings.s("fillMode"), "reps")
         XCTAssertNotNil(root.pages.settings["types"])
+        XCTAssertTrue(main.contains { $0.k == "nav" && $0.to == "cycles" }, "周期和我存的计划")
+        XCTAssertTrue(main.contains { $0.k == "nav" && $0.to == "exkind" }, "动作")
+        // 动作的记法：箭步蹲默认自重，改成重量
+        XCTAssertEqual(ft.exKind("箭步蹲"), "bw")
+        let ek = try XCTUnwrap(root.pages.settings["exkind"]?.first { $0.t == "箭步蹲" }?.c)
+        hub.mirror(try XCTUnwrap(ek.opts.first { $0.t == "重量" }).r, "click", nil)
+        XCTAssertEqual(ft.exKind("箭步蹲"), "w")
+        XCTAssertEqual(ft.recSetText(["ex": "箭步蹲", "w": 0, "r": 20]), "? × 20")
         XCTAssertNotNil(root.pages.settings["sync"])
     }
 
     func testPickAndTemplate() throws {
         try seed()
         let panel = try XCTUnwrap(root.model.panel)
-        XCTAssertTrue(panel.first?.t.hasPrefix("今天练：") == true, "第一行是今天练什么")
+        XCTAssertTrue(panel.first?.t.hasPrefix("今天的计划：") == true, "第一行是今天的计划")
+        XCTAssertEqual(ft.currentScheme(), "cm-ppl", "升级后用的是自己的周期")
         tap(panel, "换")
-        let pick = try XCTUnwrap(dialog("pickDialog"))
+        var pick = try XCTUnwrap(dialog("pickDialog"))
         XCTAssertTrue(pick.nodes.contains { $0.t == "📋 周末胸背" })
         tap(pick.nodes, "📋 周末胸背")
+        pick = try XCTUnwrap(dialog("pickDialog"), "点一行只是选中，不关")
+        XCTAssertEqual(pick.nodes.first { $0.t == "📋 周末胸背" }?.ico, "radio-on")
+        XCTAssertNil(ft.curTpl(), "还没按「练」不算")
+        tap(pick.nodes, "练「周末胸背」")
         XCTAssertEqual(ft.curTpl()?.s("id"), "t1")
-        XCTAssertNil(dialog("pickDialog"), "选了就关")
+        XCTAssertNil(dialog("pickDialog"))
         XCTAssertEqual(ft.getPlan().map(\.ex), ["杠铃卧推", "引体向上"])
-        XCTAssertTrue(root.model.panel?.first?.t == "今天练：周末胸背")
+        XCTAssertTrue(root.model.panel?.first?.t == "今天的计划：周末胸背", "标题是选的那个")
+    }
+
+    func testSkipDay() throws {
+        try seed()
+        let d0 = ft.currentDayId()
+        let c = try XCTUnwrap(ft.cycleById(ft.currentScheme()))
+        let days = c.a("days").map { $0.s("id") }
+        let prev = try XCTUnwrap(ft.cycleSkip())
+        XCTAssertEqual(ft.currentDayId(), days[(days.firstIndex(of: d0)! + 1) % days.count], "跳过后轮到下一天")
+        ft.cycleUndoSkip(ft.currentScheme(), prev)
+        XCTAssertEqual(ft.currentDayId(), d0, "撤销")
+    }
+
+    func testCycleEditor() throws {
+        try seed()
+        let n = ft.visCycles.count
+        hub.openCycEditor(nil)
+        var d = try XCTUnwrap(dialog("cycEdDialog"))
+        XCTAssertEqual(d.lt?.t, "取消"); XCTAssertEqual(d.rt?.t, "保存")
+        hub.mirror(try XCTUnwrap(d.nodes.first { $0.t == "名字" }?.c).r, "input", "测试周期")
+        tap(d.nodes, "＋ 休息日")
+        d = try XCTUnwrap(dialog("cycEdDialog"))
+        XCTAssertTrue(d.dirty, "有改动")
+        tapIn("cycEdDialog", "保存")
+        XCTAssertEqual(ft.visCycles.count, n + 1)
+        XCTAssertEqual(ft.visCycles.last?.a("days").map { $0.b("rest") }, [false, true])
     }
 
     func testExerciseSearch() throws {
@@ -95,7 +141,7 @@ final class HubTests: XCTestCase {
         XCTAssertTrue(hits.allSatisfy { $0.contains("卧推") }, "\(hits)")
         tap(d.nodes, "哑铃卧推")
         let item = try XCTUnwrap(dialog("itemDialog"), "选了动作接着问组数次数")
-        tap(item.nodes, "加入计划")
+        _ = item; tapIn("itemDialog", "加入计划")
         XCTAssertTrue(ft.getPlan().contains { $0.ex == "哑铃卧推" })
     }
 
@@ -103,15 +149,16 @@ final class HubTests: XCTestCase {
         try seed()
         let n = ft.workouts.filter { !$0.b("deleted") }.count
         hub.openRecord(.new)
-        let d = try XCTUnwrap(dialog("editDialog"))
-        tap(d.nodes, "保存")
+        _ = try XCTUnwrap(dialog("editDialog"))
+        tapIn("editDialog", "保存")
         XCTAssertEqual(ft.workouts.filter { !$0.b("deleted") }.count, n + 1)
 
         try seed(active: true)
         hub.timer(.finish)
         let f = try XCTUnwrap(dialog("editDialog"))
         XCTAssertTrue(f.t.hasPrefix("完成训练"))
-        tap(f.nodes, "保存")
+        XCTAssertEqual(f.lt?.t, "继续训练")
+        tapIn("editDialog", "保存")
         XCTAssertNil(ft.active, "保存后训练结束")
         XCTAssertEqual(ft.workouts.filter { !$0.b("deleted") }.count, n + 1)
     }
@@ -122,7 +169,7 @@ final class HubTests: XCTestCase {
         let d = try XCTUnwrap(dialog("setDialog"))
         let r = try XCTUnwrap(d.nodes.first { $0.t == "次数" }?.c)
         hub.mirror(r.r, "set", "10")
-        tap(d.nodes, "保存")
+        tapIn("setDialog", "保存")
         XCTAssertEqual(ft.active?["laps"][0].d("r"), 10)
     }
 
@@ -146,18 +193,23 @@ final class HubTests: XCTestCase {
         try seed()
         try shot("60-设置", AnyView(SettingsView(pages: root.pages)))
         try shot("61-设置-浅色", AnyView(SettingsView(pages: root.pages)), light: true)
-        for (i, sec) in ["types", "sync", "rcj", "data"].enumerated() {
-            try shot("6\(2 + i)-设置-\(hub.settingTitles[sec] ?? sec)", AnyView(NavigationStack { MirrorForm(nodes: root.pages.settings[sec] ?? [], act: { _, _, _ in }).navigationTitle(hub.settingTitles[sec] ?? sec) }))
+        for (i, sec) in ["types", "sync", "rcj", "data", "cycles", "exkind"].enumerated() {
+            try shot("\(62 + i)-设置-\(hub.settingTitles[sec] ?? sec)", AnyView(NavigationStack { MirrorForm(nodes: root.pages.settings[sec] ?? [], act: { _, _, _ in }).navigationTitle(hub.settingTitles[sec] ?? sec) }))
         }
-        hub.openPick(); try sheet("66-今天练什么", "pickDialog")
-        hub.openExSearch(title: "换动作", plan: ft.getPlan().map(\.ex), showPlan: true) { _ in }; try sheet("67-搜动作", "exPickDialog")
-        hub.openTplList(); try sheet("68-我的计划", "tplDialog")
+        try shot("68-计时页-今天的计划", AnyView(TimerView(m: root.model)))
+        hub.openPick(); try sheet("80-今天的计划-换", "pickDialog"); try sheet("81-今天的计划-换-浅色", "pickDialog", light: true)
+        hub.close("pickDialog")
+        hub.openCycPick(); try sheet("82-换周期", "cycDialog"); hub.close("cycDialog")
+        hub.openCycEditor(ft.visCycles.first); try sheet("83-编辑周期", "cycEdDialog"); try sheet("84-编辑周期-浅色", "cycEdDialog", light: true); hub.close("cycEdDialog")
+        hub.openExSearch(title: "往计划里加动作", plan: ft.getPlan().map(\.ex)) { _ in }; try sheet("67-搜动作", "exPickDialog"); hub.close("exPickDialog")
         hub.openItemDialog(ft.getPlan()[0], onSave: { _, _ in }); try sheet("69-动作设置", "itemDialog")
         hub.openRecord(.new); try sheet("70-补录", "editDialog")
         try seed(active: true)
-        hub.timer(.finish); try sheet("71-结束训练", "editDialog")
+        hub.timer(.finish); try sheet("71-结束训练", "editDialog"); try sheet("85-结束训练-浅色", "editDialog", light: true)
         try seed(active: true)
         hub.openSetDialog(1, draft: nil); try sheet("72-改一组", "setDialog")
+        hub.openExSearch(title: "先练别的", plan: ft.getPlan().map(\.ex), cur: ft.curEx, showPlan: true, training: true) { _ in }
+        try sheet("86-先练别的", "exPickDialog"); hub.close("exPickDialog")
         root.go("timer", sec: "")
         try shot("73-计时页-训练中", AnyView(TimerView(m: root.model)))
         try seed()

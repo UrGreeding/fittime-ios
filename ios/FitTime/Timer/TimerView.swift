@@ -206,7 +206,7 @@ struct TimerView: View {
                 if m.session?.started == true && !f.ro {
                     Button { focus = true } label: {
                         Image(systemName: "arrow.up.left.and.arrow.down.right").font(.body.weight(.semibold)).frame(width: 36, height: 36)
-                            .background(Color(.systemGray5), in: Circle())
+                            .background(Color.btnFill, in: Circle())
                     }
                     .accessibilityLabel("专注模式")
                 }
@@ -227,7 +227,7 @@ struct TimerView: View {
                 Text(t).font(.footnote.weight(.medium)).foregroundColor(.secondary).lineLimit(1)
             }
             .padding(.horizontal, 12).frame(height: 36)
-            .background(Color(.systemGray5), in: Capsule())
+            .background(Color.btnFill, in: Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("同步：\(t)")
@@ -416,13 +416,47 @@ struct StartCard: View {
                 Text("运动").font(.footnote).foregroundColor(.secondary)
                 pills(m.info.types.map { ($0.id, [$0.ico, $0.name].filter { !$0.isEmpty }.joined(separator: " ")) }, on: m.info.type) { m.send(.pickType($0)) }
             }
-            if !m.info.days.isEmpty {
+            if f.planList {
+                // 2.20：开始前就列出整个计划，第一个标「先练」
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(m.plan.enumerated()), id: \.element.ex) { i, it in
+                        HStack(spacing: 8) {
+                            Text(it.ex).font(.subheadline).lineLimit(1)
+                            if i == 0 { Text("先练").font(.caption.weight(.semibold)).foregroundColor(Color(.systemBlue)) }
+                            Spacer(minLength: 6)
+                            Text(m.session?.queue.first(where: { $0.ex == it.ex }).map { "\(it.sets) 组 · \(Self.setText($0))" } ?? "\(it.sets) 组")
+                                .font(.footnote).foregroundColor(.secondary).lineLimit(1)
+                        }
+                    }
+                }
+            }
+            if m.info.all && m.info.type == "strength" && !m.info.pm.isEmpty {
+                // 换训练日和换计划都只有这一个入口；能跳过时旁边放「跳过」
+                HStack(spacing: 12) {
+                    Button { m.send(.openPick) } label: { Text("换").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 40) }
+                        .foregroundColor(.accentColor).background(Color.btnFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.btnEdge, lineWidth: 1))
+                    if !f.skip.isEmpty {
+                        Button { m.send(.skipDay) } label: { Text(f.skip).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity).frame(height: 40) }
+                            .foregroundColor(.accentColor).background(Color.btnFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.btnEdge, lineWidth: 1))
+                    }
+                }
+            } else if !m.info.days.isEmpty {
                 Text("训练日").font(.footnote).foregroundColor(.secondary)
                 pills(m.info.days.map { ($0.id, $0.name + ($0.id == m.info.sug ? " · 建议" : "")) }, on: m.info.day) { m.send(.pickDay($0)) }
             }
         }
         .padding(14)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    /// 2.20：和编辑记录一样的写法「自重 × 8」「+10kg × 6」「60kg × 8」「60 秒」，没填重量的器械动作「? × 12」
+    static func setText(_ q: QueuedSet) -> String {
+        let r = TimerFace.num(q.r), w = TimerFace.num(q.w)
+        if q.k == "s" { return "\(r) 秒" }
+        if q.k == "b" { return q.w > 0 ? "+\(w)kg × \(r)" : "自重 × \(r)" }
+        return q.w > 0 ? "\(w)kg × \(r)" : "? × \(r)"
     }
 
     /// 一排放不下就换行（2.7：以前横着滑，最后一个被切掉看不到）
@@ -524,7 +558,7 @@ struct AddsRow: View {
                         .padding(.horizontal, focus ? 18 : 0)
                         .frame(maxWidth: focus ? nil : .infinity).frame(height: focus ? 42 : 38)
                 }
-                .background(Color(.systemGray5), in: Capsule())
+                .background(Color.btnFill, in: Capsule())
             }
         }
     }
@@ -555,7 +589,7 @@ struct FootButton: View {
                 .font(.subheadline.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
                 .foregroundColor(.primary).padding(.horizontal, 10).frame(maxWidth: .infinity).frame(height: 40)
         }
-        .background(Color(.systemGray5), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(Color.btnFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
 
@@ -569,7 +603,7 @@ struct RowButton: View {
             Text(b.title).font(.body.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75).frame(maxWidth: .infinity).frame(height: height)
                 .foregroundColor(b.tint == .red ? Color(.systemRed) : .accentColor)
         }
-        .background(Color(.systemGray5), in: RoundedRectangle(cornerRadius: corner, style: .continuous))
+        .background(Color.btnFill, in: RoundedRectangle(cornerRadius: corner, style: .continuous))
     }
 }
 
@@ -602,11 +636,10 @@ struct PlanSheet: View {
                             }
                         }
                     }
-                } footer: { Text("点一个动作换过去；改计划在网页的「计划」里") }
+                } footer: { Text("点一个动作先练它；正在做一组时不能换") }
             }
             .navigationTitle("今天的计划")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成", action: close).fontWeight(.semibold) } }
+            .navigationBarTitleDisplayMode(.inline)  // 2.20：不放「完成」，往下拉就关
         }
     }
 }
@@ -622,9 +655,8 @@ struct PanelSheet: View {
                 m.act(r, op, v)
                 if op == "click", (m.panel ?? []).contains(where: { $0.k == "item" && $0.c?.r == r }) { close() }
             })
-            .navigationTitle(m.session?.started == true ? "今天的计划" : "计划和模板")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成", action: close).fontWeight(.semibold) } }
+            .navigationTitle("今天的计划")
+            .navigationBarTitleDisplayMode(.inline)  // 2.20：不放「完成」，往下拉就关
         }
         .onAppear { m.send(.panel(true)) }
         .onDisappear { m.send(.panel(false)) }
@@ -639,8 +671,7 @@ struct RoomSheet: View {
         NavigationStack {
             MirrorForm(nodes: m.room ?? [], act: m.act)
                 .navigationTitle("一起练")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成", action: close).fontWeight(.semibold) } }
+                .navigationBarTitleDisplayMode(.inline)  // 2.20：往下拉就关
         }
         .onChange(of: m.room == nil) { gone in if gone { close() } }
     }
@@ -675,8 +706,7 @@ struct SetsSheet: View {
                 } footer: { Text(rows.isEmpty ? "还没记" : "左滑删除" + (m.session?.strength == true ? (m.info.all ? "，点一下改重量次数、实际用时和休息" : "，点一下改重量次数") : "")) }
             }
             .navigationTitle(m.session?.isCont == true ? "这次的圈" : "这次已记的组")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() }.fontWeight(.semibold) } }
+            .navigationBarTitleDisplayMode(.inline)  // 2.20：往下拉就关
         }
     }
 
@@ -769,7 +799,7 @@ struct FocusView: View {
         Button(action: close) {
             Text("退出专注模式").font(.body.weight(.semibold)).foregroundColor(.primary)
                 .padding(.horizontal, 22).frame(height: 42)
-                .background(Color(.systemGray5), in: Capsule())
+                .background(Color.btnFill, in: Capsule())
         }
     }
     private func total(_ f: TimerFace, _ now: Date, small: Bool) -> some View {
@@ -792,7 +822,7 @@ struct FocusView: View {
                                 if canEdit { Image(systemName: "pencil").font(.system(size: 14, weight: .semibold)).foregroundColor(.secondary) }
                             }
                             .padding(.horizontal, 14).padding(.vertical, 5)
-                            .background(Color(.systemGray5), in: Capsule())
+                            .background(Color.btnFill, in: Capsule())
                         }
                         .buttonStyle(.plain).disabled(!canEdit)
                         .accessibilityLabel("改这组的重量次数")
@@ -868,7 +898,7 @@ struct FocusAuto: Equatable {
 }
 
 /// 专注模式里改这一组的重量次数（2.16 重做）：重量、次数各一张卡片——点大数字直接输入（重量能输小数），
-/// − ＋ 点一下一档、按住连续；下面的快捷按钮：「自重」/「0 kg」、有加重建议时「建议 62.5 kg」「建议 8 次」。改了马上生效；「完成」关掉
+/// − ＋ 点一下一档、按住连续；下面的快捷按钮：「自重」/「0 kg」、有加重建议时「建议 62.5 kg」「建议 8 次」。改了马上生效；往下拉关掉
 struct FocusEdit: View {
     @ObservedObject var m: TimerModel
     @Environment(\.dismiss) private var dismiss
@@ -886,7 +916,6 @@ struct FocusEdit: View {
                             if !f.cardCount.isEmpty { Text(f.cardCount).font(.subheadline).foregroundColor(.secondary) }
                         }
                         Spacer()
-                        Button("完成") { m.endEditing(); dismiss() }.font(.body.weight(.semibold)).frame(minHeight: 44)
                     }
                     FocusField(m: m, value: f.weight ?? "", weight: true, label: k == "b" ? "负重 kg" : "重量 kg",
                                chips: [(k == "b" ? "自重" : "0 kg", 0)] + ((pg?.w ?? 0) > 0 ? [("建议 \(TimerFace.num(pg!.w)) kg", pg!.w)] : []))
@@ -965,7 +994,7 @@ struct FocusField: View {
     private func step(_ icon: String, up: Bool) -> some View {
         RepeatButton(action: { m.endEditing(); m.send(.bump(weight: weight, up: up)) }) {
             Image(systemName: icon).font(.system(size: 22, weight: .bold)).frame(width: 56, height: 56)
-                .background(Color(.systemGray5), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(Color.btnFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .accessibilityLabel((up ? "加" : "减") + (weight ? "重量" : "次数"))
     }

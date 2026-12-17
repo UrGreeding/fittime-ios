@@ -163,6 +163,8 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
     }
 
     func syncDialogs() {
+        // 有没保存的改动：往下拉不直接关（系统会叫 presentationControllerDidAttemptToDismiss，再问保存不保存）
+        for s in shown { s.vc.isModalInPresentation = pages.dialog(s.id)?.dirty ?? false }
         guard !syncing, isViewLoaded, view.window != nil else { return }
         // 有框正在弹出 / 收起（比如提示框点了按钮自己在收）：这时再弹 / 关会被系统忽略，面板就留着不关、过一会才跳。等它动完再做
         var c: UIViewController? = self
@@ -251,6 +253,12 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
         return a
     }
 
+    /// 2.20：有改动时往下拉 → 不关，交给 Hub 问「保存 / 不保存 / 继续编辑」
+    func presentationControllerDidAttemptToDismiss(_ pc: UIPresentationController) {
+        guard let s = shown.first(where: { $0.vc === pc.presentedViewController }), let d = pages.dialog(s.id) else { return }
+        pages.act(d.r, "close", nil)
+    }
+
     /// 下拉关掉了面板：告诉网页关掉那个弹窗（网页不让关的会再弹出来）
     func presentationControllerDidDismiss(_ pc: UIPresentationController) {
         guard let i = shown.firstIndex(where: { $0.vc === pc.presentedViewController }) else { return }
@@ -263,15 +271,29 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
     // MARK: 小提示、导出文件
 
     private var toastHide: DispatchWorkItem?
-    func toast(_ s: String) {
+    private var toastAct: (() -> Void)?
+    /// 2.20：带一个动作的提示条（「已跳过『拉』… 撤销」）：点提示条就做，5 秒后消失
+    func toast(_ s: String, action: (t: String, run: () -> Void)?) {
+        toast(action.map { "\(s)　\($0.t) ›" } ?? s, keep: action == nil ? 2.4 : 5)
+        toastAct = action?.run
+        toastLabel.isUserInteractionEnabled = action != nil
+    }
+    @objc private func toastTapped() {
+        guard let a = toastAct else { return }
+        toastAct = nil; toastLabel.isUserInteractionEnabled = false; toastLabel.alpha = 0; a()
+    }
+    func toast(_ s: String) { toast(s, keep: 2.4) }
+    private func toast(_ s: String, keep: Double) {
         guard covering, !s.isEmpty else { return }
+        toastAct = nil; toastLabel.isUserInteractionEnabled = false
+        if toastLabel.gestureRecognizers?.isEmpty ?? true { toastLabel.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(toastTapped))) }
         toastLabel.text = s
         view.bringSubviewToFront(toastLabel)
         UIView.animate(withDuration: 0.2) { self.toastLabel.alpha = 1 }
         toastHide?.cancel()
         let w = DispatchWorkItem { [weak self] in UIView.animate(withDuration: 0.3) { self?.toastLabel.alpha = 0 } }
         toastHide = w
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.4, execute: w)
+        DispatchQueue.main.asyncAfter(deadline: .now() + keep, execute: w)
     }
 
     /// 在最上面弹一个（提示框等）

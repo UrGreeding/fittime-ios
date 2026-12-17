@@ -13,7 +13,7 @@ extension Hub {
     static let TYPE_ICONS = ["🪢", "🥊", "🚣", "⛷️", "🧗", "🤸", "🏸", "🏓", "💃", "🛹", "🏂", "⭐"]
 
     var settingTitles: [String: String] {
-        ["sync": "云端同步", "acct": "账号和成员", "rcj": "连接日常记", "data": "数据", "train": "训练", "alert": "休息提醒", "look": "外观", "types": "运动类型",
+        ["sync": "云端同步", "acct": "账号和成员", "rcj": "连接日常记", "data": "数据", "train": "训练", "cycles": "周期和我存的计划", "exkind": "动作", "alert": "休息提醒", "look": "外观", "types": "运动类型",
          "health": "Apple 健康", "hkold": "把以前的训练写进去", "acct.me": "我的账号", "acct.members": "一起练的成员", "acct.invite": "邀请朋友", "acct.add": "直接建账号"]
     }
 
@@ -38,6 +38,8 @@ extension Hub {
         main += [NUI.h(), NUI.p("FitTime iPhone App \(ver) · 数据优先保存在本机，联网后自动同步", "m")]
         P["main"] = NUI.ids(main)
         P["types"] = NUI.ids(typeNodes())
+        P["cycles"] = NUI.ids(cyclesNodes())
+        P["exkind"] = NUI.ids(exKindNodes())
         P["sync"] = NUI.ids(syncNodes())
         if let me = ft.me, me.obj != nil {
             P["acct"] = NUI.ids(acctMenu(me))
@@ -70,6 +72,12 @@ extension Hub {
             let n = me.a("members").count, inv = me.a("invites").count
             return [ft.acctText(me: me), me.b("owner") ? (n > 0 ? "\(n) 个成员" : "还没有成员") : "", inv > 0 ? "\(inv) 个邀请没用" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
         case "rcj": return rcjStatus()
+        case "cycles":
+            let cur = ft.currentScheme(), name = ft.cycleById(cur)?.s("name") ?? Strength.Split.find(ft.splits, cur)?.name ?? ""
+            return ["当前：\(name)", "\(ft.visCycles.count) 个周期", "\(visTpls.count) 个我存的计划"].joined(separator: " · ")
+        case "exkind":
+            let k = ft.exPrefs["kinds"].obj?.count ?? 0, m = ft.customExList().count
+            return ["重量 / 自重 / 计时", k > 0 ? "改过 \(k) 个" : "", m > 0 ? "我加了 \(m) 个" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
         case "data": return "导出、导入 JSON 备份"
         case "health": return s.b("health") ? (Self.HK_ST[hk.st] ?? "已打开") : "没开"
         case "hkold": return !s.b("health") ? "" : hk.todo > 0 ? "还有 \(hk.todo) 次没写" : "都写进去了"
@@ -104,6 +112,8 @@ extension Hub {
                     ui.tog("s.hour", s["hourFrame"].bool != false) { [self] on in setS("hourFrame", .bool(on)) }),
             NUI.row("计划里显示动作之间的休息", "还没开始训练时，两个动作之间显示换动作要休息多久",
                     ui.tog("s.gaps", s["showGaps"].bool != false) { [self] on in setS("showGaps", .bool(on)) }),
+            NUI.nav("cycles", "周期和我存的计划", secSummary("cycles")),
+            NUI.nav("exkind", "动作", secSummary("exkind")),
             NUI.nav("types", "运动类型", secSummary("types")),
         ]
     }

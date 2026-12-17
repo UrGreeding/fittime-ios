@@ -38,6 +38,8 @@ final class Hub: NSObject {
     var hk: (st: String, last: String, todo: Int) = ("", "", 0)
     /// 设置页里正在填的（还没点保存的）
     var form: [String: String] = [:]
+    /// 2.20 有草稿的弹窗：有没有改过、保存（和点「保存」一样）。没点保存就关（取消、往下拉）先问
+    var leaveGuards: [String: (dirty: () -> Bool, save: () -> Void)] = [:]
 
     // MARK: 启动
 
@@ -189,7 +191,12 @@ final class Hub: NSObject {
             flushPending(); if ft.pickType(id) { UISelectionFeedbackGenerator().selectionChanged() }
         case .pickDay(let id):
             flushPending(); if ft.pickDay(id) { UISelectionFeedbackGenerator().selectionChanged() }
+        case .openPick:
+            flushPending(); openPick()
+        case .skipDay:
+            flushPending(); skipToday()
         case .pickEx(let ex):
+            guard canSwitchEx() else { break }   // 2.20：正在做一组不能换
             if app.tap(.pick(ex)) { UISelectionFeedbackGenerator().selectionChanged() } else { flushPending(); ft.pickEx(ex) }
         case .editSet(let i):
             flushPending(); openSetDialog(i, draft: nil)
@@ -278,21 +285,33 @@ final class Hub: NSObject {
     func close(_ id: String) {
         guard let i = stack.firstIndex(where: { $0.id == id }) else { return }
         let d = stack.remove(at: i)
+        leaveGuards[id] = nil
         d.onClose?()
         refresh()
     }
+    /// 想关掉（取消、往下拉）：有没保存的改动先问「保存 / 不保存 / 继续编辑」
+    func tryClose(_ id: String) {
+        guard let g = leaveGuards[id], g.dirty() else { close(id); return }
+        Task {
+            let v = await ask("有改动还没保存", text: "要保存吗？", cancel: "继续编辑", buttons: [("save", "保存", "p"), ("drop", "不保存", "d")])
+            if v == "save" { g.save() } else if v == "drop" { close(id) }
+        }
+    }
     func isOpen(_ id: String) -> Bool { stack.contains { $0.id == id } }
 
-    /// 一个弹窗：编号自动登记「关掉」
-    func dialog(_ id: String, _ t: String, ask: Bool = false, _ nodes: [MNode]) -> MDialog {
-        _ = ui.on(id) { [weak self] op, _ in if op == "close" { self?.close(id) } }
-        return MDialog(id: id, t: t, ask: ask, nodes: NUI.ids(nodes))
+    /// 一个弹窗：编号自动登记「关掉」。left / right：顶上左右的按钮；dirty / save：有草稿的弹窗（没保存就关先问）
+    func dialog(_ id: String, _ t: String, ask: Bool = false, _ nodes: [MNode], left: MCtl? = nil, right: MCtl? = nil,
+                dirty: (() -> Bool)? = nil, save: (() -> Void)? = nil) -> MDialog {
+        if let dt = dirty, let sv = save { leaveGuards[id] = (dt, sv) } else { leaveGuards[id] = nil }
+        _ = ui.on(id) { [weak self] op, _ in if op == "close" { self?.tryClose(id) } }
+        return MDialog(id: id, t: t, ask: ask, nodes: NUI.ids(nodes), lt: left, rt: right, dirty: dirty?() ?? false)
     }
 
     private var askSeq = 0
     /// 系统提示框：确认（返回 "ok"）、输入一句话（返回文字）、几个选一个（返回选中的值）；取消 / 关掉 = nil
     func ask(_ title: String, text: String = "", ok: String = "确定", cancel: String = "取消", danger: Bool = false,
-             input: (value: String, ph: String)? = nil, choices: [(v: String, t: String)]? = nil) async -> String? {
+             input: (value: String, ph: String)? = nil, choices: [(v: String, t: String)]? = nil,
+             buttons: [(v: String, t: String, st: String)]? = nil) async -> String? {
         askSeq += 1
         let id = "ask\(askSeq)"
         return await withCheckedContinuation { (c: CheckedContinuation<String?, Never>) in
@@ -306,7 +325,10 @@ final class Hub: NSObject {
                 var ns: [MNode] = []
                 if !text.isEmpty { ns.append(NUI.p(text)) }
                 if let i = input { ns.append(NUI.row("", "", ui.txt("\(id).in", typed, ph: i.ph, input: { typed = $0 }) { typed = $0 })) }
-                if let cs = choices {
+                if let bs = buttons {
+                    // 2.20：几个按钮竖着排（系统提示框三个以上自动竖排）：主按钮粗体、危险的红字，「取消」那一项在最下面
+                    ns.append(NUI.line(bs.map { b in ui.btn("\(id).b.\(b.v)", b.t, st: b.st) { finish(b.v) } } + [ui.btn("\(id).no", cancel) { finish(nil) }]))
+                } else if let cs = choices {
                     ns.append(NUI.row("", "", ui.seg("\(id).ch", cs.map { ($0.v, $0.t) }, "", chips: true) { finish($0) }))
                     var cb = ui.btn("\(id).no", cancel) { finish(nil) }; cb.st = "g"
                     ns.append(NUI.line([cb]))
@@ -321,6 +343,7 @@ final class Hub: NSObject {
     // MARK: 小提示、换页、分享
 
     func toast(_ s: String) { root?.toast(s) }
+    func toast(_ s: String, action t: String, _ run: @escaping () -> Void) { root?.toast(s, action: (t, run)) }
     func go(_ v: String, sec: String) { root?.go(v, sec: sec) }
 
     // MARK: 一起练

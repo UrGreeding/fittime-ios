@@ -3,7 +3,7 @@ import Foundation
 /// 给原生计时页、锁屏、小组件的数据（照 web/app.js offlineQueue / offlineSession / nativeTimerInfo / widgetState / liveActivityState，
 /// 输出的字段和网页给的一样，App 里原来的解析照用：OfflineSession.from、TimerInfo.from、WidgetData.plan）
 extension FT {
-    private func kind(_ ex: String) -> String { staticEx.contains(ex) ? "s" : isBW(ex) ? "b" : "" }
+    private func kind(_ ex: String) -> String { isTimed(ex) ? "s" : isBW(ex) ? "b" : "" }
     private func tgt(_ ex: String, _ w: Double, _ r: Double) -> String {
         r != 0 ? fmtSet(["ex": .str(ex), "w": .num(w), "r": .num(r), "bw": .num(settings.d("bodyWeight"))]) : ""
     }
@@ -66,7 +66,9 @@ extension FT {
             if best > 0 { hint.append("最佳 \(Fmt.n(best)) kg") }
         }
         let scheme = currentScheme(), now = self.now()
-        var o: JSON = ["title": .str(day.isEmpty ? typeById[type]?.name ?? "" : day), "ico": .str(typeById[type]?.ico ?? ""),
+        // 1.36.0：选了我存的计划，标题就是它的名字（以前一直写训练日的名字）
+        let tplName = strength ? curTpl()?.s("name") ?? "" : ""
+        var o: JSON = ["title": .str(!tplName.isEmpty ? tplName : day.isEmpty ? typeById[type]?.name ?? "" : day), "ico": .str(typeById[type]?.ico ?? ""),
             "est": JSON(plan.isEmpty ? 0 : active != nil ? estSec(plan, done: doneSets) : estSec(plan)),
             "hint": .str(hint.joined(separator: " · ")), "pg": pg, "best": .str(best > 0 ? "最佳 \(Fmt.n(best)) kg" : ""),
             "ws": .num(strength && !curEx.isEmpty ? increment(curEx) : 2.5), "room": .bool(roomTogether), "viewing": .bool(viewing()),
@@ -86,6 +88,16 @@ extension FT {
         var nx = ""
         if strength && active != nil { nx = getPlan().first { $0.ex != curEx && doneSets($0.ex) < $0.sets }?.ex ?? "" }
         o["dh"] = .arr(dh.map { .str($0) }); o["nx"] = .str(nx); o["sy"] = ["s": .str(sync.s), "t": .str(sync.t)]
+        // 2.20：开始前「今天的计划」卡片：来源那行、能不能「跳过」、休息日「跳过休息，练：x」
+        var pm = "", sk = false, rn = ""
+        if strength && active == nil {
+            let cy = cycleById(scheme), tpl = curTpl()
+            let cd = rest ? cy.flatMap { c in c.a("days")[safe: cycleToday(c)]?.s("id") } ?? "" : currentDayId()
+            pm = tpl != nil ? "我存的计划" : scheme == "rcj" ? "日常记的计划" : cy != nil ? cyclePosText(scheme, cd) : Strength.Split.find(splits, scheme)?.name ?? ""
+            sk = tpl == nil && !rest && currentDayId() == suggestedDayId(scheme) && (cy != nil || (scheme == "rcj" && rcjPlan?["program"].obj != nil))
+            rn = rest ? restNext(scheme)?.name ?? "" : ""
+        }
+        o["pm"] = .str(pm); o["sk"] = .bool(sk); o["rn"] = .str(rn)
         return o
     }
     /// 训练日下面那行：练哪些部位 · 日常记今天 / 上次 · 今天已练 N 组

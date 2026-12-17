@@ -131,7 +131,7 @@ extension FT {
             guard let ex = p.ex, !ex.isEmpty, ex != curEx else { return false }
             curEx = ex; curExPicked = true; active?["curEx"] = .str(ex); saveActive(); return true
         case "lrtoggle":
-            guard let ex = p.ex, !ex.isEmpty, !staticEx.contains(ex) else { return false }
+            guard let ex = p.ex, !ex.isEmpty, !isTimed(ex) else { return false }
             settings["lrEx"][ex] = .bool(p.on ?? false); saveSettings(); return true
         case "lap": return runAct("lap", at: at, ex: p.ex, w: p.w, r: p.r)
         default: return runAct(p.act, at: at)

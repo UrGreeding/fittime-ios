@@ -110,16 +110,21 @@ struct MirrorItem: View {
 
     private var row: some View {
         HStack(spacing: 10) {
-            Image(systemName: n.ico == "done" ? "checkmark.circle.fill" : n.ico == "cur" ? "play.circle.fill" : "circle")
-                .foregroundStyle(n.ico == "done" ? Color(.systemGreen) : n.ico == "cur" ? Color(.systemBlue) : Color(.systemGray3))
-            Text(n.t).fontWeight(n.ico == "cur" ? .semibold : .regular).lineLimit(2)
+            // 2.20 单选（radio / radio-on / radio-dis）：选中的圆圈填满、名字蓝色粗体；ico = none 不放图标，别的字（emoji）照写
+            if n.ico == "none" { EmptyView() }
+            else if !["", "done", "cur", "radio", "radio-on", "radio-dis"].contains(n.ico) { Text(n.ico).font(.title3) }
+            else { Image(systemName: n.ico == "done" ? "checkmark.circle.fill" : n.ico == "cur" ? "play.circle.fill" : n.ico == "radio-on" ? "largecircle.fill.circle" : "circle")
+                .foregroundStyle(n.ico == "done" ? Color(.systemGreen) : n.ico == "cur" ? Color(.systemBlue) : n.ico == "radio-on" ? Color.accentColor : Color(.systemGray3))
+                .font(n.ico.hasPrefix("radio") ? .title3 : .body) }
+            Text(n.t).fontWeight(n.ico == "cur" || n.ico == "radio-on" ? .semibold : .regular).lineLimit(2)
+                .foregroundStyle(n.ico == "radio-on" ? Color.accentColor : n.ico == "radio-dis" ? Color.secondary : Color.primary)
             Spacer(minLength: 6)
             if !n.s.isEmpty { Text(n.s).font(.subheadline).foregroundStyle(.secondary).monospacedDigit().lineLimit(1) }
             ForEach(n.parts) { p in
                 Button { act(p.r, "click", nil) } label: {
                     Text(p.t).monospacedDigit().padding(.horizontal, 8).frame(minWidth: 34)
                 }
-                .buttonStyle(MirrorLineButton(kind: p.t == "✕" ? .danger : .soft, small: true))
+                .buttonStyle(MirrorLineButton(kind: p.t == "✕" || p.st == "d" ? .danger : .soft, small: true))
                 .disabled(p.dis)
             }
         }
@@ -161,10 +166,16 @@ struct MirrorLine: View {
     var allButtons: Bool { parts.allSatisfy { $0.c == "btn" || $0.c == "file" } }
 
     var body: some View {
-        if allButtons && parts.count > 1 {
+        if allButtons && parts.contains(where: { $0.st.hasPrefix("set") }) {
+            // 2.20 编辑记录里的组：一排 3 个一样宽的方块（不够 3 个也一样宽）
+            HStack(spacing: 8) {
+                ForEach(parts) { SetBlock(c: $0, act: act) }
+                ForEach(0..<max(0, 3 - parts.count), id: \.self) { _ in Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
+            }
+        } else if allButtons && parts.count > 1 {
             // 一排按钮，一样宽，和网页一样的顺序（「放弃 / 继续训练 / 保存」在同一排）：
             // 只有主按钮实心蓝，其余灰底；危险的（放弃、删除）灰底红字
-            HStack(spacing: 10) { ForEach(parts) { lineButton($0) } }
+            HStack(spacing: 12) { ForEach(parts) { lineButton($0) } }
         } else if let st = stepper {
             // 「组数 ……… [−] [4 组] [+]」：名字在左，加减和数字框在右，一行
             HStack(spacing: 8) {
@@ -242,12 +253,13 @@ struct MirrorLineButton: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         let fg: Color = kind == .primary ? .white : kind == .danger || kind == .dangerPlain ? Color(.systemRed) : kind == .plain ? .primary : .accentColor
-        let bg: Color = kind == .primary ? .accentColor : kind == .danger ? Color(.systemRed).opacity(0.16) : kind == .plain || kind == .dangerPlain ? Color(.systemGray5) : Color.accentColor.opacity(0.16)
+        let bg: Color = kind == .primary ? .accentColor : kind == .danger ? Color(.systemRed).opacity(0.16) : kind == .plain || kind == .dangerPlain ? Color.btnFill : Color.accentColor.opacity(0.16)
         configuration.label
             .font(small ? .subheadline.weight(.semibold) : .body.weight(.semibold))
             .foregroundStyle(fg)
             .frame(minHeight: small ? 34 : 44)
             .background(RoundedRectangle(cornerRadius: small ? 10 : 12, style: .continuous).fill(bg))
+            .overlay(RoundedRectangle(cornerRadius: small ? 10 : 12, style: .continuous).strokeBorder(kind == .primary ? Color.clear : Color.btnEdge, lineWidth: 1))
             .opacity(!enabled ? 0.4 : configuration.isPressed ? 0.6 : 1)
             .contentShape(Rectangle())
     }
@@ -550,13 +562,45 @@ struct MirrorSheet: View {
                 .navigationTitle(d?.t ?? "")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
+                    // 2.20：不再放「完成」（以前点了只是关掉、不保存）。有草稿的弹窗左「取消」右「保存」；只是看 / 选的往下拉就关
+                    ToolbarItem(placement: .cancellationAction) {
+                        if let l = d?.lt { Button(l.t) { pages.act(l.r, "click", nil) }.disabled(l.dis) }
+                    }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("完成") { if let d = d { pages.act(d.r, "close", nil) } }.fontWeight(.semibold)
+                        if let r = d?.rt { Button(r.t) { pages.act(r.r, "click", nil) }.fontWeight(.semibold).disabled(r.dis) }
                     }
                 }
         }
         .background(SheetFitter(training: timer.session?.started == true))
         .onAppear { last = pages.dialog(id) }
         .onChange(of: pages.dialog(id)) { v in if let v = v { last = v } }
+    }
+}
+
+/// 2.20：灰底按钮的颜色。深色模式提亮到 #3A3A3C、加一圈细边（以前的 systemGray5 和面板底色几乎一样黑，并排的按钮糊成一条）；浅色不变
+extension Color {
+    static let btnFill = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 58 / 255, green: 58 / 255, blue: 60 / 255, alpha: 1) : .systemGray5 })
+    static let btnEdge = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.12) : .clear })
+}
+
+/// 编辑记录里的一组：小字「第 1 组」+ 大字「自重 × 20」；setm 没填重量（橙色）；setadd「＋ 一组」（虚线框蓝字）
+struct SetBlock: View {
+    let c: MCtl
+    let act: (String, String, Any?) -> Void
+    var body: some View {
+        let lines = c.t.components(separatedBy: "\n"), add = c.st == "setadd"
+        Button { act(c.r, "click", nil) } label: {
+            VStack(spacing: 2) {
+                if lines.count > 1 { Text(lines[0]).font(.caption2).foregroundStyle(.secondary) }
+                Text(lines.last ?? "").font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                    .foregroundStyle(add ? Color.accentColor : c.st == "setm" ? Color.orange : Color.primary)
+            }
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(add ? Color.clear : Color(.secondarySystemGroupedBackground)))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color(.separator), style: StrokeStyle(lineWidth: 1, dash: add ? [4, 3] : [])))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(c.dis)
     }
 }

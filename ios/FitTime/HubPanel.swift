@@ -7,29 +7,35 @@ extension Hub {
         guard type == "strength", !ft.viewing() || ft.active != nil else { return nil }
         let active = ft.active != nil
         var ns: [MNode] = []
+        let scheme = ft.currentScheme(), tpl = ft.curTpl(), sug = ft.suggestedDayId(scheme), cy = ft.cycleById(scheme)
+        let canSkip = !active && tpl == nil && (cy != nil || (scheme == "rcj" && ft.rcjSkipPlan() != nil))
+        // 2.20 休息日：「今天休息」+「跳过休息，练：腿」
         if ft.restMode() {
-            ns.append(NUI.item("今天休息", "日常记的安排 · 想练就点「换」", ico: "😴", tap: ui.btn("pn.pick", "换") { [self] in openPick() },
+            let why = scheme == "rcj" ? "日常记的安排（\(ft.rcjRestWhy())）" : ft.cyclePosText(scheme, cy.map { c in c.a("days")[safe: ft.cycleToday(c)]?.s("id") ?? "" } ?? "")
+            ns.append(NUI.item("今天的计划：休息", why, ico: "😴", tap: ui.btn("pn.pick", "换") { [self] in openPick() },
                                parts: [ui.btn("pn.pick2", "换") { [self] in openPick() }]))
-            let why = ft.rcjRestWhy()
-            if !why.isEmpty { ns.append(NUI.p(why, "m")) }
+            if let to = ft.restNext(scheme), !active {
+                ns.append(NUI.btnRow(ui.btn("pn.restskip", "跳过休息，练：\(to.name)") { [self] in skipToday() }))
+            }
             return NUI.ids(ns)
         }
         ft.syncCurEx()
-        let scheme = ft.currentScheme(), tpl = ft.curTpl(), sug = ft.suggestedDayId(scheme)
         let day = ft.splitDay(scheme, ft.currentDayId()) ?? Strength.Split.find(ft.splits, scheme)?.days.first
         let plan = ft.getPlan(), fromRcj = scheme == "rcj", customized = ft.customPlan() != nil
-        let meta = { [self] (src: String) in [src, plan.isEmpty ? "" : "\(plan.count) 个动作", plan.isEmpty ? "" : "约 \(Fmt.est(Double(ft.estSec(plan))))"].filter { !$0.isEmpty }.joined(separator: " · ") }
-        let (ico, name, sub): (String, String, String) = tpl != nil ? ("📋", tpl!.s("name"), meta("我的计划"))
-            : (fromRcj ? "📅" : "🏋️", (day?.name ?? "") + (day?.id == sug && !active ? "（建议）" : ""),
-               meta(fromRcj ? "日常记的计划" : (Strength.Split.find(ft.splits, scheme)?.name ?? "") + (customized ? " · 改过" : "")))
-        ns.append(NUI.item("今天练：\(name)", sub, ico: ico, tap: ui.btn("pn.pick", "换") { [self] in openPick() },
-                           parts: [ui.btn("pn.pick2", "换") { [self] in openPick() }]))
+        let cnt = plan.isEmpty ? "" : "\(plan.count) 个动作 · 约 \(Fmt.est(Double(ft.estSec(plan))))"
+        let src = fromRcj ? "日常记的计划" : cy != nil ? ft.cyclePosText(scheme, day?.id ?? "") : (Strength.Split.find(ft.splits, scheme)?.name ?? "") + (customized ? " · 改过" : "")
+        let (ico, name, sub): (String, String, String) = tpl != nil ? ("📋", tpl!.s("name"), ["我存的计划", cnt].filter { !$0.isEmpty }.joined(separator: " · "))
+            : (fromRcj ? "📅" : "🏋️", (day?.name ?? "") + (day?.id == sug && !active && cy == nil ? "（建议）" : ""), [src, cnt].filter { !$0.isEmpty }.joined(separator: " · "))
+        // 标题写真正要练的那个（选了我存的计划就是它的名字）
+        // 「跳过这天」只在轮到的那天（没自己换、没开始）
+        let skip: [MCtl] = canSkip && day?.id == sug ? [ui.btn("pn.skip", "跳过", st: "g") { [self] in skipToday() }] : []
+        ns.append(NUI.item("今天的计划：\(name)", sub, ico: ico, tap: ui.btn("pn.pick", "换") { [self] in openPick() },
+                           parts: skip + [ui.btn("pn.pick2", "换") { [self] in openPick() }]))
         let hint = tpl != nil ? ft.carryText().trimmingCharacters(in: .whitespaces) : ft.dayHint().trimmingCharacters(in: .whitespaces)
         if !hint.isEmpty { ns.append(NUI.p(hint, "m")) }
 
-        let title = panelEditing ? (tpl != nil ? "编辑：\(tpl!.s("name"))" : "编辑：\(day?.name ?? "")（只改\(day?.name ?? "这")日）")
-            : tpl != nil ? "计划 · \(tpl!.s("name"))" : "计划 · \(day?.name ?? "")" + (customized ? "（改过）" : fromRcj ? "（日常记）" : "（默认）")
-        ns.append(NUI.row(title, ft.planEstText(plan), ui.btn("pn.edit", panelEditing ? "完成" : "编辑", st: panelEditing ? "p" : "g") { [self] in panelEditing.toggle() }))
+        let title = panelEditing ? "编辑：\(tpl?.s("name") ?? day?.name ?? "")" : "动作"
+        ns.append(NUI.row(title, ft.planEstText(plan), ui.btn("pn.edit", panelEditing ? "编辑好了" : "编辑", st: panelEditing ? "p" : "g") { [self] in panelEditing.toggle() }))
         if plan.isEmpty { ns.append(NUI.p(panelEditing ? "还没有动作，点「＋ 加动作」" : "还没有动作，点「编辑」添加", "m")) }
         let showGaps = ft.settings["showGaps"].bool != false
         for (i, p) in plan.enumerated() {
@@ -43,7 +49,7 @@ extension Hub {
             } else {
                 let tag = cur ? (active ? " · 正在练" : " · 先练") : ""
                 let s = active ? "\(min(done, p.sets))/\(p.sets) 组 · \(target)" : target
-                ns.append(NUI.item(p.ex + tag, s, ico: finished ? "✓" : cur ? "▶" : "", tap: ui.btn("pn.x.\(i)", p.ex) { [self] in pickPanelEx(p.ex) }))
+                ns.append(NUI.item(p.ex + tag, s, ico: finished ? "done" : cur ? "cur" : "", tap: ui.btn("pn.x.\(i)", p.ex) { [self] in if canSwitchEx() { pickPanelEx(p.ex) } }))
                 if !active && showGaps && i < plan.count - 1 {
                     ns.append(NUI.item("⏱ 休息 \(Fmt.rest(ft.gapSec(p)))，换下一个", "", tap: ui.btn("pn.g.\(i)", "休息") { [self] in editPlanItem(i, only: "next") }))
                 }
@@ -56,17 +62,51 @@ extension Hub {
             if !ft.curEx.isEmpty && !inPlan.contains(ft.curEx) && !xs.contains(ft.curEx) { xs.append(ft.curEx) }
             for ex in xs {
                 let n = (ft.active?.a("laps") ?? []).filter { $0.s("ex") == ex }.count, cur = ex == ft.curEx
-                ns.append(NUI.item(ex + (cur ? (active ? " · 正在练" : " · 先练") : ""), "计划外" + (n > 0 ? " · \(n) 组" : ""), ico: cur ? "▶" : "",
-                                   tap: ui.btn("pn.o.\(ex)", ex) { [self] in pickPanelEx(ex) }))
+                ns.append(NUI.item(ex + (cur ? (active ? " · 正在练" : " · 先练") : ""), "计划外" + (n > 0 ? " · \(n) 组" : ""), ico: cur ? "cur" : "",
+                                   tap: ui.btn("pn.o.\(ex)", ex) { [self] in if canSwitchEx() { pickPanelEx(ex) } }))
             }
-            ns.append(NUI.line([ui.btn("pn.add", "＋ 加动作") { [self] in addPlanEx() },
-                                ui.btn("pn.cur", "换动作") { [self] in
-                                    openExSearch(title: "换动作", plan: ft.getPlan().map { $0.ex }, cur: ft.curEx, showPlan: true) { [self] ex in pickPanelEx(ex) } }]))
+            // 2.20：没开始时往计划里加；训练中是「先练别的…」（和点动作名一样）
+            if active { ns.append(NUI.btnRow(ui.btn("pn.cur", "先练别的…") { [self] in openSwitchEx() })) }
+            else { ns.append(NUI.btnRow(ui.btn("pn.add", "＋ 加动作") { [self] in addPlanEx() })) }
         } else {
-            let resetT = tpl != nil ? "不用这个计划" : fromRcj ? "恢复为日常记的" : "恢复默认"
-            ns.append(NUI.line([ui.btn("pn.add", "＋ 加动作") { [self] in addPlanEx() }, ui.btn("pn.reset", resetT) { [self] in resetPlan() }]))
+            // 我的周期里的一天没有「恢复默认」（就是你自己的）；样板 / 日常记 / 我存的计划才有
+            let resetT: String? = tpl != nil ? "不用这个计划" : fromRcj ? "恢复为日常记的" : cy != nil ? nil : "恢复默认"
+            var row = [ui.btn("pn.add", "＋ 加动作") { [self] in addPlanEx() }]
+            if let t = resetT { row.append(ui.btn("pn.reset", t) { [self] in resetPlan() }) }
+            ns.append(NUI.line(row))
         }
         return NUI.ids(ns)
+    }
+
+    /// 2.20：正在做一组（点了「开始第 N 组」还没记）不能换动作
+    func canSwitchEx() -> Bool {
+        if ft.active != nil && app.session?.setAt != nil { toast("正在做这一组，记完这组再换动作"); return false }
+        return true
+    }
+    /// 训练中「先练别的」：计划里没练完的 → 练完的 → 计划外
+    func openSwitchEx() {
+        guard canSwitchEx() else { return }
+        let training = ft.active != nil
+        openExSearch(title: training ? "先练别的" : "换动作", plan: ft.getPlan().map { $0.ex }, cur: ft.curEx, showPlan: true, training: training) { [self] ex in pickPanelEx(ex) }
+    }
+    /// 跳过这天 / 跳过休息：我的周期改 anchor（能撤销）；日常记的写回日常记
+    func skipToday() {
+        Task {
+            if ft.currentScheme() == "rcj" {
+                guard let p = ft.rcjSkipPlan() else { return }
+                if !p.rest { guard await ask("跳过「\(p.from)」？", text: "会写回日常记：今天改成练「\(p.to)」，日常记照它的规则往后排", ok: "跳过") != nil else { return } }
+                if let err = await ft.rcjSkip(to: p.toId) { toast("没跳过：\(err)"); return }
+                refreshTimer(); toast("今天练：\(p.to)（已写回日常记）"); return
+            }
+            guard let p = ft.cycleSkipPlan() else { return }
+            if !p.rest { guard await ask("跳过「\(p.from)」？", text: "下次轮到「\(p.to)」。不留训练记录，跳错了可以撤销", ok: "跳过") != nil else { return } }
+            let scheme = ft.currentScheme()
+            guard let prev = ft.cycleSkip() else { return }
+            refreshTimer()
+            toast(p.rest ? "今天练：\(p.to)" : "已跳过「\(p.from)」，今天练：\(p.to)", action: "撤销") { [self] in
+                ft.cycleUndoSkip(scheme, prev); refreshTimer(); toast("已撤销")
+            }
+        }
     }
 
     private func pickPanelEx(_ ex: String) {
@@ -92,7 +132,7 @@ extension Hub {
     private func addPlanEx() {
         openExSearch(title: "往计划里加动作", plan: ft.getPlan().map { $0.ex }) { [self] ex in
             if ft.getPlan().contains(where: { $0.ex == ex }) { toast("计划里已经有这个动作"); return }
-            let reps = ex == ft.curEx ? Int(app.session?.head?.r ?? 10) : ft.staticEx.contains(ex) ? 60 : 10
+            let reps = ex == ft.curEx ? Int(app.session?.head?.r ?? 10) : ft.isTimed(ex) ? 60 : 10
             openItemDialog(PItem(ex: ex, sets: 3, reps: max(1, reps)), isNew: true, onSave: { [self] it, _ in
                 savePlanItems(ft.getPlan() + [it], ex: it.ex, newW: nil); toast("已加入：\(it.ex)")
             })

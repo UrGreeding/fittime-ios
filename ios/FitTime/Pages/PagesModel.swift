@@ -75,8 +75,14 @@ struct MDialog: Equatable, Identifiable {
     var id = "", r = "", t = ""
     var ask = false
     var nodes: [MNode] = []
+    /// 2.20：顶上左右的按钮（左「取消」/「继续训练」，右「保存」/「编辑」）；没有就不放（往下拉就关）。
+    /// dirty：有没保存的改动（往下拉不直接关，先问「保存 / 不保存 / 继续编辑」）
+    var lt: MCtl? = nil, rt: MCtl? = nil
+    var dirty = false
     init(_ j: J) { id = j.s("id"); r = j.s("r"); t = j.s("t"); ask = j.b("ask"); nodes = MNode.list(j.a("nodes")) }
-    init(id: String, t: String, ask: Bool = false, nodes: [MNode]) { self.id = id; self.r = id; self.t = t; self.ask = ask; self.nodes = nodes }
+    init(id: String, t: String, ask: Bool = false, nodes: [MNode], lt: MCtl? = nil, rt: MCtl? = nil, dirty: Bool = false) {
+        self.id = id; self.r = id; self.t = t; self.ask = ask; self.nodes = nodes; self.lt = lt; self.rt = rt; self.dirty = dirty
+    }
 }
 
 // MARK: 记录页
