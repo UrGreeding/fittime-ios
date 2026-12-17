@@ -30,6 +30,9 @@ struct TimerInfo: Equatable {
     var nx = ""             // 训练中计划里的下一个动作
     var sy = ""             // 同步状态：ok / busy / err / ""（本机）
     var syt = ""            // 「已同步」「同步中」「离线」「本机」
+    var pm = ""             // 2.20 开始前：今天的计划从哪来（「推拉腿 · 第 2 / 3 天」「我存的计划」）
+    var sk = false          // 能「跳过这天」
+    var rn = ""             // 休息日：跳过休息练哪天
 
     struct Prog: Equatable { var text = ""; var short = ""; var up = false; var w = 0.0, r = 0.0 }
 
@@ -54,7 +57,8 @@ struct TimerInfo: Equatable {
                          pg: (d["pg"] as? [String: Any]).flatMap { p in (p["t"] as? String).map { Prog(text: $0, short: p["s"] as? String ?? "", up: (p["up"] as? Bool) ?? false,
                                                                     w: (p["w"] as? NSNumber)?.doubleValue ?? 0, r: (p["r"] as? NSNumber)?.doubleValue ?? 0) } },
                          best: d["best"] as? String ?? "", dh: (d["dh"] as? [Any] ?? []).compactMap { $0 as? String },
-                         nx: d["nx"] as? String ?? "", sy: (d["sy"] as? [String: Any])?["s"] as? String ?? "", syt: (d["sy"] as? [String: Any])?["t"] as? String ?? "")
+                         nx: d["nx"] as? String ?? "", sy: (d["sy"] as? [String: Any])?["s"] as? String ?? "", syt: (d["sy"] as? [String: Any])?["t"] as? String ?? "",
+                         pm: d["pm"] as? String ?? "", sk: (d["sk"] as? Bool) ?? false, rn: d["rn"] as? String ?? "")
     }
 }
 
@@ -69,6 +73,8 @@ enum TimerCommand: Equatable {
     case pickType(String)   // 开始前选运动
     case pickDay(String)    // 选训练日
     case pickEx(String)     // 计划面板里换动作（做完的也行）
+    case openPick           // 2.20 开始前「换」：今天的计划选哪个
+    case skipDay            // 2.20「跳过这天」/「跳过休息」
     case editSet(Int)       // 全部组里改一组（网页的「修改这一组」：重量次数、实际用时、组前休息）
     case deleteSet(Int)     // 删掉一组
     case takeover           // 只在看别的设备：在这台继续
@@ -116,12 +122,14 @@ struct TimerFace: Equatable {
     var roomLine = ""           // 「👥 房间 4821 · 轮到：小明」；没在房间时「👥 一起练」
     var take = false            // 房间那行后面放「轮到我」
     var ro = false              // 只在看别的设备
+    var skip = ""               // 2.20 开始前：「跳过」/「跳过休息，练：腿」（空 = 不放）
+    var planList = false        // 2.20 开始前：卡片里列出今天的计划
 
     static func == (a: TimerFace, b: TimerFace) -> Bool {
         a.subtitle == b.subtitle && a.ring == b.ring && a.progress == b.progress && a.hue == b.hue && a.inner == b.inner && a.innerText == b.innerText && a.bigTint == b.bigTint && a.top == b.top && a.big == b.big && a.bottom == b.bottom
             && a.dim == b.dim && a.cardTitle == b.cardTitle && a.cardCount == b.cardCount && a.weight == b.weight && a.reps == b.reps
             && a.hint == b.hint && a.prog == b.prog && a.progUp == b.progUp && a.useProg == b.useProg && a.next == b.next && a.carry == b.carry && a.sync == b.sync && a.syncText == b.syncText && a.adds == b.adds && a.main == b.main && a.row == b.row && a.link == b.link
-            && a.footLeft == b.footLeft && a.footRight == b.footRight && a.sum == b.sum && a.roomLine == b.roomLine && a.take == b.take && a.ro == b.ro
+            && a.footLeft == b.footLeft && a.footRight == b.footRight && a.sum == b.sum && a.roomLine == b.roomLine && a.take == b.take && a.ro == b.ro && a.skip == b.skip && a.planList == b.planList
     }
 
     /// 01:05、1:02:03
@@ -153,20 +161,34 @@ struct TimerFace: Equatable {
             f.cardTitle = [info.ico, s?.name ?? title].filter { !$0.isEmpty }.joined(separator: " ")
             f.cardCount = plan.isEmpty ? "" : "计划 \(plan.count) 个动作 · \(plan.reduce(0) { $0 + $1.sets }) 组"
             if s?.strength == true, let q = s?.current { f.cardTitle = "第一个：\(q.ex)"; f.cardCount = q.tgt ?? "" }
+            // 2.20：力量开始前 =「今天的计划：拉」+ 来源那行 + 整个计划（第一个标「先练」）+「换」「跳过」
+            let todayPlan = info.all && info.type == "strength" && !info.pm.isEmpty
+            if todayPlan {
+                f.cardTitle = "今天的计划：\(title)"
+                f.cardCount = plan.isEmpty ? "" : "\(plan.count) 个动作" + (info.est > 0 ? " · 约 \(est(info.est))" : "")
+                f.planList = !plan.isEmpty
+                if info.sk { f.skip = "跳过" }
+            }
             f.main = Button(title: "开始训练", cmd: .act(.start), tint: .green)
             if s?.can(.start) != true { f.main = Button(title: "开始训练", cmd: .webStart, tint: .green) }
             if info.restDay { // 日常记今天休息：和网页一样写为什么，想练就选一天（选了就能开始）
                 f.top = "今天休息"; f.bottom = ""
                 f.cardTitle = "😌 今天休息"; f.cardCount = ""
                 f.hint = "日常记今天休息（\(info.rw.isEmpty ? "休息日" : info.rw)），不用练。还是要练就在下面选一天"
+                if todayPlan {
+                    f.cardTitle = "😴 今天的计划：休息"
+                    f.hint = !info.rw.isEmpty || info.pm == "日常记的计划" ? "日常记今天休息（\(info.rw.isEmpty ? "休息日" : info.rw)），不用练" : "\(info.pm) · 今天休息，不用练"
+                    if !info.rn.isEmpty { f.skip = "跳过休息，练：\(info.rn)" }
+                }
                 f.main = nil
             }
+            if todayPlan && !info.restDay { f.hint = info.pm }
             if !info.restDay && !info.dh.isEmpty { // 网页训练日下面那行：部位 · 上次练的；「日常记今天」和顶上重复不要；今天已练的绿字单独一行
                 let parts = info.dh.filter { !$0.hasPrefix("日常记今天") }
                 f.carry = parts.first { $0.contains("今天已练") } ?? ""
-                f.hint = parts.filter { !$0.contains("今天已练") }.joined(separator: " · ")
+                f.hint = ((todayPlan ? [info.pm] : []) + parts.filter { !$0.contains("今天已练") }).joined(separator: " · ")
             }
-            if info.all && info.type == "strength" { f.footLeft = "计划和模板 ›" } // 换分化方案、模板、改计划、选别的动作
+            if info.all && info.type == "strength" { f.footLeft = todayPlan ? "今天的计划 ›" : "计划和模板 ›" } // 换分化方案、模板、改计划、选别的动作
             return f
         }
         let total = s.sec(now)

@@ -88,6 +88,16 @@ extension FT {
         var nx = ""
         if strength && active != nil { nx = getPlan().first { $0.ex != curEx && doneSets($0.ex) < $0.sets }?.ex ?? "" }
         o["dh"] = .arr(dh.map { .str($0) }); o["nx"] = .str(nx); o["sy"] = ["s": .str(sync.s), "t": .str(sync.t)]
+        // 2.20：开始前「今天的计划」卡片：来源那行、能不能「跳过」、休息日「跳过休息，练：x」
+        var pm = "", sk = false, rn = ""
+        if strength && active == nil {
+            let cy = cycleById(scheme), tpl = curTpl()
+            let cd = rest ? cy.flatMap { c in c.a("days")[safe: cycleToday(c)]?.s("id") } ?? "" : currentDayId()
+            pm = tpl != nil ? "我存的计划" : scheme == "rcj" ? "日常记的计划" : cy != nil ? cyclePosText(scheme, cd) : Strength.Split.find(splits, scheme)?.name ?? ""
+            sk = tpl == nil && !rest && currentDayId() == suggestedDayId(scheme) && (cy != nil || (scheme == "rcj" && rcjPlan?["program"].obj != nil))
+            rn = rest ? restNext(scheme)?.name ?? "" : ""
+        }
+        o["pm"] = .str(pm); o["sk"] = .bool(sk); o["rn"] = .str(rn)
         return o
     }
     /// 训练日下面那行：练哪些部位 · 日常记今天 / 上次 · 今天已练 N 组

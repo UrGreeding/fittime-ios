@@ -191,6 +191,10 @@ final class Hub: NSObject {
             flushPending(); if ft.pickType(id) { UISelectionFeedbackGenerator().selectionChanged() }
         case .pickDay(let id):
             flushPending(); if ft.pickDay(id) { UISelectionFeedbackGenerator().selectionChanged() }
+        case .openPick:
+            flushPending(); openPick()
+        case .skipDay:
+            flushPending(); skipToday()
         case .pickEx(let ex):
             guard canSwitchEx() else { break }   // 2.20：正在做一组不能换
             if app.tap(.pick(ex)) { UISelectionFeedbackGenerator().selectionChanged() } else { flushPending(); ft.pickEx(ex) }

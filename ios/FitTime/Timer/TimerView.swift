@@ -416,7 +416,33 @@ struct StartCard: View {
                 Text("运动").font(.footnote).foregroundColor(.secondary)
                 pills(m.info.types.map { ($0.id, [$0.ico, $0.name].filter { !$0.isEmpty }.joined(separator: " ")) }, on: m.info.type) { m.send(.pickType($0)) }
             }
-            if !m.info.days.isEmpty {
+            if f.planList {
+                // 2.20：开始前就列出整个计划，第一个标「先练」
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(m.plan.enumerated()), id: \.element.ex) { i, it in
+                        HStack(spacing: 8) {
+                            Text(it.ex).font(.subheadline).lineLimit(1)
+                            if i == 0 { Text("先练").font(.caption.weight(.semibold)).foregroundColor(Color(.systemBlue)) }
+                            Spacer(minLength: 6)
+                            Text(m.session?.queue.first(where: { $0.ex == it.ex })?.tgt.map { "\(it.sets) 组 · \($0)" } ?? "\(it.sets) 组")
+                                .font(.footnote).foregroundColor(.secondary).lineLimit(1)
+                        }
+                    }
+                }
+            }
+            if m.info.all && m.info.type == "strength" && !m.info.pm.isEmpty {
+                // 换训练日和换计划都只有这一个入口；能跳过时旁边放「跳过」
+                HStack(spacing: 12) {
+                    Button { m.send(.openPick) } label: { Text("换").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 40) }
+                        .foregroundColor(.accentColor).background(Color.btnFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.btnEdge, lineWidth: 1))
+                    if !f.skip.isEmpty {
+                        Button { m.send(.skipDay) } label: { Text(f.skip).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity).frame(height: 40) }
+                            .foregroundColor(.accentColor).background(Color.btnFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.btnEdge, lineWidth: 1))
+                    }
+                }
+            } else if !m.info.days.isEmpty {
                 Text("训练日").font(.footnote).foregroundColor(.secondary)
                 pills(m.info.days.map { ($0.id, $0.name + ($0.id == m.info.sug ? " · 建议" : "")) }, on: m.info.day) { m.send(.pickDay($0)) }
             }
@@ -621,7 +647,7 @@ struct PanelSheet: View {
                 m.act(r, op, v)
                 if op == "click", (m.panel ?? []).contains(where: { $0.k == "item" && $0.c?.r == r }) { close() }
             })
-            .navigationTitle(m.session?.started == true ? "今天的计划" : "计划和模板")
+            .navigationTitle("今天的计划")
             .navigationBarTitleDisplayMode(.inline)  // 2.20：不放「完成」，往下拉就关
         }
         .onAppear { m.send(.panel(true)) }
