@@ -191,7 +191,7 @@ extension Hub {
     private func openRecPlan(_ v: String, _ pick: @escaping (String) -> Void) {
         let did = "recPlan", cur = ft.recSchemeOf(FT.splitVal(v).k)
         open(did) { [self] in
-            func row(_ val: String, _ t: String, _ s: String, _ on: Bool) -> MNode {
+            @MainActor func row(_ val: String, _ t: String, _ s: String, _ on: Bool) -> MNode {
                 NUI.item(t, s, ico: on ? "radio-on" : "radio", tap: ui.btn("rp.\(val)", t) { [self] in
                     var nv = val
                     if nv.hasSuffix(":") && nv != "free:" { // 周期：细节留在原来那天（还在这个周期里的话），不然用它今天轮到的那天
