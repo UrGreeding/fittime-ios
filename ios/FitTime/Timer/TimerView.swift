@@ -12,6 +12,9 @@ final class TimerModel: ObservableObject {
     @Published var room: [MNode]?
     /// 要打开计划面板（「先选一个动作」）
     @Published var showPanel = false
+    /// 2.22：要换到别的页（比如「管理周期和我存的计划 ›」去设置）：计时页自己弹的面板（计划、全部组）也收掉。
+    /// 以前只关了上面那层「换」，下面的计划面板还盖着，看着点了没反应
+    @Published var closeSheets = 0
     /// 正在重量 / 次数框里打字（键盘开着）：显示键盘上方的「完成」
     @Published var editing = false
     /// 2.22：重量 / 次数框里打了、还没收键盘的数（weight, 值）。点别的按钮前先记下它（以前要收了键盘才记：
@@ -92,6 +95,7 @@ struct TimerView: View {
         .onChange(of: m.session?.started == true) { on in
             if !on { focus = false; sheet = nil; auto = FocusAuto() } else { orient(nil) }
         }
+        .onChange(of: m.closeSheets) { _ in sheet = nil; focus = false }
         .onChange(of: m.showPanel) { on in if on { m.showPanel = false; focus = false; sheet = .plan } }
     }
 

@@ -140,6 +140,7 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
     /// 换到某一页（比如「去登录」→ 设置里的云端同步）
     func go(_ v: String, sec: String) {
         guard let i = Self.views.firstIndex(of: v) else { return }
+        if i != tabIndex { model.closeSheets += 1 }
         if i == 3 { pages.setPath = sec.isEmpty ? [] : [sec] }
         select(i)
     }
