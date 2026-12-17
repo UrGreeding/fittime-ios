@@ -66,7 +66,8 @@ extension Hub {
                                    tap: ui.btn("pn.o.\(ex)", ex) { [self] in if canSwitchEx() { pickPanelEx(ex) } }))
             }
             // 2.20：没开始时往计划里加；训练中是「先练别的…」（和点动作名一样）
-            ns.append(NUI.btnRow(active ? ui.btn("pn.cur", "先练别的…") { [self] in openSwitchEx() } : ui.btn("pn.add", "＋ 加动作") { [self] in addPlanEx() }))
+            if active { ns.append(NUI.btnRow(ui.btn("pn.cur", "先练别的…") { [self] in openSwitchEx() })) }
+            else { ns.append(NUI.btnRow(ui.btn("pn.add", "＋ 加动作") { [self] in addPlanEx() })) }
         } else {
             // 我的周期里的一天没有「恢复默认」（就是你自己的）；样板 / 日常记 / 我存的计划才有
             let resetT: String? = tpl != nil ? "不用这个计划" : fromRcj ? "恢复为日常记的" : cy != nil ? nil : "恢复默认"
