@@ -224,7 +224,11 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
         let vc = UIHostingController(rootView: MirrorSheet(pages: pages, id: d.id, timer: model))
         vc.modalPresentationStyle = .pageSheet
         if let s = vc.sheetPresentationController {
-            s.detents = model.session?.started == true ? [.medium(), .large()] : [.large()]
+            // 没开始：先给一个不是满屏的档（和 SheetFitter 同一个 id），SheetFitter 放进窗口时马上换成内容高度。
+            // 2.22 第一版先按满屏弹：后面的页面先往后缩、再弹回来，看着背景跳一下
+            s.detents = model.session?.started == true ? [.medium(), .large()]
+                : [.custom(identifier: SheetFitter.Probe.fitID) { $0.maximumDetentValue * 0.6 }, .large()]
+            if model.session?.started != true { s.selectedDetentIdentifier = SheetFitter.Probe.fitID }
             s.prefersGrabberVisible = true
         }
         vc.presentationController?.delegate = self

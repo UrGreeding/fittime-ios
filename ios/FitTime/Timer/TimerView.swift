@@ -299,6 +299,28 @@ struct TimerView: View {
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
+    /// 2.22：这个动作这次已经做了的组（网页卡片下面那块，只放当前动作的；别的动作在「全部组」里），点一下改
+    @ViewBuilder private var doneChips: some View {
+        if let s = m.session, s.strength, let ex = s.head?.ex {
+            let ds = Array((s.done ?? []).enumerated().filter { $0.element.ex == ex })
+            if !ds.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(Array(ds.enumerated()), id: \.offset) { n, x in
+                            SwiftUI.Button { m.send(.editSet(x.offset)) } label: {
+                                Text("\(n + 1)  \(SetsSheet.value(x.element, s))").font(.subheadline.weight(.semibold)).monospacedDigit()
+                                    .lineLimit(1).padding(.horizontal, 12).frame(height: 32)
+                                    .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                            }
+                            .buttonStyle(.plain).foregroundColor(.primary)
+                            .accessibilityLabel("改第 \(n + 1) 组")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private func card(_ f: TimerFace) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
@@ -326,6 +348,7 @@ struct TimerView: View {
                 }
             }
             if !f.hint.isEmpty { Text(f.hint).font(.footnote).foregroundColor(.secondary).lineLimit(2) }
+            doneChips
             if !f.next.isEmpty { Label(f.next, systemImage: "arrow.turn.down.right").font(.footnote).foregroundColor(.secondary).lineLimit(1) }
         }
         .padding(14)
@@ -730,6 +753,19 @@ struct SetsSheet: View {
 
     struct Row { var i: Int; var title: String; var sub: String; var value: String; var strength: Bool }
 
+    /// 一组怎么写：「60×8」「+10×6」「自重70×8」「30秒」（「全部组」和计时卡片里的小块共用）
+    static func value(_ d: DoneSet, _ s: OfflineSession) -> String {
+        let ex = d.ex ?? "", w = d.w ?? 0, r = TimerFace.num(d.r ?? 0)
+        // 动作类型：网页 1.35.61 起每组带 k；老网页看后面还要做的组
+        let k = d.k ?? (s.queue + [s.extra].compactMap { $0 }).first { $0.ex == ex }?.k
+        let bwEx = k == "b" // 自重动作加的负重写「+10×6」
+        // 2.15：重量 0 按动作分——自重动作「自重70×8」，器械动作「0×8」（老网页不知道类型：照旧写自重）
+        return k == "s" ? (w > 0 ? "\(TimerFace.num(w))kg " : "") + "\(r)秒"
+            : w > 0 ? (bwEx ? "+" : "") + "\(TimerFace.num(w))×\(r)"
+            : d.k != nil && !bwEx ? "0×\(r)"
+            : (d.bw ?? 0) > 0 ? "自重\(TimerFace.num(d.bw!))×\(r)" : "自重×\(r)"
+    }
+
     /// 最新的在上面
     var rows: [Row] {
         guard let s = m.session else { return [] }
@@ -744,15 +780,7 @@ struct SetsSheet: View {
             else if !s.isCont { sub.append("直接记的 · 第 \(TimerFace.clock(d.t))") }
             if let rb = d.rb { sub.append("前面休息 \(TimerFace.clock(rb))") }
             if s.strength {
-                let w = d.w ?? 0, r = TimerFace.num(d.r ?? 0)
-                // 动作类型：网页 1.35.61 起每组带 k；老网页看后面还要做的组
-                let k = d.k ?? (s.queue + [s.extra].compactMap { $0 }).first { $0.ex == ex }?.k
-                let bwEx = k == "b" // 自重动作加的负重写「+10×6」
-                // 2.15：重量 0 按动作分——自重动作「自重70×8」，器械动作「0×8」（老网页不知道类型：照旧写自重）
-                let v = k == "s" ? (w > 0 ? "\(TimerFace.num(w))kg " : "") + "\(r)秒"
-                    : w > 0 ? (bwEx ? "+" : "") + "\(TimerFace.num(w))×\(r)"
-                    : d.k != nil && !bwEx ? "0×\(r)"
-                    : (d.bw ?? 0) > 0 ? "自重\(TimerFace.num(d.bw!))×\(r)" : "自重×\(r)"
+                let v = Self.value(d, s)
                 out.append(Row(i: i, title: "\(ex) 第 \(n[ex]!) 组", sub: sub.joined(separator: " · "), value: v, strength: true))
             } else {
                 let lap = d.t - (i > 0 ? done[i - 1].t : 0)
@@ -934,6 +962,8 @@ struct FocusEdit: View {
                             if !f.cardCount.isEmpty { Text(f.cardCount).font(.subheadline).foregroundColor(.secondary) }
                         }
                         Spacer()
+                        // 改了马上记上（边输边记），所以右上角是「完成」= 改好了、关掉；也能往下拉关
+                        Button("完成") { dismiss() }.font(.body.weight(.semibold))
                     }
                     FocusField(m: m, value: f.weight ?? "", weight: true, label: k == "b" ? "负重 kg" : "重量 kg",
                                chips: [(k == "b" ? "自重" : "0 kg", 0)] + ((pg?.w ?? 0) > 0 ? [("建议 \(TimerFace.num(pg!.w)) kg", pg!.w)] : []))
@@ -1045,7 +1075,7 @@ struct RingArc: UIViewRepresentable {
             super.layoutSubviews()
             CATransaction.begin(); CATransaction.setDisableActions(true)
             arc.frame = bounds
-            let r = (min(bounds.width, bounds.height) - width) / 2
+            let r = min(bounds.width, bounds.height) / 2 // 和底下灰圈（SwiftUI Circle().stroke）一样：线压在边上，不往里缩半个线宽
             arc.path = r > 0 ? UIBezierPath(arcCenter: CGPoint(x: bounds.midX, y: bounds.midY), radius: r,
                                             startAngle: -.pi / 2, endAngle: .pi * 1.5, clockwise: true).cgPath : nil
             CATransaction.commit()
