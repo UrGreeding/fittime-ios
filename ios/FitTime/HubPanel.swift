@@ -45,7 +45,7 @@ extension Hub {
             let s = active ? "\(min(done, p.sets))/\(p.sets) 组 · \(target)" : target
             ns.append(NUI.item(p.ex + tag, s, ico: finished ? "done" : cur ? "cur" : "", tap: ui.btn("pn.x.\(i)", p.ex) { [self] in if canSwitchEx() { pickPanelEx(p.ex) } }))
             if !active && showGaps && i < plan.count - 1 {
-                ns.append(NUI.item("⏱ 休息 \(Fmt.rest(ft.gapSec(p)))，换下一个", "", tap: ui.btn("pn.g.\(i)", "休息") { [self] in openPlanEditor() }))
+                ns.append(NUI.item("⏱ 休息 \(Fmt.rest(ft.gapSec(p)))，换下一个", "", tap: ui.btn("pn.g.\(i)", "休息") { [self] in editGap(i) }))
             }
         }
         let inPlan = Set(plan.map { $0.ex })
@@ -135,6 +135,15 @@ extension Hub {
             ft.curExPicked = false; close("tplEditDialog"); toast("计划已保存"); refreshTimer()
         }), note: rcj ? "只在 FitTime 里微调，日常记那边不变" : "以后轮到「\(dn)」都按这个练", fixedName: true,
            reset: ft.customPlan(key) != nil ? (title: rcj ? "恢复为日常记的" : "恢复默认", items: def) : nil, asTpl: false)
+    }
+
+    /// 点计划里动作之间的「休息 …」：只改这个动作做完、换下一个前休息多久（训练中不显示这一行）
+    private func editGap(_ i: Int) {
+        let plan = ft.getPlan(); guard i < plan.count else { return }
+        openItemDialog(plan[i], only: "next", onSave: { [self] it, _ in
+            var l = ft.getPlan(); guard i < l.count else { return }
+            l[i].next = it.next; ft.setPlan(l); refreshTimer()
+        })
     }
 
     // MARK: 一起练

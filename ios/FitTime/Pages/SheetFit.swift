@@ -15,11 +15,31 @@ struct SheetFitter: UIViewRepresentable {
         static let fitID = UISheetPresentationController.Detent.Identifier("fit")
         var training = false { didSet { if oldValue != training { mode = nil; DispatchQueue.main.async { self.hook() } } } }
         private var height: CGFloat?
+        private var changed = false // 量到的高度变了、还没告诉面板
         private var mode: Bool? // 上次按哪种设的（nil = 还没设）
         private var obs: NSKeyValueObservation?
         private weak var scroll: UIScrollView?
 
-        override func didMoveToWindow() { super.didMoveToWindow(); DispatchQueue.main.async { self.hook() } }
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if window != nil { first() }
+            DispatchQueue.main.async { self.hook() }
+        }
+
+        /// 2.22 面板刚放进窗口、还没开始往上弹：马上量好内容多高，直接按这个高度弹（以前先按满屏弹、弹到一半再缩回内容高度，看着跳一下）
+        private func first() {
+            guard mode == nil, !training, let vc = sheetVC, let s = vc.sheetPresentationController else { return }
+            vc.view.layoutIfNeeded()
+            guard let sv = Self.biggestScroll(in: vc.view) else { return }
+            scroll = sv
+            obs = sv.observe(\.contentSize, options: [.new]) { [weak self] _, _ in DispatchQueue.main.async { self?.measure() } }
+            measure(apply: false)
+            guard height != nil else { return }
+            mode = false
+            s.prefersGrabberVisible = true
+            s.detents = [.custom(identifier: Self.fitID) { [weak self] ctx in min(self?.height ?? ctx.maximumDetentValue, ctx.maximumDetentValue) }, .large()]
+            s.selectedDetentIdentifier = Self.fitID
+        }
 
         /// 面板本身（被弹出来、不是别人的子控制器的那个）
         private var sheetVC: UIViewController? {
@@ -43,7 +63,7 @@ struct SheetFitter: UIViewRepresentable {
             let top = sup.convert(sv.frame.origin, to: root).y
             let h = ceil(top + sv.contentSize.height + sv.adjustedContentInset.top + sv.adjustedContentInset.bottom)
             guard h > 80, abs((height ?? 0) - h) > 1 else { return }
-            height = h
+            height = h; changed = true
             if again, let s = sheetVC?.sheetPresentationController { apply(s) }
         }
 
@@ -56,7 +76,7 @@ struct SheetFitter: UIViewRepresentable {
                 return
             }
             guard height != nil else { return }
-            if mode == false { s.animateChanges { s.invalidateDetents() }; return } // 内容变了：高度跟着变，不改用户拉到的那档
+            if mode == false { if changed { changed = false; s.animateChanges { s.invalidateDetents() } }; return } // 内容变了：高度跟着变，不改用户拉到的那档（没变不动，免得拉的时候被打断）
             mode = false
             s.animateChanges {
                 s.detents = [.custom(identifier: Self.fitID) { [weak self] ctx in min(self?.height ?? ctx.maximumDetentValue, ctx.maximumDetentValue) }, .large()]

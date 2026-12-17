@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// 原生计时页的数据：网页给的训练状态 + 补充信息 + 今天的计划；点了什么交给 send
 @MainActor
@@ -21,7 +22,16 @@ final class TimerModel: ObservableObject {
     var fixedNow: Date?
     var send: (TimerCommand) -> Void = { _ in }
 
-    func face(_ now: Date) -> TimerFace { TimerFace.make(session, info: info, plan: plan, now: fixedNow ?? now) }
+    func face(_ now: Date) -> TimerFace {
+        var f = TimerFace.make(session, info: info, plan: plan, now: fixedNow ?? now)
+        // 2.22 圆环匀速走：数字每秒才变一次，外圈这一秒就用整秒时间匀速走到下一秒的位置（以前 0.5 秒走完、停 0.5 秒，一顿一顿）。
+        // 下一秒换了阶段（休息够了、换组）就不走，到时候直接跳
+        if fixedNow == nil, let s = session, s.started, !s.paused {
+            let n = TimerFace.make(session, info: info, plan: plan, now: now.addingTimeInterval(1))
+            if n.key == f.key && abs(n.progress - f.progress) < 0.2 { f.ringTo = n.progress }
+        }
+        return f
+    }
 }
 
 extension TimerFace.Tint {
@@ -49,7 +59,7 @@ struct TimerView: View {
         ZStack(alignment: .bottom) {
             // 键盘出来时页面不跟着缩（不然顶上一排、圆环都被压变形）；输入框在卡片里，键盘挡不到
             // 训练中每 0.5 秒刷新；没开始 / 暂停时没有走动的数字，30 秒一次就够（省电：不然开着 App 不练也一直重算整页）
-            TimelineView(.periodic(from: .now, by: Self.tick(m.session))) { ctx in
+            TimelineView(.periodic(from: Self.anchor(m.session), by: Self.tick(m.session))) { ctx in
                 content(m.face(ctx.date))
             }
             .ignoresSafeArea(.keyboard, edges: .bottom)
@@ -81,7 +91,14 @@ struct TimerView: View {
     }
 
     @State private var lastSize: CGSize = .zero
-    static func tick(_ s: OfflineSession?) -> TimeInterval { s?.started != true ? 30 : s?.paused == true ? 1 : 0.5 } // 暂停：每秒走暂停总时长
+    /// 2.22 训练中 / 暂停都每秒刷新一次，正好在数字变的那一刻（以前每 0.5 秒、对不上整秒：一个数字有时停 0.5 秒、有时 1.5 秒）
+    static func tick(_ s: OfflineSession?) -> TimeInterval { s?.started != true ? 30 : 1 }
+    /// 秒数是四舍五入的：训练中在 开始 + 暂停总长 + k.5 秒时变，暂停时在 暂停那刻 − 以前暂停总长 + k.5 秒时变；多等 30 毫秒保证已经变了
+    static func anchor(_ s: OfflineSession?) -> Date {
+        guard let s = s, s.started else { return .now }
+        let ms = s.pausedAt.map { $0 - s.pausedMs.truncatingRemainder(dividingBy: 1000) } ?? (s.startedAt + s.pausedMs)
+        return Date(timeIntervalSince1970: (ms + 530) / 1000)
+    }
 
     private func orient(_ size: CGSize?) {
         if let size = size { lastSize = size }
@@ -345,10 +362,9 @@ struct TimerRing: View {
         ZStack {
             // 外圈：这一组 / 这次休息（分 4 段）
             Circle().stroke(Color(.systemGray5), lineWidth: line)
-            Circle().trim(from: 0, to: f.progress)
-                .stroke(outer, style: StrokeStyle(lineWidth: line, lineCap: .butt))
-                .rotationEffect(.degrees(-90))
-                .animation(.linear(duration: 0.5), value: f.progress)
+            // 2.22 外圈交给系统动画层画（RingArc）：每秒一次，系统在后台用 1 秒匀速走到下一秒的位置，限 20~30 帧；
+            // App 不用每帧重算（以前 SwiftUI 动画每帧在主线程重画，走 0.5 秒停 0.5 秒）
+            RingArc(from: f.progress, to: f.ringTo, key: f.key, color: UIColor(outer), width: line)
             Ticks(n: 4, width: line).stroke(Color(.systemGroupedBackground), lineWidth: max(2, size * 0.011))
             // 内圈：整个训练还剩多少（分 6 段）
             if let inner = f.inner {
@@ -753,7 +769,7 @@ struct FocusView: View {
     @State private var editing = false // 点「这组 60 kg × 8」：小面板里 − ＋ 改重量次数（2.12）
     var body: some View {
         GeometryReader { geo in
-            TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
+            TimelineView(.periodic(from: TimerView.anchor(m.session), by: 1)) { ctx in
                 let f = m.face(ctx.date)
                 let w = geo.size.width, h = geo.size.height
                 if w > h { // 横屏：左右两栏，各自居中
@@ -996,5 +1012,67 @@ struct FocusField: View {
                 .background(Color.btnFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .accessibilityLabel((up ? "加" : "减") + (weight ? "重量" : "次数"))
+    }
+}
+
+
+/// 2.22 计时页外圈：CAShapeLayer 的 strokeEnd 动画（系统渲染进程里插值，不占 App 主线程）。
+/// to 不为空：从现在的位置用 1 秒匀速走到 to；key 变了（换阶段 / 换组）或 to 为空：直接到位，不倒着扫
+struct RingArc: UIViewRepresentable {
+    let from: Double
+    let to: Double?
+    let key: String
+    let color: UIColor
+    let width: CGFloat
+
+    func makeUIView(context: Context) -> V { let v = V(); v.isUserInteractionEnabled = false; v.backgroundColor = .clear; return v }
+    func updateUIView(_ v: V, context: Context) { v.set(from: from, to: to, key: key, color: color, width: width) }
+
+    final class V: UIView {
+        private let arc = CAShapeLayer()
+        private var key = "", width: CGFloat = 0, last: (Double, Double?, UIColor)?
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            arc.fillColor = nil; arc.lineCap = .butt; arc.strokeStart = 0; arc.strokeEnd = 0
+            layer.addSublayer(arc)
+        }
+        required init?(coder: NSCoder) { fatalError() }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            CATransaction.begin(); CATransaction.setDisableActions(true)
+            arc.frame = bounds
+            let r = (min(bounds.width, bounds.height) - width) / 2
+            arc.path = r > 0 ? UIBezierPath(arcCenter: CGPoint(x: bounds.midX, y: bounds.midY), radius: r,
+                                            startAngle: -.pi / 2, endAngle: .pi * 1.5, clockwise: true).cgPath : nil
+            CATransaction.commit()
+        }
+
+        func set(from: Double, to: Double?, key: String, color: UIColor, width: CGFloat) {
+            // 同一秒里别的原因又画了一次（数据变了）：目标没变就不打断正在走的动画
+            if key == self.key, let l = last, l.0 == from, l.1 == to, l.2 == color, width == self.width { return }
+            last = (from, to, color)
+            let newPart = key != self.key // 换阶段 / 换组：从这一段自己的起点开始，不从上一段画到的地方倒着扫
+            self.key = key
+            CATransaction.begin(); CATransaction.setDisableActions(true)
+            arc.strokeColor = color.cgColor
+            if width != self.width { self.width = width; arc.lineWidth = width; setNeedsLayout() }
+            let now = (arc.presentation()?.strokeEnd).map(Double.init) ?? from
+            arc.removeAnimation(forKey: "go")
+            if let t = to {
+                // 接着现在画到的地方走（不回退一下）；差太多（刚加了时间、刚回到前台）就从 from 起
+                let start = !newPart && abs(now - from) < 0.05 ? now : from
+                arc.strokeEnd = CGFloat(clamp(t))
+                let a = CABasicAnimation(keyPath: "strokeEnd")
+                a.fromValue = clamp(start); a.toValue = clamp(t); a.duration = 1
+                a.timingFunction = CAMediaTimingFunction(name: .linear)
+                a.preferredFrameRateRange = CAFrameRateRange(minimum: 15, maximum: 30, preferred: 24) // 一秒走一小格，24 帧就很顺，也省电
+                arc.add(a, forKey: "go")
+            } else {
+                arc.strokeEnd = CGFloat(clamp(from)) // 暂停、截图、下一秒换阶段：直接到位
+            }
+            CATransaction.commit()
+        }
+        private func clamp(_ x: Double) -> Double { max(0, min(1, x)) }
     }
 }

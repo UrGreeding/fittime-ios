@@ -156,6 +156,8 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
 
     // MARK: 网页的弹窗 → 原生的面板 / 提示框（按打开顺序一层盖一层；网页关了这边也关）
 
+    private var waiting = false // 正在等一个弹 / 收的动画结束
+
     private var topController: UIViewController {
         var c: UIViewController = self
         while let p = c.presentedViewController, !p.isBeingDismissed { c = p }
@@ -170,7 +172,17 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
         var c: UIViewController? = self
         while let v = c {
             if v.isBeingPresented || v.isBeingDismissed || (v !== self && v.transitionCoordinator != nil) {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in self?.syncDialogs() }
+                // 2.22 等它动完马上接着做（以前每 0.08 秒看一次：提示框收完、下面的面板要顿一下才往下收）
+                if let tc = v.transitionCoordinator, !waiting {
+                    waiting = true
+                    tc.animate(alongsideTransition: nil) { [weak self] _ in DispatchQueue.main.async { self?.waiting = false; self?.syncDialogs() } }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in // 万一回调没来，1 秒后照常再看
+                        guard let self = self, self.waiting else { return }
+                        self.waiting = false; self.syncDialogs()
+                    }
+                } else if !waiting {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.syncDialogs() }
+                }
                 return
             }
             c = v.presentedViewController

@@ -103,6 +103,8 @@ struct TimerFace: Equatable {
     var side = ""             // 分左右的动作：「左边」「右边」（2.21 起和动作名放一行）
     var exName = ""           // 2.21 做这一组时圆里第二行：动作名（第一行只写「第 N 组」；名字长缩小字号、最多两行）
     var dim = false             // 暂停：数字变暗
+    var ringTo: Double?         // 2.22 外圈这一秒要匀速走到哪（下一秒的进度）；nil = 不动画（截图、换阶段）
+    var key = ""                // 2.22 这一段（哪个阶段、第几组、哪个动作）：换了外圈直接跳过去，不倒着扫
     var cardTitle = "", cardCount = ""
     var weight: String?         // 「60 kg」「自重」；nil = 不显示重量次数
     var reps: String?
@@ -324,6 +326,7 @@ struct TimerFace: Equatable {
             f.main = Button(title: "在这台继续", cmd: .takeover, tint: .blue)
             f.row = []; f.link = nil; f.adds = false; f.weight = nil; f.reps = nil; f.take = false
         }
+        f.key = "\(phase)|\(setNo)|\(cur?.ex ?? "")|\(s.sideAt == nil)"
         return f
     }
 }
