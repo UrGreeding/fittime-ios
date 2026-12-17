@@ -14,6 +14,9 @@ final class TimerModel: ObservableObject {
     @Published var showPanel = false
     /// 正在重量 / 次数框里打字（键盘开着）：显示键盘上方的「完成」
     @Published var editing = false
+    /// 2.22：重量 / 次数框里打了、还没收键盘的数（weight, 值）。点别的按钮前先记下它（以前要收了键盘才记：
+    /// 打完重量直接点「记一组」，这组记的是旧重量）
+    var typed: (Bool, Double)?
     /// 收键盘（不管焦点在哪个框）
     func endEditing() { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
     /// 面板里点了 / 改了：回到网页的同一个元素上做（ftMirror）
@@ -567,7 +570,10 @@ struct WeightStepper: View {
             // 点数字就是键盘（不弹框）：数字居中，单位在后面；收键盘时记下
             HStack(spacing: 4) {
                 // 2.15：没在输入时直接显示现在的值（以前另存一份，只在值变了时同步：被专注模式盖住时漏掉，回来还是旧数）
-                TextField(parts.ph, text: Binding(get: { focused ? text : parts.num }, set: { text = $0 }))
+                TextField(parts.ph, text: Binding(get: { focused ? text : parts.num }, set: {
+                    text = $0
+                    if focused { m.typed = (weight, Double($0.replacingOccurrences(of: ",", with: ".")) ?? 0) }
+                }))
                     .keyboardType(weight ? .decimalPad : .numberPad)
                     .multilineTextAlignment(.center)
                     .fixedSize()
@@ -582,7 +588,8 @@ struct WeightStepper: View {
         }
         .onChange(of: focused) { f in
             m.editing = f
-            if f { text = parts.num; return }
+            if f { text = parts.num; m.typed = nil; return }
+            m.typed = nil
             let v = Double(text.replacingOccurrences(of: ",", with: ".")) ?? 0
             if text != parts.num { m.send(.setValue(weight: weight, v: v)) }
         }
@@ -630,7 +637,7 @@ struct FootButton: View {
     let title: String
     let action: () -> Void
     var body: some View {
-        Button(action: action) {
+        Button { Haptic.tap(); action() } label: {
             Text(title.replacingOccurrences(of: " ›", with: "").replacingOccurrences(of: "›", with: ""))
                 .font(.subheadline.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
                 .foregroundColor(.primary).padding(.horizontal, 10).frame(maxWidth: .infinity).frame(height: 40)
@@ -963,7 +970,7 @@ struct FocusEdit: View {
                         }
                         Spacer()
                         // 改了马上记上（边输边记），所以右上角是「完成」= 改好了、关掉；也能往下拉关
-                        Button("完成") { dismiss() }.font(.body.weight(.semibold))
+                        Button("完成") { Haptic.tap(); dismiss() }.font(.body.weight(.semibold))
                     }
                     FocusField(m: m, value: f.weight ?? "", weight: true, label: k == "b" ? "负重 kg" : "重量 kg",
                                chips: [(k == "b" ? "自重" : "0 kg", 0)] + ((pg?.w ?? 0) > 0 ? [("建议 \(TimerFace.num(pg!.w)) kg", pg!.w)] : []))

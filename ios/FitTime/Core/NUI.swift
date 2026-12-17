@@ -24,7 +24,7 @@ final class NUI {
         (handlers[r] ?? h)(op, v); return true
     }
     private var pending: [String: Any?] = [:] // 数字框打了、还没收键盘的数
-    private var nums: Set<String> = []
+    private var nums: Set<String> = [] // 数字框、文字框
 
     // MARK: 控件
     func on(_ r: String, _ h: @escaping Handler) -> String { building[r] = h; return r }
@@ -39,6 +39,7 @@ final class NUI {
     /// 文字：input = 边打边给（可选），set = 打完
     func txt(_ r: String, _ v: String, ph: String = "", sec: Bool = false, kb: String = "", maxLen: Int = 0, multi: Bool = false, dis: Bool = false,
              input: ((String) -> Void)? = nil, _ f: @escaping (String) -> Void) -> MCtl {
+        nums.insert(r) // 文字框也一样：打了没收键盘就点保存，先把字交出去
         var c = MCtl(c: "txt", r: on(r) { op, x in let s = x as? String ?? ""; if op == "set" { f(s) } else if op == "input" { input?(s) } })
         c.v = v; c.ph = ph; c.sec = sec; c.kb = kb; c.maxLen = maxLen; c.multi = multi; c.dis = dis; return c
     }

@@ -173,6 +173,13 @@ final class Hub: NSObject {
     }
 
     func timer(_ cmd: TimerCommand) {
+        if case .setValue = cmd {} else if let t = root?.model.typed { // 框里打了还没收键盘：先记下这个数，再做点的事
+            root?.model.typed = nil; timer(.setValue(weight: t.0, v: t.1))
+        }
+        switch cmd { // 2.22：计时页上点的按钮都轻震一下（开始 / 记一组 / ＋ − 这些自己震）
+        case .act, .bump, .setValue, .pickType, .pickDay, .pickEx, .deleteSet: break
+        default: Haptic.tap()
+        }
         switch cmd {
         case .act(let a):
             if app.tap(a) {
@@ -272,7 +279,7 @@ final class Hub: NSObject {
 
     /// 设置、弹窗、面板上点了 / 改了
     func mirror(_ r: String, _ op: String, _ v: Any?) {
-        if op == "click" { UISelectionFeedbackGenerator().selectionChanged() }
+        if op == "click" { Haptic.tap() } // 2.22：以前是「选择」那种很轻的，几乎感觉不到
         if !ui.run(r, op, v), op == "close" { close(r) }
         refresh()
     }
