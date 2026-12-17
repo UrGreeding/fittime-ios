@@ -140,6 +140,7 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
     /// 换到某一页（比如「去登录」→ 设置里的云端同步）
     func go(_ v: String, sec: String) {
         guard let i = Self.views.firstIndex(of: v) else { return }
+        if i != tabIndex { model.closeSheets += 1 }
         if i == 3 { pages.setPath = sec.isEmpty ? [] : [sec] }
         select(i)
     }
@@ -156,6 +157,8 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
 
     // MARK: 网页的弹窗 → 原生的面板 / 提示框（按打开顺序一层盖一层；网页关了这边也关）
 
+    private var waiting = false // 正在等一个弹 / 收的动画结束
+
     private var topController: UIViewController {
         var c: UIViewController = self
         while let p = c.presentedViewController, !p.isBeingDismissed { c = p }
@@ -170,7 +173,17 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
         var c: UIViewController? = self
         while let v = c {
             if v.isBeingPresented || v.isBeingDismissed || (v !== self && v.transitionCoordinator != nil) {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in self?.syncDialogs() }
+                // 2.22 等它动完马上接着做（以前每 0.08 秒看一次：提示框收完、下面的面板要顿一下才往下收）
+                if let tc = v.transitionCoordinator, !waiting {
+                    waiting = true
+                    tc.animate(alongsideTransition: nil) { [weak self] _ in DispatchQueue.main.async { self?.waiting = false; self?.syncDialogs() } }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in // 万一回调没来，1 秒后照常再看
+                        guard let self = self, self.waiting else { return }
+                        self.waiting = false; self.syncDialogs()
+                    }
+                } else if !waiting {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.syncDialogs() }
+                }
                 return
             }
             c = v.presentedViewController
@@ -212,6 +225,7 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
         let vc = UIHostingController(rootView: MirrorSheet(pages: pages, id: d.id, timer: model))
         vc.modalPresentationStyle = .pageSheet
         if let s = vc.sheetPresentationController {
+            // 2.22 统一：没开始训练都满屏（和记录页一样，后面的页面往后缩）；训练中先半屏、看得到计时
             s.detents = model.session?.started == true ? [.medium(), .large()] : [.large()]
             s.prefersGrabberVisible = true
         }

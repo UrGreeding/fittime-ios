@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// 原生计时页的数据：网页给的训练状态 + 补充信息 + 今天的计划；点了什么交给 send
 @MainActor
@@ -11,8 +12,14 @@ final class TimerModel: ObservableObject {
     @Published var room: [MNode]?
     /// 要打开计划面板（「先选一个动作」）
     @Published var showPanel = false
+    /// 2.22：要换到别的页（比如「管理周期和我存的计划 ›」去设置）：计时页自己弹的面板（计划、全部组）也收掉。
+    /// 以前只关了上面那层「换」，下面的计划面板还盖着，看着点了没反应
+    @Published var closeSheets = 0
     /// 正在重量 / 次数框里打字（键盘开着）：显示键盘上方的「完成」
     @Published var editing = false
+    /// 2.22：重量 / 次数框里打了、还没收键盘的数（weight, 值）。点别的按钮前先记下它（以前要收了键盘才记：
+    /// 打完重量直接点「记一组」，这组记的是旧重量）
+    var typed: (Bool, Double)?
     /// 收键盘（不管焦点在哪个框）
     func endEditing() { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
     /// 面板里点了 / 改了：回到网页的同一个元素上做（ftMirror）
@@ -21,7 +28,16 @@ final class TimerModel: ObservableObject {
     var fixedNow: Date?
     var send: (TimerCommand) -> Void = { _ in }
 
-    func face(_ now: Date) -> TimerFace { TimerFace.make(session, info: info, plan: plan, now: fixedNow ?? now) }
+    func face(_ now: Date) -> TimerFace {
+        var f = TimerFace.make(session, info: info, plan: plan, now: fixedNow ?? now)
+        // 2.22 圆环匀速走：数字每秒才变一次，外圈这一秒就用整秒时间匀速走到下一秒的位置（以前 0.5 秒走完、停 0.5 秒，一顿一顿）。
+        // 下一秒换了阶段（休息够了、换组）就不走，到时候直接跳
+        if fixedNow == nil, let s = session, s.started, !s.paused {
+            let n = TimerFace.make(session, info: info, plan: plan, now: now.addingTimeInterval(1))
+            if n.key == f.key && abs(n.progress - f.progress) < 0.2 { f.ringTo = n.progress }
+        }
+        return f
+    }
 }
 
 extension TimerFace.Tint {
@@ -49,7 +65,7 @@ struct TimerView: View {
         ZStack(alignment: .bottom) {
             // 键盘出来时页面不跟着缩（不然顶上一排、圆环都被压变形）；输入框在卡片里，键盘挡不到
             // 训练中每 0.5 秒刷新；没开始 / 暂停时没有走动的数字，30 秒一次就够（省电：不然开着 App 不练也一直重算整页）
-            TimelineView(.periodic(from: .now, by: Self.tick(m.session))) { ctx in
+            TimelineView(.periodic(from: Self.anchor(m.session), by: Self.tick(m.session))) { ctx in
                 content(m.face(ctx.date))
             }
             .ignoresSafeArea(.keyboard, edges: .bottom)
@@ -65,7 +81,9 @@ struct TimerView: View {
                 case .room: RoomSheet(m: m, close: { sheet = nil })
                 }
             }
-            .background(SheetFitter(training: m.session?.started == true)) // 训练中半屏，没开始按内容高度（2.18）
+            .background(SheetFitter(training: m.session?.started == true))
+            // 2.22：一弹出来就是这几档（训练中半屏、没开始满屏），不先满屏再缩，背景不跳
+            .presentationDetents(m.session?.started == true ? [.medium, .large] : [.large])
         }
         .fullScreenCover(isPresented: $focus) { FocusView(m: m, close: { focus = false; auto.closed() }, onSize: { orient($0) }) }
         // iPhone 训练中横过来：自动进专注模式；转回竖屏自动退出（只退自动进的那次）。iPad 不自动
@@ -77,11 +95,22 @@ struct TimerView: View {
         .onChange(of: m.session?.started == true) { on in
             if !on { focus = false; sheet = nil; auto = FocusAuto() } else { orient(nil) }
         }
+        .onChange(of: m.closeSheets) { _ in sheet = nil; focus = false }
         .onChange(of: m.showPanel) { on in if on { m.showPanel = false; focus = false; sheet = .plan } }
     }
 
     @State private var lastSize: CGSize = .zero
-    static func tick(_ s: OfflineSession?) -> TimeInterval { s?.started != true ? 30 : s?.paused == true ? 1 : 0.5 } // 暂停：每秒走暂停总时长
+    /// 2.22 训练中 / 暂停都每秒刷新一次，正好在数字变的那一刻（以前每 0.5 秒、对不上整秒：一个数字有时停 0.5 秒、有时 1.5 秒）
+    static func tick(_ s: OfflineSession?) -> TimeInterval { s?.started != true ? 30 : 1 }
+    /// 秒数是四舍五入的：训练中在 开始 + 暂停总长 + k.5 秒时变，暂停时在 暂停那刻 − 以前暂停总长 + k.5 秒时变；多等 30 毫秒保证已经变了
+    static func anchor(_ s: OfflineSession?) -> Date {
+        guard let s = s, s.started else { return .now }
+        let ms = s.pausedAt.map { $0 - s.pausedMs.truncatingRemainder(dividingBy: 1000) } ?? (s.startedAt + s.pausedMs)
+        // 起点挪到最近一次「数字变」的时刻（不晚于现在）：从很久以前起算，系统可能要从那时一秒一秒数过来
+        let now = Date().timeIntervalSince1970 * 1000, at = ms + 530
+        let back = (now - at).truncatingRemainder(dividingBy: 1000)
+        return Date(timeIntervalSince1970: (now - (back < 0 ? back + 1000 : back)) / 1000)
+    }
 
     private func orient(_ size: CGSize?) {
         if let size = size { lastSize = size }
@@ -279,6 +308,28 @@ struct TimerView: View {
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
+    /// 2.22：这个动作这次已经做了的组（网页卡片下面那块，只放当前动作的；别的动作在「全部组」里），点一下改
+    @ViewBuilder private var doneChips: some View {
+        if let s = m.session, s.strength, let ex = s.head?.ex {
+            let ds = Array((s.done ?? []).enumerated().filter { $0.element.ex == ex })
+            if !ds.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(Array(ds.enumerated()), id: \.offset) { n, x in
+                            SwiftUI.Button { m.send(.editSet(x.offset)) } label: {
+                                Text("\(n + 1)  \(SetsSheet.value(x.element, s))").font(.subheadline.weight(.semibold)).monospacedDigit()
+                                    .lineLimit(1).padding(.horizontal, 12).frame(height: 32)
+                                    .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                            }
+                            .buttonStyle(.plain).foregroundColor(.primary)
+                            .accessibilityLabel("改第 \(n + 1) 组")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private func card(_ f: TimerFace) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
@@ -306,6 +357,7 @@ struct TimerView: View {
                 }
             }
             if !f.hint.isEmpty { Text(f.hint).font(.footnote).foregroundColor(.secondary).lineLimit(2) }
+            doneChips
             if !f.next.isEmpty { Label(f.next, systemImage: "arrow.turn.down.right").font(.footnote).foregroundColor(.secondary).lineLimit(1) }
         }
         .padding(14)
@@ -345,10 +397,9 @@ struct TimerRing: View {
         ZStack {
             // 外圈：这一组 / 这次休息（分 4 段）
             Circle().stroke(Color(.systemGray5), lineWidth: line)
-            Circle().trim(from: 0, to: f.progress)
-                .stroke(outer, style: StrokeStyle(lineWidth: line, lineCap: .butt))
-                .rotationEffect(.degrees(-90))
-                .animation(.linear(duration: 0.5), value: f.progress)
+            // 2.22 外圈交给系统动画层画（RingArc）：每秒一次，系统在后台用 1 秒匀速走到下一秒的位置，限 20~30 帧；
+            // App 不用每帧重算（以前 SwiftUI 动画每帧在主线程重画，走 0.5 秒停 0.5 秒）
+            RingArc(from: f.progress, to: f.ringTo, key: f.key, color: UIColor(outer), width: line)
             Ticks(n: 4, width: line).stroke(Color(.systemGroupedBackground), lineWidth: max(2, size * 0.011))
             // 内圈：整个训练还剩多少（分 6 段）
             if let inner = f.inner {
@@ -420,17 +471,32 @@ struct StartCard: View {
                 pills(m.info.types.map { ($0.id, [$0.ico, $0.name].filter { !$0.isEmpty }.joined(separator: " ")) }, on: m.info.type) { m.send(.pickType($0)) }
             }
             if f.planList {
-                // 2.20：开始前就列出整个计划，要先练的那个标「先练」
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(Array(m.plan.enumerated()), id: \.element.ex) { _, it in
-                        HStack(spacing: 8) {
-                            Text(it.ex).font(.subheadline).lineLimit(1)
-                            // 2.21：「先练」跟着计划里点的那个动作（队列第一个就是它），不再固定标第一个
-                            if it.ex == (m.session?.queue.first?.ex ?? m.plan.first?.ex) { Text("先练").font(.caption.weight(.semibold)).foregroundColor(Color(.systemBlue)) }
-                            Spacer(minLength: 6)
-                            Text(m.session?.queue.first(where: { $0.ex == it.ex }).map { "\(it.sets) 组 · \(Self.setText($0))" } ?? "\(it.sets) 组")
-                                .font(.footnote).foregroundColor(.secondary).lineLimit(1)
+                // 2.20：开始前就列出整个计划，要先练的那个标「先练」。
+                // 2.22：先练的排第一个、后面按计划顺序（只是这次先练哪个，不改存的计划）；点一个就先练它；
+                // 超过 5 个只列前 5 个，下面「还有 N 个 · 全部」打开计划
+                let cur = m.info.cur.isEmpty ? (m.session?.queue.first?.ex ?? m.plan.first?.ex ?? "") : m.info.cur
+                let list = m.plan.filter { $0.ex == cur } + m.plan.filter { $0.ex != cur }
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(list.prefix(5)), id: \.ex) { it in
+                        Button { if it.ex != cur { m.send(.pickEx(it.ex)) } } label: {
+                            HStack(spacing: 8) {
+                                Text(it.ex).font(.subheadline).foregroundColor(.primary).lineLimit(1)
+                                if it.ex == cur { Text("先练").font(.caption.weight(.semibold)).foregroundColor(Color(.systemBlue)) }
+                                Spacer(minLength: 6)
+                                Text(m.session?.queue.first(where: { $0.ex == it.ex }).map { "\(it.sets) 组 · \(Self.setText($0))" } ?? "\(it.sets) 组")
+                                    .font(.footnote).foregroundColor(.secondary).lineLimit(1)
+                            }
+                            .frame(minHeight: 32).contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(it.ex == cur ? "\(it.ex)，先练" : "先练\(it.ex)")
+                    }
+                    if list.count > 5 {
+                        Button { m.send(.openPanel) } label: {
+                            Text("还有 \(list.count - 5) 个 · 全部").font(.footnote.weight(.semibold)).foregroundColor(.accentColor)
+                                .frame(minHeight: 32, alignment: .leading).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
             }
@@ -525,7 +591,10 @@ struct WeightStepper: View {
             // 点数字就是键盘（不弹框）：数字居中，单位在后面；收键盘时记下
             HStack(spacing: 4) {
                 // 2.15：没在输入时直接显示现在的值（以前另存一份，只在值变了时同步：被专注模式盖住时漏掉，回来还是旧数）
-                TextField(parts.ph, text: Binding(get: { focused ? text : parts.num }, set: { text = $0 }))
+                TextField(parts.ph, text: Binding(get: { focused ? text : parts.num }, set: {
+                    text = $0
+                    if focused { m.typed = (weight, Double($0.replacingOccurrences(of: ",", with: ".")) ?? 0) }
+                }))
                     .keyboardType(weight ? .decimalPad : .numberPad)
                     .multilineTextAlignment(.center)
                     .fixedSize()
@@ -540,7 +609,8 @@ struct WeightStepper: View {
         }
         .onChange(of: focused) { f in
             m.editing = f
-            if f { text = parts.num; return }
+            if f { text = parts.num; m.typed = nil; return }
+            m.typed = nil
             let v = Double(text.replacingOccurrences(of: ",", with: ".")) ?? 0
             if text != parts.num { m.send(.setValue(weight: weight, v: v)) }
         }
@@ -588,7 +658,7 @@ struct FootButton: View {
     let title: String
     let action: () -> Void
     var body: some View {
-        Button(action: action) {
+        Button { Haptic.tap(); action() } label: {
             Text(title.replacingOccurrences(of: " ›", with: "").replacingOccurrences(of: "›", with: ""))
                 .font(.subheadline.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
                 .foregroundColor(.primary).padding(.horizontal, 10).frame(maxWidth: .infinity).frame(height: 40)
@@ -711,6 +781,19 @@ struct SetsSheet: View {
 
     struct Row { var i: Int; var title: String; var sub: String; var value: String; var strength: Bool }
 
+    /// 一组怎么写：「60×8」「+10×6」「自重70×8」「30秒」（「全部组」和计时卡片里的小块共用）
+    static func value(_ d: DoneSet, _ s: OfflineSession) -> String {
+        let ex = d.ex ?? "", w = d.w ?? 0, r = TimerFace.num(d.r ?? 0)
+        // 动作类型：网页 1.35.61 起每组带 k；老网页看后面还要做的组
+        let k = d.k ?? (s.queue + [s.extra].compactMap { $0 }).first { $0.ex == ex }?.k
+        let bwEx = k == "b" // 自重动作加的负重写「+10×6」
+        // 2.15：重量 0 按动作分——自重动作「自重70×8」，器械动作「0×8」（老网页不知道类型：照旧写自重）
+        return k == "s" ? (w > 0 ? "\(TimerFace.num(w))kg " : "") + "\(r)秒"
+            : w > 0 ? (bwEx ? "+" : "") + "\(TimerFace.num(w))×\(r)"
+            : d.k != nil && !bwEx ? "0×\(r)"
+            : (d.bw ?? 0) > 0 ? "自重\(TimerFace.num(d.bw!))×\(r)" : "自重×\(r)"
+    }
+
     /// 最新的在上面
     var rows: [Row] {
         guard let s = m.session else { return [] }
@@ -725,15 +808,7 @@ struct SetsSheet: View {
             else if !s.isCont { sub.append("直接记的 · 第 \(TimerFace.clock(d.t))") }
             if let rb = d.rb { sub.append("前面休息 \(TimerFace.clock(rb))") }
             if s.strength {
-                let w = d.w ?? 0, r = TimerFace.num(d.r ?? 0)
-                // 动作类型：网页 1.35.61 起每组带 k；老网页看后面还要做的组
-                let k = d.k ?? (s.queue + [s.extra].compactMap { $0 }).first { $0.ex == ex }?.k
-                let bwEx = k == "b" // 自重动作加的负重写「+10×6」
-                // 2.15：重量 0 按动作分——自重动作「自重70×8」，器械动作「0×8」（老网页不知道类型：照旧写自重）
-                let v = k == "s" ? (w > 0 ? "\(TimerFace.num(w))kg " : "") + "\(r)秒"
-                    : w > 0 ? (bwEx ? "+" : "") + "\(TimerFace.num(w))×\(r)"
-                    : d.k != nil && !bwEx ? "0×\(r)"
-                    : (d.bw ?? 0) > 0 ? "自重\(TimerFace.num(d.bw!))×\(r)" : "自重×\(r)"
+                let v = Self.value(d, s)
                 out.append(Row(i: i, title: "\(ex) 第 \(n[ex]!) 组", sub: sub.joined(separator: " · "), value: v, strength: true))
             } else {
                 let lap = d.t - (i > 0 ? done[i - 1].t : 0)
@@ -753,7 +828,7 @@ struct FocusView: View {
     @State private var editing = false // 点「这组 60 kg × 8」：小面板里 − ＋ 改重量次数（2.12）
     var body: some View {
         GeometryReader { geo in
-            TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
+            TimelineView(.periodic(from: TimerView.anchor(m.session), by: 1)) { ctx in
                 let f = m.face(ctx.date)
                 let w = geo.size.width, h = geo.size.height
                 if w > h { // 横屏：左右两栏，各自居中
@@ -915,6 +990,8 @@ struct FocusEdit: View {
                             if !f.cardCount.isEmpty { Text(f.cardCount).font(.subheadline).foregroundColor(.secondary) }
                         }
                         Spacer()
+                        // 改了马上记上（边输边记），所以右上角是「完成」= 改好了、关掉；也能往下拉关
+                        Button("完成") { Haptic.tap(); dismiss() }.font(.body.weight(.semibold))
                     }
                     FocusField(m: m, value: f.weight ?? "", weight: true, label: k == "b" ? "负重 kg" : "重量 kg",
                                chips: [(k == "b" ? "自重" : "0 kg", 0)] + ((pg?.w ?? 0) > 0 ? [("建议 \(TimerFace.num(pg!.w)) kg", pg!.w)] : []))
@@ -996,5 +1073,67 @@ struct FocusField: View {
                 .background(Color.btnFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .accessibilityLabel((up ? "加" : "减") + (weight ? "重量" : "次数"))
+    }
+}
+
+
+/// 2.22 计时页外圈：CAShapeLayer 的 strokeEnd 动画（系统渲染进程里插值，不占 App 主线程）。
+/// to 不为空：从现在的位置用 1 秒匀速走到 to；key 变了（换阶段 / 换组）或 to 为空：直接到位，不倒着扫
+struct RingArc: UIViewRepresentable {
+    let from: Double
+    let to: Double?
+    let key: String
+    let color: UIColor
+    let width: CGFloat
+
+    func makeUIView(context: Context) -> V { let v = V(); v.isUserInteractionEnabled = false; v.backgroundColor = .clear; return v }
+    func updateUIView(_ v: V, context: Context) { v.set(from: from, to: to, key: key, color: color, width: width) }
+
+    final class V: UIView {
+        private let arc = CAShapeLayer()
+        private var key = "", width: CGFloat = 0, last: (Double, Double?, UIColor)?
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            arc.fillColor = nil; arc.lineCap = .butt; arc.strokeStart = 0; arc.strokeEnd = 0
+            layer.addSublayer(arc)
+        }
+        required init?(coder: NSCoder) { fatalError() }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            CATransaction.begin(); CATransaction.setDisableActions(true)
+            arc.frame = bounds
+            let r = min(bounds.width, bounds.height) / 2 // 和底下灰圈（SwiftUI Circle().stroke）一样：线压在边上，不往里缩半个线宽
+            arc.path = r > 0 ? UIBezierPath(arcCenter: CGPoint(x: bounds.midX, y: bounds.midY), radius: r,
+                                            startAngle: -.pi / 2, endAngle: .pi * 1.5, clockwise: true).cgPath : nil
+            CATransaction.commit()
+        }
+
+        func set(from: Double, to: Double?, key: String, color: UIColor, width: CGFloat) {
+            // 同一秒里别的原因又画了一次（数据变了）：目标没变就不打断正在走的动画
+            if key == self.key, let l = last, l.0 == from, l.1 == to, l.2 == color, width == self.width { return }
+            last = (from, to, color)
+            let newPart = key != self.key // 换阶段 / 换组：从这一段自己的起点开始，不从上一段画到的地方倒着扫
+            self.key = key
+            CATransaction.begin(); CATransaction.setDisableActions(true)
+            arc.strokeColor = color.cgColor
+            if width != self.width { self.width = width; arc.lineWidth = width; setNeedsLayout() }
+            let now = (arc.presentation()?.strokeEnd).map(Double.init) ?? from
+            arc.removeAnimation(forKey: "go")
+            if let t = to {
+                // 接着现在画到的地方走（不回退一下）；差太多（刚加了时间、刚回到前台）就从 from 起
+                let start = !newPart && abs(now - from) < 0.05 ? now : from
+                arc.strokeEnd = CGFloat(clamp(t))
+                let a = CABasicAnimation(keyPath: "strokeEnd")
+                a.fromValue = clamp(start); a.toValue = clamp(t); a.duration = 1
+                a.timingFunction = CAMediaTimingFunction(name: .linear)
+                a.preferredFrameRateRange = CAFrameRateRange(minimum: 15, maximum: 30, preferred: 24) // 一秒走一小格，24 帧就很顺，也省电
+                arc.add(a, forKey: "go")
+            } else {
+                arc.strokeEnd = CGFloat(clamp(from)) // 暂停、截图、下一秒换阶段：直接到位
+            }
+            CATransaction.commit()
+        }
+        private func clamp(_ x: Double) -> Double { max(0, min(1, x)) }
     }
 }

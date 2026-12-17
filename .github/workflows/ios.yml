@@ -70,7 +70,7 @@ jobs:
           print(next(x["udid"] for k in reversed(ks) for x in d[k] if x["name"].startswith("iPhone")))')
           echo "模拟器 $dev"
           set -o pipefail
-          xcodebuild test -project FitTime.xcodeproj -scheme FitTime -destination "id=$dev" 2>&1 | grep -E "Executed|error:|failed|TEST (SUCCEEDED|FAILED)"
+          xcodebuild test -project FitTime.xcodeproj -scheme FitTime -destination "id=$dev" -test-timeouts-enabled YES -maximum-test-execution-time-allowance 300 2>&1 | grep -E "Executed|error:|failed|TEST (SUCCEEDED|FAILED)"
 
       - name: 编译（不签名）
         if: steps.reuse.outputs.hit != 'true'

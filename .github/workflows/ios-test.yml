@@ -26,6 +26,7 @@ jobs:
           xcodebuild -version
       - name: 单元测试（模拟器）
         working-directory: ios
+        timeout-minutes: 40 # 卡住的测试 5 分钟就判失败；整步最多 40 分钟，超时照样输出详细日志
         run: |
           dev=$(xcrun simctl list devices available -j | python3 -c '
           import json, sys
@@ -35,7 +36,7 @@ jobs:
           echo "模拟器 $dev"
           set -o pipefail
           export TEST_RUNNER_SNAP_DIR="$PWD/snaps"   # 原生计时页截图（TimerViewTests.testSnapshots）
-          xcodebuild test -project FitTime.xcodeproj -scheme FitTime -destination "id=$dev" 2>&1 | tee test.log | grep -E "Executed|error:|failed|TEST (SUCCEEDED|FAILED)"
+          xcodebuild test -project FitTime.xcodeproj -scheme FitTime -destination "id=$dev" -test-timeouts-enabled YES -maximum-test-execution-time-allowance 300 2>&1 | tee test.log | grep -E "Executed|error:|failed|TEST (SUCCEEDED|FAILED)"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -57,4 +58,6 @@ jobs:
       - name: 失败时的详细输出
         if: failure()
         working-directory: ios
-        run: grep -E "error|XCTAssert|failed" test.log | head -150 || true
+        run: |
+          grep -E "error|XCTAssert|failed" test.log | head -150 || true
+          echo '--- 最后开始的测试'; grep -E "Test Case .* started" test.log | tail -3 || true

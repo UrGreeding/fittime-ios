@@ -211,9 +211,16 @@ final class TimerViewTests: XCTestCase {
         let idle = try XCTUnwrap(OfflineSession.from(["id": 0, "type": "strength", "name": "力量", "strength": true, "startedAt": 0, "pausedMs": 0, "laps": 0, "lastRest": 0, "restSec": 60, "queue": []]))
         XCTAssertEqual(TimerView.tick(idle), 30, "还没开始：30 秒")
         var s = idle; s.id = 1_700_000_000_000; s.startedAt = 1_700_000_000_000
-        XCTAssertEqual(TimerView.tick(s), 0.5, "训练中：0.5 秒")
+        XCTAssertEqual(TimerView.tick(s), 1, "训练中：每秒一次，对准数字变的那一刻")
+        // 秒数四舍五入：开始后 k.5 秒变，刷新就在那之后一点点（起点挪到最近一次，不早于 1 秒前）
+        let phase = { (d: Date) in (d.timeIntervalSince1970 * 1000).truncatingRemainder(dividingBy: 1000) }
+        XCTAssertEqual(phase(TimerView.anchor(s)), 530, accuracy: 1)
+        XCTAssertLessThanOrEqual(Date().timeIntervalSince(TimerView.anchor(s)), 1.01)
+        s.pausedMs = 1_200
+        XCTAssertEqual(phase(TimerView.anchor(s)), 730, accuracy: 1, "暂停过：往后挪暂停总长")
         s.pausedAt = 1_700_000_100_000
         XCTAssertEqual(TimerView.tick(s), 1, "暂停：每秒（走暂停总时长）")
+        XCTAssertEqual(phase(TimerView.anchor(s)), 330, accuracy: 1, "暂停中：按暂停总时长变的时刻")
     }
 
     func testFocusAuto() {
