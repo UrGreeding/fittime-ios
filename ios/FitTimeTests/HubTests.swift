@@ -113,6 +113,15 @@ final class HubTests: XCTestCase {
         XCTAssertEqual(ft.currentDayId(), d0, "撤销")
     }
 
+    /// 2.20：顶上同步状态点一下 = 立即同步；只在本机记录（core.json 里 localOnly）时去 设置 → 云端同步
+    func testSyncPillLocalOnly() throws {
+        try seed()
+        XCTAssertTrue(ft.serverBase().isEmpty, "测试数据是只在本机记录")
+        root.pages.setPath = []
+        hub.timer(.syncNow)
+        XCTAssertEqual(root.pages.setPath, ["sync"], "打开云端同步")
+    }
+
     func testCycleEditor() throws {
         try seed()
         let n = ft.visCycles.count

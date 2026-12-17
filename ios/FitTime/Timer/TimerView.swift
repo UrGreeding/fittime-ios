@@ -216,12 +216,10 @@ struct TimerView: View {
         .padding(.top, compact ? 8 : 39)
     }
 
-    /// 顶上的同步状态（和网页顶栏一样：点 + 字）。点了是个小菜单：立即同步 / 同步设置（2.12，以前直接跳设置）
+    /// 顶上的同步状态（和网页顶栏一样：点 + 字）。2.20：点一下直接同步（和网页一样）；只在本机记录时点了去登录。
+    /// 以前（2.12～2.19）是个小菜单：立即同步 / 同步设置，多点一下
     private func syncPill(_ t: String, _ c: TimerFace.Tint) -> some View {
-        Menu {
-            Button { m.send(.syncNow) } label: { Label("立即同步", systemImage: "arrow.triangle.2.circlepath") }
-            Button { m.send(.openSync) } label: { Label("同步设置", systemImage: "gearshape") }
-        } label: {
+        Button { m.send(.syncNow) } label: {
             HStack(spacing: 6) {
                 Circle().fill(c == .green ? Color.green : c == .orange ? Color.orange : c == .red ? Color.red : Color.gray).frame(width: 8, height: 8)
                 Text(t).font(.footnote.weight(.medium)).foregroundColor(.secondary).lineLimit(1)
