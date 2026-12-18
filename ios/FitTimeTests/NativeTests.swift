@@ -218,6 +218,8 @@ final class NativeTests: XCTestCase {
         var s = try XCTUnwrap(OfflineSession.from(session()))
         let t0 = Date(timeIntervalSince1970: 1_700_000_000)
         XCTAssertEqual(s.okActs, ["setstart", "lap"], "休息中：开始这组、直接记一组")
+        // 2.24 点下去马上换成的字：能在小组件上点的几个都有自己的说法
+        XCTAssertEqual(["start", "setstart", "side", "lap"].map(SessionAct.busyText), ["马上开始…", "马上开始…", "正在换边…", "正在记…"])
         XCTAssertEqual(s.live()?.buttons.map { $0.act }, ["setstart"], "休息中的按钮：只有开始这组（不放直接记一组）")
         XCTAssertEqual(s.live(t0.addingTimeInterval(120))?.phase, "rest")
         XCTAssertEqual(s.live(t0.addingTimeInterval(120))?.restEnd, t0.addingTimeInterval(190), "上一组 100 秒记的，休息 90 秒")

@@ -83,6 +83,7 @@ final class Hub: NSObject {
         ticker = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in Task { @MainActor in self?.tick() } }
         refreshNow()
         if pendingAction != nil { actionTries = 0; runPending() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { AppState.prepareSounds() }
     }
 
     /// 状态变了：下一轮一起刷新（一下改好几样只刷一次）
@@ -456,6 +457,7 @@ final class Hub: NSObject {
     // MARK: 通知、小组件、锁屏按钮打开 App：用 App 自己的状态机（和锁屏按钮同一套）
 
     func perform(_ act: String?) {
+        start() // 在后台被叫起来的可能还没启动
         guard let act = act, act != "open" else { return }
         pendingAction = act; actionTries = 0
         runPending()

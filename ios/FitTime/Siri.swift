@@ -206,6 +206,7 @@ struct SiriAdjustIntent: AppIntent {
     @Parameter(title: "改什么") var what: SiriAdjust
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
+        Hub.shared.start() // 在后台被叫起来的还没启动：要先有「每次加减多少」
         let ws = AppState.shared.hub?.root?.model.info.ws ?? 2.5, w = what
         let t = await SiriRun.act({ $0.bump(weight: w == .heavier || w == .lighter, up: w == .heavier || w == .more, ws: ws) }, no: "现在改不了。") { SiriText.now($0) }
         return .result(dialog: "\(t)")

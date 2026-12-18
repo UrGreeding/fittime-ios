@@ -90,6 +90,16 @@ enum SessionAct: Equatable {
     case pick(String)               // 换到计划里的另一个动作
     case lr(Bool)                   // 当前动作分不分左右
 
+    /// 2.24 小组件 / 锁屏上的按钮刚点下去、还没做完时写什么
+    static func busyText(_ act: String) -> String {
+        switch act {
+        case "lap": return "正在记…"
+        case "side": return "正在换边…"
+        case "start", "setstart": return "马上开始…"
+        default: return "稍等…"
+        }
+    }
+
     /// 锁屏 / 小组件 / 通知上的按钮名
     init?(_ name: String) {
         switch name {
