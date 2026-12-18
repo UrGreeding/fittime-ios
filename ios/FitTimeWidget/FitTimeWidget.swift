@@ -223,6 +223,21 @@ struct ArmStartIntent: AppIntent {
     }
 }
 
+/// 2.24 点下去马上有反应：按钮要等系统叫醒 App、记完、重画才变，中间看着像没点上。
+/// 用 Toggle 的样子画按钮：手指一点系统就先换成 busy 的样子（不等 App），做完重画时变回来
+@available(iOS 17.0, *)
+struct TapStyle<L: View>: ToggleStyle {
+    @ViewBuilder let label: (Bool) -> L
+    func makeBody(configuration: Configuration) -> some View { label(configuration.isOn) }
+}
+
+@available(iOS 17.0, *)
+struct TapButton<I: AppIntent, L: View>: View {
+    let intent: I
+    @ViewBuilder let label: (Bool) -> L
+    var body: some View { Toggle(isOn: false, intent: intent) { EmptyView() }.toggleStyle(TapStyle(label: label)) }
+}
+
 /// 大按钮（方案 A）：整块都能点。iOS 17 起能不打开 App 就做的直接做，别的打开 App 再替你点。
 /// 「开始训练」（act start）要点两下：armed = 已经点过一下
 struct BigButton: View {
@@ -236,20 +251,22 @@ struct BigButton: View {
     var armed = false
     var body: some View {
         if #available(iOS 17.0, *), act == "start", !armed {
-            Button(intent: ArmStartIntent()) { label }.buttonStyle(.plain)
+            TapButton(intent: ArmStartIntent()) { label($0, ask: $0) }
         } else if #available(iOS 17.0, *), offline {
-            Button(intent: TrainingActionIntent(act)) { label }.buttonStyle(.plain)
+            TapButton(intent: TrainingActionIntent(act)) { label($0, ask: act == "start" && armed) }
         } else {
-            Link(destination: url(act)) { label }
+            Link(destination: url(act)) { label(false, ask: act == "start" && armed) }
         }
     }
-    private var confirm: Bool { act == "start" && armed }
-    private var label: some View {
-        Text(confirm ? "再点一下开始" : title).font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
+    /// busy = 刚点下去还没做完；ask = 「开始训练」点过一下了（第一下点完马上就是这个样子）
+    private func label(_ busy: Bool, ask confirm: Bool) -> some View {
+        let wait = busy && !(confirm && !armed)
+        return Text(wait ? SessionAct.busyText(act) : confirm ? "再点一下开始" : title).font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
             .padding(.horizontal, 6)
             .frame(maxWidth: .infinity, minHeight: height, maxHeight: height ?? .infinity)
             .foregroundColor(confirm ? .black : primary ? p.btnText : p.btn2Text)
             .background(confirm ? Color(red: 1, green: 0.62, blue: 0.04) : primary ? p.btn : p.btn2, in: RoundedRectangle(cornerRadius: corner, style: .continuous))
+            .opacity(wait ? 0.6 : 1)
             .contentShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
     }
 }
@@ -283,16 +300,17 @@ struct ActionPill: View {
     var filled = true
     var body: some View {
         if #available(iOS 17.0, *), offline {
-            Button(intent: TrainingActionIntent(act)) { label }.buttonStyle(.plain)
+            TapButton(intent: TrainingActionIntent(act)) { label($0) }
         } else {
-            Link(destination: url(act)) { label }
+            Link(destination: url(act)) { label(false) }
         }
     }
-    private var label: some View {
-        Text(title).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
+    private func label(_ busy: Bool) -> some View {
+        Text(busy ? SessionAct.busyText(act) : title).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
             .frame(maxWidth: .infinity).padding(.vertical, 7)
             .background(filled ? Color.white : Color.white.opacity(0.22), in: Capsule())
             .foregroundColor(filled ? tint : .white)
+            .opacity(busy ? 0.6 : 1)
     }
 }
 

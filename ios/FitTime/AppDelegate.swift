@@ -20,7 +20,12 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
         w.rootViewController = root
         w.makeKeyAndVisible()
         window = w
-        Hub.shared.start()
+        // 2.24：被小组件 / 锁屏按钮在后台叫起来时只记这一下，不准备界面、不联网（以前要先全做完才轮到记，点了要等）；真打开 App 时再启动
+        if application.applicationState == .background {
+            NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { Hub.shared.start() }
+            }
+        } else { Hub.shared.start() }
         return true
     }
 

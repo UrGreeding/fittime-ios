@@ -18,7 +18,10 @@ extension Hub {
     }
 
     private var s: JSON { ft.settings }
-    private func setS(_ k: String, _ v: JSON) { ft.settings[k] = v; ft.saveSettings() }
+    private func setS(_ k: String, _ v: JSON) {
+        ft.settings[k] = v; ft.saveSettings()
+        if ["sound", "volume", "soundRepeat", "soundOn"].contains(k) { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { AppState.prepareSounds() } }
+    }
 
     // MARK: 一级
 

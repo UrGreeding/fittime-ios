@@ -113,11 +113,14 @@ final class AppState {
         widget.live = live; widget.startOK = false
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         save() // 小组件、锁屏一起马上刷新，按钮立刻有反应
+        await LiveActivity.set(live) // 先更新锁屏、灵动岛，再排提醒（2.24：提醒要准备提示音，别让锁屏等它）
         restAlert(live)
-        await LiveActivity.set(live)
         if UIApplication.shared.applicationState == .active { hub?.flushPending() }
         return true
     }
+
+    /// 2.24：通知用的提示音提前做好（打开 App、改提示音时），锁屏 / 小组件上记一组时不用现做
+    static func prepareSounds() { _ = alertSound(pre: false); _ = alertSound(pre: true) }
 
     /// 2.23：通知也用设置里选的提示音（系统只认放在 Library/Sounds 里的文件）。提示音关了、写不成：系统默认那一声
     static func alertSound(pre: Bool) -> UNNotificationSound {
