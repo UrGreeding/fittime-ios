@@ -58,6 +58,8 @@ struct MirrorRow: View {
                 .font(n.s == "m" ? .footnote : n.s == "b" ? .body.weight(.semibold) : .body)
                 .foregroundStyle(n.s == "m" ? Color.secondary : n.s == "e" ? Color.red : Color.primary)
                 .fixedSize(horizontal: false, vertical: true)
+        case "tip": // 只看的一行：大字 + 小字说明
+            MirrorLabel(t: n.t, s: n.s)
         case "nav":
             NavigationLink(value: n.to) {
                 HStack(spacing: 12) {
@@ -385,6 +387,7 @@ struct NumField: View {
         .padding(.horizontal, 12)
         .frame(minWidth: wide ? nil : 96, maxWidth: wide ? .infinity : nil, minHeight: 40)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(.tertiarySystemFill)))
+        .background(FieldArea())
         .contentShape(Rectangle())
         .onTapGesture { focused = true }
             .disabled(c.dis)

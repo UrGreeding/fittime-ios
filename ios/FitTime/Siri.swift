@@ -2,7 +2,7 @@ import Foundation
 import AppIntents
 import UIKit
 
-// App 2.8：Siri / 快捷指令。「FitTime 开始训练 / 记一组 / 下一步 / 暂停 / 继续 / 还要休息多久」。
+// App 2.8：Siri / 快捷指令。全部口令见 SiriText.guide。
 // 用的是和控制中心按钮一样的 App Intents（不用 Siri 的特别权限，免费自签也行），在 App 的进程里跑、不打开界面。
 // 开始训练 Siri 先问一句，确认了才开始（防误开）；一起练、只看别的设备时只报状态，不操作（和小组件一样）。
 
@@ -70,6 +70,40 @@ enum SiriText {
         }
     }
 
+    /// 2.26：听到「开始」「做完了」该做什么（按现在的状态）。ask = 先问一句，确认了再做
+    enum Step: Equatable { case act(String), ask(String, String), say(String) }
+
+    /// 「开始」（训练已经开始了）：绝不会记一组
+    static func begin(_ s: OfflineSession?) -> Step {
+        guard let s = s, s.started else { return .say("还没开始训练。") }
+        if s.paused { return .act("resume") }
+        if s.setAt != nil { return .say("已经在做第 \(s.live()?.setNo ?? 1) 组了，做完说「做完了」。") }
+        if s.can("setstart") { return .act("setstart") }
+        return .say(s.finished ? "今天的计划做完了，可以说「结束训练」。" : "已经在练了。")
+    }
+    /// 「做完了」：正在做一组才直接记；没在做的先问（「下一组」听错了也不会多记一组）
+    static func finish(_ s: OfflineSession?) -> Step {
+        guard let s = s, s.started else { return .say("还没开始训练。") }
+        if s.paused { return .say("已暂停，先说「开始」接着练。") }
+        if s.setAt != nil { return s.can("side") ? .act("side") : s.can("lap") ? .act("lap") : .say("这组还没填次数，在 App 里填一下再记。") }
+        if s.isCont { return .act("lap") }
+        guard s.can("lap") else { return .say(s.finished ? "今天的计划做完了，可以说「结束训练」。" : "现在没有能记的组。") }
+        return .ask(s.laps > 0 ? "现在在休息，要直接记一组吗？" : "这组还没点开始，要直接记一组吗？", "lap")
+    }
+
+    /// 设置 → Siri 语句：全部口令（要和最下面 FitTimeShortcuts 里登记的一样）
+    static let guide: [(title: String, rows: [(say: String, what: String)])] = [
+        ("训练中", [("开始", "没开始训练：问一句再开始；休息时：开始下一组；暂停时：继续。也可以说「开始训练」「开始下一组」「下一组」"),
+                  ("做完了", "记下这组；分左右的先换右边；没在做组时先问你。也可以说「这组做完了」"),
+                  ("暂停", "暂停训练"), ("继续", "接着练"),
+                  ("换动作", "先练计划里的下一个动作，正在做一组时不能换。也可以说「换下一个动作」")]),
+        ("休息", [("还要休息多久", "只报情况，不操作。也可以说「状态」「现在练到哪了」"),
+                ("多休息一会", "多休息 30 秒"), ("多休息 10 秒", "也可以说 20 秒、30 秒")]),
+        ("改重量次数", [("重一点", "重量加一档"), ("轻一点", "重量减一档"),
+                   ("多做一次", "次数加 1；计时的动作加 5 秒"), ("少做一次", "次数减 1；计时的动作减 5 秒")]),
+        ("结束", [("结束训练", "打开 App 到结束页，自己点保存")]),
+    ]
+
     /// 为什么不能做：nil = 能做
     static func blocked(_ s: OfflineSession?) -> String? {
         guard let s = s else { return "FitTime 还没准备好，先打开一次 App。" }
@@ -105,9 +139,10 @@ enum SiriRun {
     }
 }
 
+/// 「开始」：没开始训练 → 问一句再开始；休息 → 开始下一组；暂停 → 继续；正在做一组 → 只说一声，不会记
 struct SiriStartIntent: AppIntent {
-    static var title: LocalizedStringResource = "开始训练"
-    static var description = IntentDescription("按今天的计划开始训练（先问一句再开始）")
+    static var title: LocalizedStringResource = "开始"
+    static var description = IntentDescription("没开始训练：先问一句再开始；休息时：开始下一组；暂停时：继续")
     static var openAppWhenRun = false
 
     @MainActor
@@ -120,7 +155,12 @@ extension AppIntent {
     func startFlow() async throws -> String {
         let app = AppState.shared
         if let why = SiriText.blocked(app.session) { return why }
-        if app.session?.started == true { return "已经在练了。" + SiriRun.status() }
+        if app.session?.started == true {
+            switch SiriText.begin(app.session) {
+            case .act(let a): return await SiriRun.act(a)
+            case .say(let t), .ask(let t, _): return t
+            }
+        }
         guard app.session?.can("start") == true else { return "现在开始不了，打开 FitTime 看看。" }
         let name = app.dayTitle.isEmpty ? (app.session?.name ?? "训练") : app.dayTitle
         let n = app.widget.items.count
@@ -130,14 +170,26 @@ extension AppIntent {
     }
 }
 
+/// 「做完了」：记下这组；分左右的先换右边；休息时先问一句（听错了也不会多记一组）
 struct SiriLapIntent: AppIntent {
-    static var title: LocalizedStringResource = "记一组"
-    static var description = IntentDescription("按现在的重量次数记一组")
+    static var title: LocalizedStringResource = "做完了"
+    static var description = IntentDescription("记下正在做的这组；分左右的先换右边；没在做组时先问一句再记")
     static var openAppWhenRun = false
     @MainActor
-    func perform() async throws -> some IntentResult & ProvidesDialog { .result(dialog: "\(await SiriRun.act("lap"))") }
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let s = AppState.shared.session
+        if let why = SiriText.blocked(s) { return .result(dialog: "\(why + SiriRun.status())") }
+        switch SiriText.finish(s) {
+        case .say(let t): return .result(dialog: "\(t)")
+        case .ask(let q, let act):
+            try await requestConfirmation(result: .result(dialog: "\(q)"), confirmationActionName: .log)
+            return .result(dialog: "\(await SiriRun.act(act))")
+        case .act(let act): return .result(dialog: "\(await SiriRun.act(act))")
+        }
+    }
 }
 
+/// 只在「快捷指令」App 里用（以前建好的照样能跑），2.26 起没有口令：「下一步」和「记一组」听着像
 struct SiriNextIntent: AppIntent {
     static var title: LocalizedStringResource = "下一步"
     static var description = IntentDescription("做现在该做的那一步：开始这组 / 换右边 / 记一组 / 继续")
@@ -196,7 +248,7 @@ struct SiriRestIntent: AppIntent {
 enum SiriAdjust: String, AppEnum {
     case heavier, lighter, more, fewer
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "改重量次数"
-    static var caseDisplayRepresentations: [SiriAdjust: DisplayRepresentation] = [.heavier: "加重", .lighter: "减重", .more: "加次数", .fewer: "减次数"]
+    static var caseDisplayRepresentations: [SiriAdjust: DisplayRepresentation] = [.heavier: "重一点", .lighter: "轻一点", .more: "多做一次", .fewer: "少做一次"]
 }
 
 struct SiriAdjustIntent: AppIntent {
@@ -242,18 +294,18 @@ struct SiriFinishIntent: AppIntent {
     }
 }
 
-/// 不用设置就能说的短语（系统最多 10 条，现在正好 10 条）（每句都要带 App 名字）
+/// 不用设置就能说的短语（系统最多 10 条，每句都要带 App 名字）。改了这里，上面的 SiriText.guide 一起改。
+/// 2.26：避开只差一个字的：「记一组 / 下一组」→「做完了 / 开始」，「加重 / 减重」→「重一点 / 轻一点」，「继续 / 结束」只留「结束训练」
 struct FitTimeShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
-        AppShortcut(intent: SiriStartIntent(), phrases: ["\(.applicationName) 开始训练", "用 \(.applicationName) 开始训练", "\(.applicationName) 开始"])
-        AppShortcut(intent: SiriLapIntent(), phrases: ["\(.applicationName) 记一组", "用 \(.applicationName) 记一组"])
-        AppShortcut(intent: SiriNextIntent(), phrases: ["\(.applicationName) 下一步"])
+        AppShortcut(intent: SiriStartIntent(), phrases: ["\(.applicationName) 开始", "\(.applicationName) 开始训练", "用 \(.applicationName) 开始训练", "\(.applicationName) 开始下一组", "\(.applicationName) 下一组"])
+        AppShortcut(intent: SiriLapIntent(), phrases: ["\(.applicationName) 做完了", "\(.applicationName) 这组做完了"])
         AppShortcut(intent: SiriPauseIntent(), phrases: ["\(.applicationName) 暂停", "暂停 \(.applicationName)"])
         AppShortcut(intent: SiriResumeIntent(), phrases: ["\(.applicationName) 继续", "继续 \(.applicationName)"])
         AppShortcut(intent: SiriStatusIntent(), phrases: ["\(.applicationName) 还要休息多久", "\(.applicationName) 状态", "\(.applicationName) 现在练到哪了"])
         AppShortcut(intent: SiriRestIntent(), phrases: ["\(.applicationName) 多休息 \(\.$sec)", "\(.applicationName) 多休息一会"])
         AppShortcut(intent: SiriAdjustIntent(), phrases: ["\(.applicationName) \(\.$what)"])
         AppShortcut(intent: SiriSwitchIntent(), phrases: ["\(.applicationName) 换下一个动作", "\(.applicationName) 换动作"])
-        AppShortcut(intent: SiriFinishIntent(), phrases: ["\(.applicationName) 结束训练", "\(.applicationName) 结束"])
+        AppShortcut(intent: SiriFinishIntent(), phrases: ["\(.applicationName) 结束训练"])
     }
 }

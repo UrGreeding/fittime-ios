@@ -173,6 +173,31 @@ final class NativeTests: XCTestCase {
         XCTAssertTrue(p.write.isEmpty && p.delete.isEmpty)
     }
 
+    /// 2.26「开始」「做完了」：按现在的状态做；休息时说「做完了」先问，做组时说「开始」绝不会记
+    func testSiriSteps() throws {
+        let t0 = Date(timeIntervalSince1970: 1_700_000_000)
+        XCTAssertEqual(SiriText.begin(nil), .say("还没开始训练。"))
+        XCTAssertEqual(SiriText.finish(try XCTUnwrap(OfflineSession.from(session(started: false)))), .say("还没开始训练。"))
+        var s = try XCTUnwrap(OfflineSession.from(session()))
+        XCTAssertEqual(SiriText.begin(s), .act("setstart"))
+        XCTAssertEqual(SiriText.finish(s), .ask("现在在休息，要直接记一组吗？", "lap"))
+        _ = s.apply("setstart", now: t0.addingTimeInterval(200))
+        XCTAssertEqual(SiriText.begin(s), .say("已经在做第 2 组了，做完说「做完了」。"))
+        XCTAssertEqual(SiriText.finish(s), .act("lap"))
+        _ = s.apply("pause", now: t0.addingTimeInterval(210))
+        XCTAssertEqual(SiriText.begin(s), .act("resume"))
+        XCTAssertEqual(SiriText.finish(s), .say("已暂停，先说「开始」接着练。"))
+        // 分左右：第一次「做完了」换右边，第二次才记
+        var v = try XCTUnwrap(OfflineSession.from(session()))
+        _ = v.apply(.pick("单臂哑铃划船"), now: t0.addingTimeInterval(120)); _ = v.apply("setstart", now: t0.addingTimeInterval(130))
+        XCTAssertEqual(SiriText.finish(v), .act("side")); _ = v.apply("side", now: t0.addingTimeInterval(150))
+        XCTAssertEqual(SiriText.finish(v), .act("lap"))
+        // 设置里列的：不重复，去掉的口令不再出现
+        let says = SiriText.guide.flatMap { $0.rows.map(\.say) }
+        XCTAssertEqual(Set(says).count, says.count)
+        for x in ["记一组", "下一步", "加重", "减重", "结束"] { XCTAssertFalse(says.contains(x), x) }
+    }
+
     func testSiriText() throws {
         XCTAssertEqual(SiriText.spoken("60×8"), "60 公斤 8 次")
         XCTAssertEqual(SiriText.spoken("62.5×10"), "62.5 公斤 10 次")

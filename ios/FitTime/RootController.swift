@@ -23,6 +23,8 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
     private var answered: [String: String] = [:]
     private func sig(_ d: MDialog) -> String { d.t + "|" + d.nodes.prefix(3).map(\.t).joined(separator: "|") }
     func markAnswered(_ d: MDialog) { answered[d.id] = sig(d) }
+    /// 2.26：这个弹窗还要留着（「继续编辑」、保存没成功、又点开一次）：面板已经被拉下去了就重新弹出来
+    func unanswer(_ id: String) { if answered.removeValue(forKey: id) != nil { syncDialogs() } }
 
     @MainActor init() {
         UserDefaults.standard.removeObject(forKey: "timer.web") // 2.6 起没有「一直用网页的」了
@@ -341,9 +343,28 @@ final class KeyboardTap: UITapGestureRecognizer {
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive t: UITouch) -> Bool {
             var v = t.view
             while let x = v { if x is UITextField || x is UITextView { return false }; v = x.superview }
+            // 2.26：点在数字框的空白处（单位、两边）也算点在输入框上。以前这里收键盘、框又同时要开始输入，两边抢，键盘收了或者点了没反应
+            if FieldArea.hit({ t.location(in: $0) }, t.window) { return false }
             return ((g.view as? UIWindow) ?? g.view?.window)?.findFirstResponder != nil
         }
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool { true }
+    }
+}
+
+/// 放在数字框的 .background 里：记住整个框在哪（SwiftUI 的框不是 UITextField，只有中间的数字是）
+struct FieldArea: UIViewRepresentable {
+    private static let all = NSHashTable<UIView>.weakObjects()
+    func makeUIView(context: Context) -> UIView { let v = UIView(); v.isUserInteractionEnabled = false; v.backgroundColor = .clear; Self.all.add(v); return v }
+    func updateUIView(_ v: UIView, context: Context) {}
+    /// 点在哪个框里（盖在别的面板下面的不算）
+    static func hit(_ at: (UIView) -> CGPoint, _ w: UIWindow?) -> Bool {
+        guard let w = w else { return false }
+        return all.allObjects.contains { v in
+            guard v.window === w, v.bounds.contains(at(v)) else { return false }
+            var r: UIResponder? = v
+            while let x = r { if let vc = x as? UIViewController { return vc.presentedViewController == nil }; r = x.next }
+            return true
+        }
     }
 }
 

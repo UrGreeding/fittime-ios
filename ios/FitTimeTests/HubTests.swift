@@ -28,6 +28,7 @@ final class HubTests: XCTestCase {
         for (k, v) in f["ls"].obj ?? [:] { ft.kv.set(k, mv(v)) }
         if active { ft.kv.set(Key.active, mv(f["active"])) }
         ft.reload()
+        win?.isHidden = true // 上一个窗口先收掉：开着的窗口越多，云上截图越慢，偶尔会卡死
         root = RootController()
         win = UIWindow(frame: UIScreen.main.bounds)
         win.rootViewController = root
@@ -228,6 +229,77 @@ final class HubTests: XCTestCase {
         XCTAssertEqual(ft.active?["laps"][0].d("r"), 10)
     }
 
+    /// 2.26 打了数字、键盘没收：往下拉先问；「继续编辑」面板弹回来，数还在；关掉后没交出去的数不会留到下次
+    func testEditSetPullDown() async throws {
+        try seed(active: true)
+        let old = try XCTUnwrap(ft.active?["laps"][0].d("r"))
+        func field() throws -> MCtl { try XCTUnwrap(dialog("setDialog")?.nodes.first { $0.t == "次数" }?.c) }
+        hub.openSetDialog(0, draft: nil)
+        XCTAssertEqual(dialog("setDialog")?.dirty, false)
+        hub.mirror(try field().r, "input", "17")
+        let d = try XCTUnwrap(dialog("setDialog")); XCTAssertTrue(d.dirty, "打了字就算改过：往下拉不直接关")
+        // 真的把面板拉下去（系统关掉面板后告诉 App）。云上慢：等到出现为止，最多 20 秒
+        let r = root!
+        func until(_ what: String, _ ok: () -> Bool) async throws {
+            for _ in 0..<200 { if ok() { return }; try await Task.sleep(nanoseconds: 100_000_000) }
+            XCTFail("等不到：\(what)")
+        }
+        func settled() -> UIViewController? { r.presentedViewController.flatMap { $0.isBeingPresented || $0.isBeingDismissed || $0.transitionCoordinator != nil ? nil : $0 } }
+        try await until("面板弹出来") { settled() != nil }
+        let vc = try XCTUnwrap(r.presentedViewController), pc = try XCTUnwrap(vc.presentationController)
+        vc.dismiss(animated: false) { r.presentationControllerDidDismiss(pc) }
+        try await until("先问保存不保存") { settled() is UIAlertController }
+        XCTAssertEqual(hub.stack.count, 2); XCTAssertTrue(hub.isOpen("setDialog"))
+        tapIn(try XCTUnwrap(hub.stack.last?.id), "继续编辑")
+        try await until("面板弹回来（不能看不见又点不开）") { settled().map { !($0 is UIAlertController) } ?? false }
+        XCTAssertTrue(hub.isOpen("setDialog")); XCTAssertEqual(try field().v, "17")
+        // 键盘收起的那一下晚到（弹窗已经关了）：不能留到下一次
+        hub.mirror(try field().r, "input", "99"); hub.close("setDialog"); hub.refreshNow()
+        hub.openSetDialog(0, draft: nil); _ = dialog("setDialog"); tapIn("setDialog", "保存")
+        XCTAssertEqual(ft.active?["laps"][0].d("r"), old, "没保存的数不会记到下次")
+    }
+
+    /// 2.26 点数字框的空白处算点在框上（不收键盘）；别的地方不算；被面板盖住的不算
+    func testFieldArea() {
+        let w = UIWindow(frame: UIScreen.main.bounds), vc = UIHostingController(rootView: Color.red.frame(width: 200, height: 50).background(FieldArea()))
+        w.rootViewController = vc; w.makeKeyAndVisible(); RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        let c = CGPoint(x: w.bounds.midX, y: vc.view.safeAreaLayoutGuide.layoutFrame.midY)
+        func hit(_ p: CGPoint) -> Bool { FieldArea.hit({ $0.convert(p, from: w) }, w) }
+        XCTAssertTrue(hit(c)); XCTAssertTrue(hit(CGPoint(x: c.x - 90, y: c.y))); XCTAssertFalse(hit(CGPoint(x: c.x, y: c.y + 60)))
+        vc.present(UIViewController(), animated: false); RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        XCTAssertFalse(hit(c), "盖在面板下面的不算")
+        w.isHidden = true
+    }
+
+    /// 2.26 锁屏实时活动：熄屏和亮屏一样大，都不超过系统给的 160；顺便截图
+    func testLockSize() throws {
+        let now = Date()
+        func st(_ phase: String, _ lr: Int? = nil) -> FitTimeAttributes.ContentState {
+            .init(ex: "单臂哑铃划船", phase: phase, setNo: 2, setOf: 4, startAt: now.addingTimeInterval(-1500), setAt: now.addingTimeInterval(-25), restAt: now.addingTimeInterval(-30),
+                  restEnd: now.addingTimeInterval(60), endAt: now.addingTimeInterval(1800), pausedSec: 1500, tgt: "62.5kg×8", lr: lr, ok: ["setstart", "side", "lap"]).cleaned()
+        }
+        let dir = ProcessInfo.processInfo.environment["SNAP_DIR"] ?? ""
+        for (n, s, stale) in [("休息", st("rest"), false), ("休息够了", st("rest"), true), ("做组", st("set"), false), ("做组左右", st("set", 1), false), ("暂停", st("paused"), false), ("刚开始", st("ready"), false), ("做完", st("fin"), false)] {
+            for light in [false, true] {
+                func view(_ dim: Bool) -> AnyView { AnyView(LockView(s: s, stale: stale).environment(\.isLuminanceReduced, dim).environment(\.colorScheme, light ? .light : .dark).frame(width: 361)) }
+                func size(_ dim: Bool) -> CGSize { UIHostingController(rootView: view(dim)).sizeThatFits(in: CGSize(width: 361, height: 1000)) }
+                let a = size(false), b = size(true)
+                XCTAssertEqual(a.height, b.height, accuracy: 0.5, "\(n)：熄屏 \(b.height)、亮屏 \(a.height)"); XCTAssertEqual(a.width, b.width, accuracy: 0.5, n)
+                XCTAssertLessThanOrEqual(a.height, 154, "\(n)：\(a.height)")
+                print("LOCKSIZE \(n) 亮屏 \(a.height) 熄屏 \(b.height)")
+                guard !dir.isEmpty, ["休息", "做组左右", "暂停"].contains(n) else { continue }
+                try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+                for dim in [false, true] {
+                    let w = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 200)); w.overrideUserInterfaceStyle = light ? .light : .dark
+                    w.rootViewController = UIHostingController(rootView: view(dim).background(light ? Color.white : Color(white: 0.12), in: RoundedRectangle(cornerRadius: 22)).frame(maxWidth: .infinity, maxHeight: .infinity).background(light ? Color.gray.opacity(0.4) : Color.black).ignoresSafeArea())
+                    w.makeKeyAndVisible(); RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+                    let img = UIGraphicsImageRenderer(bounds: w.bounds).image { _ in _ = w.drawHierarchy(in: w.bounds, afterScreenUpdates: true) }
+                    try XCTUnwrap(img.pngData()).write(to: URL(fileURLWithPath: dir).appendingPathComponent("lock-\(n)-\(dim ? "熄屏" : "亮屏")-\(light ? "浅" : "深").png")); w.isHidden = true
+                }
+            }
+        }
+    }
+
     func testSnapshots() throws {
         guard let dir = ProcessInfo.processInfo.environment["SNAP_DIR"], !dir.isEmpty else { throw XCTSkip("没设 SNAP_DIR") }
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
@@ -251,6 +323,7 @@ final class HubTests: XCTestCase {
         for (i, sec) in ["types", "sync", "rcj", "data", "cycles", "exkind"].enumerated() {
             try shot("\(62 + i)-设置-\(hub.settingTitles[sec] ?? sec)", AnyView(NavigationStack { MirrorForm(nodes: root.pages.settings[sec] ?? [], act: { _, _, _ in }).navigationTitle(hub.settingTitles[sec] ?? sec) }))
         }
+        for l in [false, true] { try shot("91-设置-Siri\(l ? "-浅色" : "")", AnyView(NavigationStack { MirrorForm(nodes: root.pages.settings["siri"] ?? [], act: { _, _, _ in }).navigationTitle("Siri 语句").navigationBarTitleDisplayMode(.inline) }), light: l) }
         try shot("68-计时页-今天的计划", AnyView(TimerView(m: root.model)))
         hub.openPick(); try sheet("80-今天的计划-换", "pickDialog"); try sheet("81-今天的计划-换-浅色", "pickDialog", light: true)
         hub.close("pickDialog")

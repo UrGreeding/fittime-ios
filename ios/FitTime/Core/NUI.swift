@@ -10,19 +10,23 @@ final class NUI {
 
     /// 开始重新生成一份（旧的处理函数等生成完再换掉）
     func begin() { building = [:] }
-    func commit() { handlers = building }
+    func commit() { handlers = building; pending = pending.filter { handlers[$0.key] != nil } } // 弹窗关了：它没交出去的数不留到下次
     func run(_ r: String, _ op: String, _ v: Any?) -> Bool {
         guard let h = handlers[r] else { return false }
         // 2.22：数字框边打边记下来（还没收键盘的那个数）；点任何按钮之前先把它交给数字框（op = set）。
         // 以前数字框只在收键盘时才记：打完数字直接点「保存」，保存先跑、存的是旧数（改一组改了没变）
         if op == "input" { if nums.contains(r) { pending[r] = v }; h(op, v); return true }
         if op == "set" { pending[r] = nil }
-        if op == "click" && !pending.isEmpty {
-            let p = pending; pending = [:]
-            for (k, x) in p { handlers[k]?("set", x) }
-        }
+        if op == "click" { flush() }
         (handlers[r] ?? h)(op, v); return true
     }
+    /// 还没交出去的数先交给数字框
+    func flush() {
+        let p = pending; pending = [:]
+        for (k, x) in p { handlers[k]?("set", x) }
+    }
+    /// 这些行里有没有打了字还没交出去的
+    func typing(_ ns: [MNode]) -> Bool { !pending.isEmpty && ns.contains { n in ([n.c].compactMap { $0 } + n.parts).contains { pending.keys.contains($0.r) } } }
     private var pending: [String: Any?] = [:] // 数字框打了、还没收键盘的数
     private var nums: Set<String> = [] // 数字框、文字框
 

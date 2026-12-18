@@ -731,6 +731,7 @@ struct WeightStepper: View {
             }
             .font(.body.weight(.semibold)).monospacedDigit().foregroundColor(.primary)
             .frame(maxWidth: .infinity, minHeight: 44)
+            .background(FieldArea())
             .contentShape(Rectangle())
             .onTapGesture { focused = true }
             RepeatButton(action: { m.endEditing(); m.send(.bump(weight: weight, up: true)) }) { Image(systemName: "plus").frame(width: 44, height: 44) }
@@ -1191,6 +1192,9 @@ struct FocusField: View {
                     .focused($focused)
                     .frame(maxWidth: .infinity, minHeight: 56)
                     .background(Color(.tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background(FieldArea())
+                    .contentShape(Rectangle())
+                    .onTapGesture { focused = true }
                     .accessibilityLabel(label)
                 step("plus", up: true)
             }

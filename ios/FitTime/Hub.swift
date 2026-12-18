@@ -298,6 +298,7 @@ final class Hub: NSObject {
     func open(_ id: String, onClose: (() -> Void)? = nil, _ build: @escaping () -> MDialog) {
         if let i = stack.firstIndex(where: { $0.id == id }) { stack[i].build = build; stack[i].onClose = onClose }
         else { stack.append(Dlg(id, build, onClose: onClose)) }
+        root?.unanswer(id)
         refresh()
     }
     func close(_ id: String) {
@@ -309,10 +310,12 @@ final class Hub: NSObject {
     }
     /// 想关掉（取消、往下拉）：有没保存的改动先问「保存 / 不保存 / 继续编辑」
     func tryClose(_ id: String) {
+        ui.flush() // 2.26：打了数字、键盘没收就往下拉：先记下，才知道有没有改过
         guard let g = leaveGuards[id], g.dirty() else { close(id); return }
         Task {
             let v = await ask("有改动还没保存", text: "要保存吗？", cancel: "继续编辑", buttons: [("save", "保存", "p"), ("drop", "不保存", "d")])
             if v == "save" { g.save() } else if v == "drop" { close(id) }
+            if isOpen(id) { root?.unanswer(id) } // 还开着（继续编辑、保存没成功）：面板已经拉下去了就弹回来，以前就卡在这：看不见也点不开
         }
     }
     func isOpen(_ id: String) -> Bool { stack.contains { $0.id == id } }
@@ -322,7 +325,7 @@ final class Hub: NSObject {
                 dirty: (() -> Bool)? = nil, save: (() -> Void)? = nil, search: MCtl? = nil) -> MDialog {
         if let dt = dirty, let sv = save { leaveGuards[id] = (dt, sv) } else { leaveGuards[id] = nil }
         _ = ui.on(id) { [weak self] op, _ in if op == "close" { self?.tryClose(id) } }
-        return MDialog(id: id, t: t, ask: ask, nodes: NUI.ids(nodes), lt: left, rt: right, dirty: dirty?() ?? false, sr: search)
+        return MDialog(id: id, t: t, ask: ask, nodes: NUI.ids(nodes), lt: left, rt: right, dirty: dirty.map { $0() || ui.typing(nodes) } ?? false, sr: search)
     }
 
     private var askSeq = 0

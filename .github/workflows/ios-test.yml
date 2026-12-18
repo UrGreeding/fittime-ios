@@ -36,7 +36,17 @@ jobs:
           echo "模拟器 $dev"
           set -o pipefail
           export TEST_RUNNER_SNAP_DIR="$PWD/snaps"   # 原生计时页截图（TimerViewTests.testSnapshots）
-          xcodebuild test -project FitTime.xcodeproj -scheme FitTime -destination "id=$dev" -test-timeouts-enabled YES -maximum-test-execution-time-allowance 300 2>&1 | tee test.log | grep -E "Executed|error:|failed|TEST (SUCCEEDED|FAILED)"
+          # 卡住（7 分钟没有新输出，比单个测试最多 5 分钟长一点）就抓一份 App 停在哪，写进 hang-*.txt，并停掉这次，不用干等 40 分钟
+          ( while sleep 20; do
+              grep -q "Test Case .* started" test.log 2>/dev/null || continue
+              [ $(( $(date +%s) - $(stat -f %m test.log) )) -ge 420 ] || continue
+              p=$(pgrep -f 'FitTime.app/FitTime' | head -1); echo "卡住了，App 进程 $p"
+              [ -n "$p" ] && sample "$p" 5 -file "$PWD/hang-$p.txt" >/dev/null 2>&1
+              pkill -x xcodebuild; break
+            done ) & watch=$!
+          trap 'kill $watch 2>/dev/null' EXIT
+          # ci/test-args：只在查问题的分支上放，比如只跑某几个测试、重复几遍
+          xcodebuild test $(cat ci/test-args 2>/dev/null) -project FitTime.xcodeproj -scheme FitTime -destination "id=$dev" -test-timeouts-enabled YES -maximum-test-execution-time-allowance 300 2>&1 | tee test.log | grep -E "Executed|error:|failed|TEST (SUCCEEDED|FAILED)"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -60,4 +70,5 @@ jobs:
         working-directory: ios
         run: |
           grep -E "error|XCTAssert|failed" test.log | head -150 || true
+          for f in hang-*.txt; do [ -f "$f" ] && { echo "--- 卡住时停在哪 $f"; head -400 "$f" | cut -c1-260; }; done
           echo '--- 最后开始的测试'; grep -E "Test Case .* started" test.log | tail -3 || true

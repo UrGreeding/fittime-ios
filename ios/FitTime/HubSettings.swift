@@ -13,7 +13,7 @@ extension Hub {
     static let TYPE_ICONS = ["🪢", "🥊", "🚣", "⛷️", "🧗", "🤸", "🏸", "🏓", "💃", "🛹", "🏂", "⭐"]
 
     var settingTitles: [String: String] {
-        ["sync": "云端同步", "acct": "账号和成员", "rcj": "连接日常记", "data": "数据", "train": "训练", "cycles": "周期和我存的计划", "exkind": "动作", "alert": "休息提醒", "look": "外观", "types": "运动类型",
+        ["sync": "云端同步", "acct": "账号和成员", "rcj": "连接日常记", "data": "数据", "train": "训练", "cycles": "周期和我存的计划", "exkind": "动作", "alert": "休息提醒", "look": "外观", "siri": "Siri 语句", "types": "运动类型",
          "health": "Apple 健康", "hkold": "把以前的训练写进去", "acct.me": "我的账号", "acct.members": "一起练的成员", "acct.invite": "邀请朋友", "acct.add": "直接建账号"]
     }
 
@@ -35,6 +35,7 @@ extension Hub {
         if ft.me != nil { main.append(NUI.nav("acct", "账号和成员", secSummary("acct"), ico: "👥")) }
         main.append(NUI.nav("rcj", "连接日常记", secSummary("rcj"), ico: "🔗"))
         main.append(NUI.nav("data", "数据", secSummary("data"), ico: "💾"))
+        main.append(NUI.nav("siri", "Siri 语句", secSummary("siri"), ico: "🎙️"))
         main += lookNodes()
         main += healthNodes()
         let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
@@ -56,6 +57,7 @@ extension Hub {
         P["rcj"] = NUI.ids(rcjNodes())
         P["data"] = NUI.ids(dataNodes())
         P["hkold"] = NUI.ids(hkOldNodes())
+        P["siri"] = NUI.ids(siriNodes())
         return P
     }
 
@@ -83,10 +85,19 @@ extension Hub {
             let m = ft.customExList().count // 2.21：三个名单各几个
             return ["自重 \(ft.ekMembers("bw").count)", "计时 \(ft.ekMembers("time").count)", "分左右 \(ft.ekMembers("lr").count)", m > 0 ? "我加了 \(m) 个" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
         case "data": return "导出、导入 JSON 备份"
+        case "siri": return "训练中不碰手机：全部能说的话"
         case "health": return s.b("health") ? (Self.HK_ST[hk.st] ?? "已打开") : "没开"
         case "hkold": return !s.b("health") ? "" : hk.todo > 0 ? "还有 \(hk.todo) 次没写" : "都写进去了"
         default: return ""
         }
+    }
+
+    /// 2.26：Siri 能听懂的全部口令
+    private func siriNodes() -> [MNode] {
+        var ns = [NUI.h("怎么说"), MNode(k: "tip", t: "嘿 Siri，小铁，做完了", s: "先叫 Siri，再说 App 名，再说下面的话。App 名说「小铁」「飞特」「FitTime」都行（FitTime 容易被听成 FaceTime）")]
+        for g in SiriText.guide { ns.append(NUI.h(g.title)); ns += g.rows.map { MNode(k: "tip", t: $0.say, s: $0.what) } }
+        ns += [NUI.h(), NUI.p("手机锁着也能说。一起练、只看别的设备时，Siri 只报状态，不操作。", "m")]
+        return ns
     }
 
     // MARK: 训练
