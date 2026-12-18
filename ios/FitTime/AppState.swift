@@ -90,7 +90,7 @@ final class AppState {
         let live = s.live()
         widget.live = live; widget.startOK = false
         LiveActivity.apply(live)
-        save(upload: false)
+        save()
         hub?.root?.update(session: s, info: nil, plan: widget.items)
         hub?.flushPending()
         return true
@@ -112,13 +112,9 @@ final class AppState {
         let live = s.live()
         widget.live = live; widget.startOK = false
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        // 先把本机能改的都改了马上刷新（小组件、锁屏一起），按钮立刻有反应；
-        // 传服务器放后面：小组件能读共享文件时不用等它（以前要等上传完才算点完，最多 10 秒，期间再点就没反应）
-        let local = save(upload: false)
+        save() // 小组件、锁屏一起马上刷新，按钮立刻有反应
         restAlert(live)
-        async let la: Void = LiveActivity.set(live)
-        if local { upload() } else { await uploadNow() }
-        await la
+        await LiveActivity.set(live)
         if UIApplication.shared.applicationState == .active { hub?.flushPending() }
         return true
     }
@@ -169,43 +165,15 @@ final class AppState {
         }
     }
 
-    // MARK: 存给小组件：共享文件（能用的话）+ 服务器中转
-
-    private var uploading = false, uploadAgain = false
+    // MARK: 存给小组件：写进和小组件共用的文件夹（2.23 起小组件直接读，不再经服务器中转）
 
     /// 存好返回「共享文件写成了」（小组件直接读它，不用等服务器）
     @discardableResult
-    private func save(upload: Bool = true) -> Bool {
+    private func save() -> Bool {
         widget.at = Date()
         defaults.set(try? JSONEncoder().encode(widget), forKey: "widget.cache")
         let ok = SharedStore.write(widget)
         if ok { WidgetCenter.shared.reloadAllTimelines() }
-        if upload { self.upload() }
         return ok
-    }
-
-    /// 一次只传一份，传的时候又变了就传完再传最新的
-    private func upload() {
-        if uploading { uploadAgain = true; return }
-        uploading = true; uploadAgain = false
-        // App 在后台被按钮叫起来时：多要一点时间把这次传完，不会传一半就被挂起
-        let bg = UIApplication.shared.beginBackgroundTask(withName: "fittime-upload")
-        SharedStore.upload(widget, server: Native.server) { ok in
-            Task { @MainActor in
-                if bg != .invalid { UIApplication.shared.endBackgroundTask(bg) }
-                self.uploading = false
-                if ok { WidgetCenter.shared.reloadAllTimelines() }
-                if self.uploadAgain { self.upload() }
-            }
-        }
-    }
-
-    /// 按钮按下后：等传完再让小组件刷新（小组件从服务器取）
-    private func uploadNow() async {
-        let w = widget
-        let ok = await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
-            SharedStore.upload(w, server: Native.server) { c.resume(returning: $0) }
-        }
-        if ok { WidgetCenter.shared.reloadAllTimelines() }
     }
 }

@@ -149,4 +149,23 @@ final class CoreParityTests: XCTestCase {
         XCTAssert(diffs.isEmpty, "和网页不一样的 \(diffs.count) 处： " + diffs.prefix(80).joined(separator: " ¦ "))
     }
 
+    /// 2.23 去掉默认服务器地址：以前用默认地址同步过的，更新后把地址填进设置；新装的、只在本机记录的不填
+    @MainActor
+    func testKeepOldServer() {
+        func make(_ seed: (KV) -> Void) -> FT {
+            let kv = KV(dir: FileManager.default.temporaryDirectory.appendingPathComponent("ft-srv-" + UUID().uuidString)); seed(kv)
+            return FT(kv: kv)
+        }
+        let old = "http://192.0.2.1:3023"
+        let used = make { $0.set(Key.sync, ["lastOk": 5]) }; used.keepOldServer(old)
+        XCTAssertEqual(used.serverBase(), old, "同步过：地址留着")
+        used.settings["serverUrl"] = ""; used.keepOldServer(old)
+        XCTAssertEqual(used.serverBase(), "", "只做一次，以后自己清空就是空的")
+        let fresh = make { _ in }; fresh.keepOldServer(old)
+        XCTAssertEqual(fresh.serverBase(real: true), "", "新装的没有默认地址")
+        let local = make { $0.set(Key.settings, ["localOnly": true]); $0.set(Key.sync, ["lastOk": 5]) }; local.keepOldServer(old)
+        XCTAssertEqual(local.serverBase(real: true), "")
+        let own = make { $0.set(Key.settings, ["serverUrl": "http://192.0.2.9:1"]); $0.set(Key.sync, ["lastOk": 5]) }; own.keepOldServer(old)
+        XCTAssertEqual(own.serverBase(), "http://192.0.2.9:1", "自己填过的不动")
+    }
 }

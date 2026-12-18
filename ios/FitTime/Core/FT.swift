@@ -32,8 +32,6 @@ final class FT: ObservableObject {
     let kv: KV
     /// 现在几点（毫秒）；测试里换掉
     var now: () -> Double = { Fmt.ms(Date()) }
-    /// App 装机时写进去的服务器地址（设置里没填时用）
-    var defaultServer: () -> String = { "" }
     /// 数据变了就加一，界面跟着刷新
     @Published var rev = 0
 

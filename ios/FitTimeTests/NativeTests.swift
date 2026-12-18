@@ -9,7 +9,6 @@ final class NativeTests: XCTestCase {
         XCTAssertNil(Native.normalizeServer(""))
         XCTAssertNil(Native.normalizeServer("   "))
         XCTAssertNil(Native.normalizeServer("http://"))
-        XCTAssertNotNil(URL(string: Native.defaultServer))
     }
 
     func testParseAlerts() {
@@ -124,18 +123,13 @@ final class NativeTests: XCTestCase {
         XCTAssertEqual(back, w)
     }
 
-    func testRemoteKey() throws {
-        let k = try XCTUnwrap(SharedStore.deviceKey, "模拟器上有本机编号")
-        XCTAssertNotNil(k.range(of: "^[0-9a-f]{64}$", options: .regularExpression), "服务器只认 64 位小写十六进制")
-        XCTAssertEqual(SharedStore.deviceKey, k, "每次一样，App 和小组件才对得上")
-        XCTAssertEqual(SharedStore.remoteURL(URL(string: "http://192.0.2.1:3023")!, key: "ab")?.absoluteString, "http://192.0.2.1:3023/api/widget/ab")
-        XCTAssertNil(SharedStore.remoteURL(URL(string: "http://x")!, key: nil))
-        XCTAssertEqual(Native.defaultServer, SharedStore.defaultServer)
-    }
-
     func testSharedGroups() {
         XCTAssertEqual(SharedStore.groups([]), ["group.com.fittime.ios"])
         XCTAssertEqual(SharedStore.groups().last, "group.com.fittime.ios")
+        // plumesign 签过的：包名、共享文件夹都加了团队编号；App 和小组件要找到同一个
+        XCTAssertEqual(SharedStore.signedGroups("com.fittime.ios.TEAM123456"), ["group.com.fittime.ios.TEAM123456"])
+        XCTAssertEqual(SharedStore.signedGroups("com.fittime.ios.TEAM123456.widget"), ["group.com.fittime.ios.TEAM123456"])
+        XCTAssertEqual(SharedStore.signedGroups("com.apple.test"), [])
     }
 
     // 网页 offlineSession() 给的：卧推还剩 2 组（第 2 组休息 90 秒，最后一组之后换动作休息 120 秒），然后单臂划船 1 组（分左右）
@@ -309,7 +303,7 @@ final class NativeTests: XCTestCase {
         t = TimerFace.make(s, info: info, plan: [], now: Date(timeIntervalSince1970: 1_700_000_120))
         XCTAssertEqual([t.prog, t.hint], ["📈 上次 8/8/8 做满 → 加到 62.5 kg", "最佳 60 kg · 下一个：哑铃推举"], "短的建议一行；最佳和下一个一行")
         var inSet = s; _ = inSet.apply("setstart", now: Date(timeIntervalSince1970: 1_700_000_200))
-        XCTAssertEqual(TimerFace.make(inSet, info: info, plan: [], now: Date(timeIntervalSince1970: 1_700_000_210)).bottom, "这一组", "做组中圆里不再写总时长（顶上有已练多久）")
+        XCTAssertEqual(TimerFace.make(inSet, info: info, plan: [], now: Date(timeIntervalSince1970: 1_700_000_210)).bottom, "", "做组中圆里不再写总时长（顶上有已练多久）")
         info.pg = nil; info.best = ""
         info.syt = ""; info.dh = []; info.nx = ""
         XCTAssertNil(TimerFace.make(s, info: info, plan: [], now: Date(timeIntervalSince1970: 1_700_000_120)).sync, "老网页：不显示")

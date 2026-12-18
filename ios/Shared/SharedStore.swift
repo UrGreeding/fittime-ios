@@ -1,6 +1,4 @@
 import Foundation
-import UIKit
-import CryptoKit
 
 /// 今天计划里的一个动作：做了几组 / 共几组
 struct PlanItem: Codable, Hashable {
@@ -56,9 +54,16 @@ enum SharedStore {
     static func groups(_ bundles: [Bundle] = defaultBundles()) -> [String] {
         var list: [String] = []
         for b in bundles { list += (b.object(forInfoDictionaryKey: "ALTAppGroups") as? [String]) ?? [] }
+        // plumesign 签名：App 的包名后面加了团队编号，共享文件夹也跟着改名（group.<App 包名>）；小组件的包名再多一截 .widget，去掉
+        for b in bundles { if let id = b.bundleIdentifier { list += signedGroups(id) } }
         list.append(group)
         var seen = Set<String>()
         return list.filter { seen.insert($0).inserted }
+    }
+
+    static func signedGroups(_ id: String) -> [String] {
+        let app = id.hasSuffix(".widget") ? String(id.dropLast(".widget".count)) : id
+        return app.hasPrefix("com.fittime.ios") ? ["group." + app] : []
     }
 
     /// 小组件扩展在 FitTime.app/PlugIns/xxx.appex 里：也看外面 App 的 Info.plist
@@ -77,50 +82,6 @@ enum SharedStore {
     static func read() -> WidgetData? {
         guard let f = file, let d = try? Data(contentsOf: f) else { return nil }
         return try? JSONDecoder().decode(WidgetData.self, from: d)
-    }
-
-    // MARK: 共享文件用不了时（AltStore 自签名装的就是这样）：经 FitTime 服务器中转
-    // 钥匙是本机编号（App 和小组件一样）的 SHA-256；服务器地址小组件拿不到 App 里改过的，用默认的
-
-    /// 默认的服务器地址：不写在代码里。安装包 Info.plist 的 FTServer（家里服务器装到手机前由 scripts/ios-server.sh 填进去）；
-    /// 没填就用一个占位的，App 里会提示「连不上，可以改地址」
-    static var defaultServer: String {
-        for b in defaultBundles() { if let s = b.object(forInfoDictionaryKey: "FTServer") as? String, !s.isEmpty { return s } }
-        return "http://fittime.local:3023"
-    }
-
-    static var deviceKey: String? {
-        guard let v = UIDevice.current.identifierForVendor?.uuidString else { return nil }
-        return SHA256.hash(data: Data(v.utf8)).map { String(format: "%02x", $0) }.joined()
-    }
-
-    static func remoteURL(_ server: URL, key: String? = deviceKey) -> URL? {
-        key.map { server.appendingPathComponent("api/widget/\($0)") }
-    }
-
-    static func upload(_ w: WidgetData, server: URL, done: @escaping (Bool) -> Void) {
-        guard let u = remoteURL(server), let body = try? JSONEncoder().encode(w) else { return done(false) }
-        var r = URLRequest(url: u, timeoutInterval: 10)
-        r.httpMethod = "POST"; r.httpBody = body; r.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        URLSession.shared.dataTask(with: r) { _, resp, _ in done((resp as? HTTPURLResponse)?.statusCode == 200) }.resume()
-    }
-
-    /// 取服务器上的：没存过返回 (nil, true)，连不上返回 (nil, false)。
-    /// 自签名装的小组件算出来的本机编号和 App 的不一样（苹果按包名算，小组件的包名多一截），
-    /// 按编号取不到就取服务器上最近存的那份（latest，网页 1.35.46 起有）
-    static func fetch(server: URL, done: @escaping (WidgetData?, Bool) -> Void) {
-        func get(_ u: URL, _ next: @escaping (WidgetData?, Int?) -> Void) {
-            URLSession.shared.dataTask(with: URLRequest(url: u, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)) { d, resp, _ in
-                let code = (resp as? HTTPURLResponse)?.statusCode
-                next(code == 200 ? d.flatMap { try? JSONDecoder().decode(WidgetData.self, from: $0) } : nil, code)
-            }.resume()
-        }
-        let latest = server.appendingPathComponent("api/widget/latest")
-        guard let u = remoteURL(server) else { return get(latest) { d, c in done(d, c != nil) } }
-        get(u) { d, code in
-            if d != nil || code == nil { return done(d, code != nil) }
-            get(latest) { d2, c2 in done(d2, c2 != nil || code != nil) }
-        }
     }
 
     @discardableResult

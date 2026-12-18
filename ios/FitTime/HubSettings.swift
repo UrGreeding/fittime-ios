@@ -65,6 +65,7 @@ extension Hub {
         case "sync":
             if s.b("localOnly") { return "只在本机记录（点开登录）" }
             let host = ft.serverBase(real: true).replacingOccurrences(of: "^https?://", with: "", options: .regularExpression)
+            if host.isEmpty { return "没填服务器，只在本机记录" }
             let last = ft.syncState.d("lastOk")
             return "\(host) · \(ft.acctText(me: ft.me))" + (last > 0 ? " · 上次同步 \(Fmt.hm(last))" : "")
         case "acct":
@@ -245,7 +246,7 @@ extension Hub {
     // MARK: 云端同步、登录
 
     private func syncNodes() -> [MNode] {
-        let url = s.b("localOnly") ? "只在本机记录（不连服务器，点「登录」就连上）" : s.s("serverUrl").nilIfEmpty ?? "App 装机时设的服务器（\(ft.defaultServer().replacingOccurrences(of: "^https?://", with: "", options: .regularExpression))）"
+        let url = s.b("localOnly") ? "只在本机记录（不连服务器，点「登录」就连上）" : s.s("serverUrl").nilIfEmpty ?? "还没填，记录只在这台手机上"
         let key = s.s("apiKey")
         let token = ft.me?["token"].bool ?? key.hasPrefix("ft_")
         var row2 = [ui.btn("y.login", !key.isEmpty || ft.me != nil ? "换个账号" : "登录") { [self] in openLogin(invite: false) }]
@@ -267,7 +268,7 @@ extension Hub {
         open(did) { [self] in
             let hasKey = !s.s("apiKey").isEmpty
             var ns: [MNode] = [
-                NUI.row("服务器地址", "留空则使用 App 装机时设的服务器（\(ft.defaultServer())）", ui.txt("y.url", url, ph: "例如 http://服务器地址:3023", kb: "url", input: { url = $0 }) { url = $0 }),
+                NUI.row("服务器地址", "你自己的 FitTime 服务器；不填就只在本机记录", ui.txt("y.url", url, ph: "例如 http://服务器地址:3023", kb: "url", input: { url = $0 }) { url = $0 }),
                 NUI.row("访问密钥", "管理员用，服务器设置了 API_KEY 时填写；成员点「登录」用名字和密码" + (hasKey ? "。为了安全，已保存的密钥不会显示出来" : ""),
                         ui.txt("y.key", key, ph: hasKey ? "已设置，不改就留空" : "", sec: true, kb: "password", input: { key = $0 }) { key = $0 }),
             ]

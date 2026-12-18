@@ -45,7 +45,6 @@ final class Hub: NSObject {
     func start() {
         guard !started else { return }
         started = true
-        ft.defaultServer = { Native.server.absoluteString }
         ft.onToast = { [weak self] s in self?.toast(s) }
         ft.onPlanDone = { [weak self] in self?.planDone = true }
         ft.onMyTurn = { [weak self] prev in self?.myTurn(prev) }
@@ -61,7 +60,7 @@ final class Hub: NSObject {
         if WebDataMigration.needed {
             // 第一次打开不带网页的版本：把以前网页存在手机里的记录、设置、进行中的训练搬过来
             let m = WebDataMigration()
-            m.run(origins: [Native.server]) { [weak self] n in
+            m.run(origins: Native.oldServer.map { [$0] } ?? []) { [weak self] n in
                 withExtendedLifetime(m) {}
                 self?.ft.reload()
                 if n > 0 { self?.toast("已把以前的记录和设置搬到新版里") }
@@ -71,6 +70,7 @@ final class Hub: NSObject {
     }
 
     private func boot() {
+        ft.keepOldServer(Native.oldServer?.absoluteString)
         HealthSync.shared.message(["on": ft.settings.b("health"), "hello": true])
         ft.netStart()
         Task {

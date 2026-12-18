@@ -101,6 +101,20 @@ final class TimerViewTests: XCTestCase {
         XCTAssertEqual(f(7).inner, 0); XCTAssertEqual(f(7).innerText, "计划全部完成 🏁")
         XCTAssertEqual(f(8).inner ?? -1, 1 - 410.0 / 3600, accuracy: 0.001); XCTAssertEqual(f(8).innerText, "")
         XCTAssertNil(f(0).inner, "还没开始：没有内圈")
+        // 2.23 手机的矩形：左上、右上、左下；「预计还要」单独（矩形右下角 / 专注模式顶上）
+        XCTAssertEqual([f(0).no, f(0).right], ["今天：推（胸、肩）", "还没开始"]); XCTAssertNil(f(0).noTint)
+        XCTAssertEqual([f(1).no, f(1).right, f(1).left], ["第 1 组", "准备开始", "总时长"])
+        XCTAssertEqual([f(2).no, f(2).right, f(2).left, f(2).bottom], ["第 1 组", "杠铃卧推", "", ""], "第一组没有上组可比：空着，不写「这一组」")
+        XCTAssertEqual([f(3).right, f(3).side], ["单臂哑铃划船", "左边"])
+        XCTAssertEqual([f(4).no, f(4).right, f(4).left], ["第 2 组", "休息还剩", "共 02:00"]); XCTAssertEqual(f(4).noTint, .blue)
+        XCTAssertEqual([f(5).right, f(5).left], ["休息够了", "共 02:00"])
+        XCTAssertEqual(f(6).no, "已暂停"); XCTAssertEqual(f(6).noTint, .orange); XCTAssertTrue(f(6).right.hasPrefix("第 "))
+        XCTAssertEqual(f(7).noTint, .green); XCTAssertEqual(f(7).left, "总时长")
+        XCTAssertEqual(FocusView.estParts("预计还要 1 小时 25 分").1, "1 小时 25 分")
+        XCTAssertEqual(FocusView.estParts("计划全部完成 🏁").0, "计划"); XCTAssertEqual(FocusView.estParts("计划全部完成 🏁").1, "全部完成 🏁")
+        XCTAssertTrue(TimerView.roomy(CGSize(width: 820, height: 1080))); XCTAssertFalse(TimerView.roomy(CGSize(width: 852, height: 330)))
+        let box = RingArc.V.rectPath(CGRect(x: 0, y: 0, width: 360, height: 178), inset: 4, corner: 24)
+        XCTAssertEqual(box?.boundingBox, CGRect(x: 4, y: 4, width: 352, height: 170), "边框画在矩形里面，不出边")
         var off = all[4].info; off.hf = false
         XCTAssertNil(TimerFace.make(all[4].s, info: off, plan: plan(all[4].s), now: all[4].now).inner)
         // 休息最后 10 秒：外圈变红、不再渐变
@@ -138,7 +152,7 @@ final class TimerViewTests: XCTestCase {
         // 面板、专注模式：单独画
         let (_, st) = try walk(0)
         let t0 = Date(timeIntervalSince1970: 1_765_000_000)
-        let info = TimerInfo(title: "推（胸、肩）", ico: "🏋️", est: 1800, ws: 2.5)
+        let info = TimerInfo(title: "推（胸、肩）", ico: "🏋️", est: 5100, ws: 2.5) // 「1 小时 25 分」：最长的写法也要放得下
         let views: [(String, OfflineSession?, Double, Bool, (TimerModel) -> AnyView)] = [
             ("12-计划面板", st[60], 100, false, { AnyView(PlanSheet(m: $0)) }),
             ("13-全部组", st[720], 760, false, { AnyView(SetsSheet(m: $0)) }),
