@@ -337,6 +337,7 @@ struct TimerView: View {
                 Spacer()
                 Text(f.cardCount).font(.subheadline).foregroundColor(.secondary).monospacedDigit()
             }
+            if f.segOf > 0 { SetSegs(done: f.segDone, of: f.segOf) }
             if let w = f.weight, let r = f.reps {
                 HStack(spacing: 10) {
                     WeightStepper(m: m, value: w, weight: true)
@@ -372,6 +373,20 @@ struct TimerView: View {
                 if !f.footRight.isEmpty { FootButton(title: f.footRight) { sheet = .sets }.frame(width: 104) } // 「全部组」固定宽，计划占剩下的
             }
         }
+    }
+}
+
+/// 2.23 正在第几组：计划几组就几格，做完绿、现在蓝（高一点）、没做灰
+struct SetSegs: View {
+    let done: Int, of: Int
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(0..<of, id: \.self) { i in
+                Capsule().fill(i < done ? Color.green : i == done ? Color(.systemBlue) : Color(.systemGray4)).frame(height: i == done ? 10 : 6)
+            }
+        }
+        .frame(height: 10)
+        .accessibilityHidden(true)
     }
 }
 
@@ -414,18 +429,29 @@ struct TimerRing: View {
                 .frame(width: innerSize, height: innerSize)
             }
             VStack(spacing: 3) {
-                Text(f.top).font(.system(size: size * 0.064)).foregroundColor(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                // 2.23：第几组写大号粗体蓝字（放不下自动缩，不超出圆环）；暂停、一起练等别人时还是写状态（小灰字）
+                Text(f.top).font(.system(size: size * (f.bigNo ? 0.1 : 0.064), weight: f.bigNo ? .heavy : .regular))
+                    .foregroundColor(f.bigNo ? Color(.systemBlue) : .secondary).lineLimit(1).minimumScaleFactor(0.6)
+                    .frame(maxWidth: size * 0.5)
                 // 2.21：动作名单独一行（分左右的「左边 / 右边」跟在后面）；名字长就缩小，最多两行，不截断
                 if !f.exName.isEmpty || !f.side.isEmpty {
-                    (Text(f.exName).foregroundColor(.primary) + Text(f.side.isEmpty ? "" : (f.exName.isEmpty ? "" : " · ") + f.side).foregroundColor(f.ring.color))
-                        .font(.system(size: size * 0.062, weight: .semibold)).multilineTextAlignment(.center)
-                        .lineLimit(2).minimumScaleFactor(0.6)
+                    HStack(alignment: .center, spacing: size * 0.02) {
+                        if !f.exName.isEmpty {
+                            Text(f.exName).font(.system(size: size * 0.062, weight: .semibold)).multilineTextAlignment(.center)
+                                .lineLimit(2).minimumScaleFactor(0.6)
+                        }
+                        if !f.side.isEmpty { // 2.23：左边 / 右边是紫色标签（和网页一样），和动作名上下居中
+                            Text(f.side).font(.system(size: size * 0.05, weight: .bold)).foregroundColor(.white).lineLimit(1).fixedSize()
+                                .padding(.horizontal, size * 0.03).padding(.vertical, size * 0.009)
+                                .background(Color(red: 0x8b / 255, green: 0x45 / 255, blue: 0xc9 / 255), in: Capsule())
+                        }
+                    }
                 }
                 Text(f.big)
                     .font(.system(size: big, weight: .bold, design: .rounded)).monospacedDigit()
                     .foregroundColor(f.bigTint?.color ?? (f.ring == .red ? Color.red : f.ring == .orange && !f.dim ? f.ring.color : f.ring != .gray && size > 260 ? Color.green : .primary))
                     .opacity(f.dim ? 0.45 : 1).lineLimit(1).minimumScaleFactor(0.5)
-                Text(f.bottom).font(.system(size: size * 0.052)).foregroundColor(.secondary).monospacedDigit().lineLimit(1)
+                Text(f.bottom).font(.system(size: size * 0.052)).foregroundColor(.secondary).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
                 if hasInner && !f.innerText.isEmpty {
                     Text(f.innerText).font(.system(size: size * 0.048)).foregroundColor(innerColor).lineLimit(1).minimumScaleFactor(0.7)
                 }

@@ -101,6 +101,8 @@ struct TimerFace: Equatable {
     var innerText = ""          // 圆里最下面一行：「预计还要 24 分钟」「计划全部完成 🏁」
     var bigTint: Tint?          // 大数字的颜色（休息够了：绿）
     var top = "", big = "00:00", bottom = ""
+    var bigNo = false           // 2.23：top 是「第 N 组」，画成大号粗体蓝字（休息还剩 / 休息够了写到下面小字里）
+    var segDone = 0, segOf = 0  // 2.23 卡片里的分段条：计划几组、做完几组；segOf = 0 不画
     var side = ""             // 分左右的动作：「左边」「右边」（2.21 起和动作名放一行）
     var exName = ""           // 2.21 做这一组时圆里第二行：动作名（第一行只写「第 N 组」；名字长缩小字号、最多两行）
     var dim = false             // 暂停：数字变暗
@@ -133,7 +135,7 @@ struct TimerFace: Equatable {
         a.subtitle == b.subtitle && a.ring == b.ring && a.progress == b.progress && a.hue == b.hue && a.inner == b.inner && a.innerText == b.innerText && a.bigTint == b.bigTint && a.top == b.top && a.big == b.big && a.bottom == b.bottom
             && a.dim == b.dim && a.cardTitle == b.cardTitle && a.cardCount == b.cardCount && a.weight == b.weight && a.reps == b.reps
             && a.hint == b.hint && a.prog == b.prog && a.progUp == b.progUp && a.useProg == b.useProg && a.next == b.next && a.carry == b.carry && a.sync == b.sync && a.syncText == b.syncText && a.adds == b.adds && a.main == b.main && a.row == b.row && a.link == b.link
-            && a.footLeft == b.footLeft && a.footRight == b.footRight && a.sum == b.sum && a.roomLine == b.roomLine && a.take == b.take && a.ro == b.ro && a.skip == b.skip && a.planList == b.planList
+            && a.footLeft == b.footLeft && a.footRight == b.footRight && a.sum == b.sum && a.roomLine == b.roomLine && a.take == b.take && a.ro == b.ro && a.skip == b.skip && a.planList == b.planList && a.bigNo == b.bigNo && a.segDone == b.segDone && a.segOf == b.segOf
     }
 
     /// 01:05、1:02:03
@@ -221,23 +223,24 @@ struct TimerFace: Equatable {
             if s.strength { f.exName = cur?.ex ?? "" }
             if s.strength && cur?.lr == true { f.side = s.sideAt == nil ? "左边" : "右边" }
             f.big = clock(el)
-            f.bottom = prevD.map { "上\(unit) \(clock($0))" } ?? "" // 已练多久顶上有了，不重复
+            f.bigNo = !s.isCont
+            f.bottom = prevD.map { "\(s.isCont ? "" : "这一组 · ")上\(unit) \(clock($0))" } ?? "" // 已练多久顶上有了，不重复
         case "rest":
             let el = total - (s.lastT ?? 0), len = s.lastRest
+            f.top = "第 \(setNo) 组"; f.bigNo = true
             if len > 0 {
                 let left = len - el
                 f.ring = left < 0 ? .green : left <= 10 ? .red : .blue
                 f.progress = left >= 0 ? Double(left) / Double(len) : 1
                 if left > 10 { f.hue = f.progress }
                 if left < 0 { f.bigTint = .green }
-                f.top = left >= 0 ? "休息还剩" : "休息够了"
                 f.big = left >= 0 ? clock(left) : "+" + clock(-left)
-                f.bottom = "共 \(clock(len))"
+                f.bottom = left >= 0 ? "休息还剩 · 共 \(clock(len))" : "休息够了"
             } else {
-                f.top = "已休息"; f.big = clock(el); f.bottom = ""
+                f.big = clock(el); f.bottom = "已休息"
             }
             if let r = info.rm, r.tog { // 一起练：休息到轮到我为止（和网页一样）
-                f.hue = nil; f.bigTint = r.mine ? .green : nil
+                f.bigNo = false; f.hue = nil; f.bigTint = r.mine ? .green : nil
                 f.ring = r.mine ? .green : .blue; f.progress = r.mine ? 1 : 0
                 f.top = r.mine ? "轮到你了" : "等 \(r.turn) 做完"; f.big = clock(el)
                 f.bottom = r.mine ? "开始第 \(setNo) 组" : "已休息"
@@ -249,7 +252,7 @@ struct TimerFace: Equatable {
         case "fin":
             f.ring = .green; f.progress = 1; f.top = "计划做完了"; f.big = clock(total); f.bottom = "总时长"
         default: // ready
-            f.top = s.strength ? "准备第 \(setNo) 组" : "准备开始"; f.big = clock(total); f.bottom = "总时长"
+            f.top = "第 \(setNo) 组"; f.bigNo = true; f.big = clock(total); f.bottom = "准备开始 · 总时长"
         }
 
         // 内圈：整个训练还剩多少 = 1 − 已练 ÷（已练 + 照计划预计还要），全做完就没了；没有计划可估的（有氧、没排计划）是这一小时还剩多少
@@ -271,6 +274,7 @@ struct TimerFace: Equatable {
             } else if let c = cur {
                 f.cardTitle = phase == "rest" ? "下一组：\(c.ex)" : c.ex
                 f.cardCount = c.setOf > 0 ? "第 \(c.setNo) / \(c.setOf) 组" : "第 \(c.setNo) 组"
+                if c.setOf > 0 { f.segOf = c.setOf; f.segDone = min(c.setOf, c.setNo - 1) }
                 let st = c.k == "s"
                 // 2.15：重量 0 按动作分（和网页 1.35.61 一样）：自重动作写「自重」，器械动作写「0 kg」；自重动作加的负重写「+10 kg」
                 f.weight = c.w > 0 ? (c.k == "b" ? "+" : "") + "\(num(c.w)) kg" : c.k == "b" ? "自重" : "0 kg"

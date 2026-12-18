@@ -96,6 +96,30 @@ final class CoreParityTests: XCTestCase {
         cmp("\(name).cyc", w, mine)
     }
 
+    /// 2.23：21 种提示音的名字、音符和网页一样，每种都能合成
+    func testSounds() throws {
+        let web = try fixture()["sounds"].obj ?? [:]
+        XCTAssertEqual(web.count, 21)
+        XCTAssertEqual(Set(Sound.names.map { $0.id }), Set(web.keys))
+        for (id, name) in Sound.names {
+            let w = web[id] ?? .null
+            XCTAssertEqual(w.s("name"), name)
+            for pre in [false, true] {
+                let a = w[pre ? "pre" : "done"].arr ?? [], b = Sound.tones(id, pre: pre)
+                XCTAssertEqual(a.count, b.count, "\(id) \(pre)")
+                for (x, y) in zip(a, b) {
+                    let v = x.arr ?? []
+                    let n = { (i: Int) in i < v.count ? (v[i].num ?? 0) : 0 }
+                    XCTAssertEqual(v[3].str, y.w, id)
+                    for (p, q) in [(n(0), y.t), (n(1), y.f), (n(2), y.d), (n(4), y.v), (n(5), y.to)] { XCTAssertEqual(p, q, accuracy: 1e-6, "\(id) \(pre)") }
+                }
+                let d = Sound.render(id, pre: pre, volume: 80, repeat: 1, rate: 8000)
+                XCTAssertTrue((0.3...1).contains(d.map { abs($0) }.max() ?? 0), id)
+            }
+            XCTAssertLessThan(Sound.render(id, pre: false, volume: 80, repeat: 3, rate: 8000).count, 8000 * 30, "通知的声音最长 30 秒")
+        }
+    }
+
     func testIdle() throws {
         let f = try fixture()
         diffs = []

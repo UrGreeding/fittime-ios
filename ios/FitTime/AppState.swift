@@ -99,11 +99,16 @@ final class AppState {
     // MARK: 锁屏 / 小组件 / 通知上的按钮：照网页给的「接下来每一组」自己往下走
 
     func run(_ act: String) async -> Bool {
-        guard var s = session else { return false }
-        let act = act == "next" ? (s.nextAct?.name ?? "") : act // 控制中心 / 操作按钮：做现在该做的那一步
-        guard let p = s.apply(act) else { return false }
+        // 控制中心 / 操作按钮的 next：做现在该做的那一步
+        guard let a = act == "next" ? session?.nextAct : SessionAct(act) else { return false }
+        return await run(a)
+    }
+
+    /// 2.23：Siri 还能多休息、加减重量次数、换动作
+    func run(_ a: SessionAct) async -> Bool {
+        guard var s = session, let p = s.apply(a) else { return false }
         session = s; pending.append(p); persist()
-        if act == "lap" { widget.countLap(p.ex) }
+        if case .lap = a { widget.countLap(p.ex) }
         let live = s.live()
         widget.live = live; widget.startOK = false
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -118,6 +123,20 @@ final class AppState {
         return true
     }
 
+    /// 2.23：通知也用设置里选的提示音（系统只认放在 Library/Sounds 里的文件）。提示音关了、写不成：系统默认那一声
+    static func alertSound(pre: Bool) -> UNNotificationSound {
+        let ft = FT.shared, s = ft.settings, fm = FileManager.default
+        guard s.b("soundOn"), let lib = fm.urls(for: .libraryDirectory, in: .userDomainMask).first else { return .default }
+        let dir = lib.appendingPathComponent("Sounds", isDirectory: true), kind = pre ? "ft-pre-" : "ft-done-"
+        let name = kind + "\(s.s("sound"))-\(Int(s.d("volume")))-\(Int(s.d("soundRepeat"))).wav", file = dir.appendingPathComponent(name)
+        if !fm.fileExists(atPath: file.path) {
+            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            for old in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? [] where old.hasPrefix(kind) { try? fm.removeItem(at: dir.appendingPathComponent(old)) }
+            do { try ft.soundData(pre: pre).write(to: file, options: .atomic) } catch { return .default }
+        }
+        return UNNotificationSound(named: UNNotificationSoundName(name))
+    }
+
     /// 锁屏上记了一组：原来排的提醒（按点之前算的）不要了，休息到点响一次；点这条通知直接开始下一组
     private func restAlert(_ s: FitTimeAttributes.ContentState?) {
         let c = UNUserNotificationCenter.current()
@@ -126,7 +145,7 @@ final class AppState {
         let ct = UNMutableNotificationContent()
         ct.title = "休息够了"
         ct.body = "开始第 \(s.setNo) 组" + (s.ex.isEmpty ? "" : "：\(s.ex)") + (s.tgt.map { " \($0)" } ?? "")
-        ct.sound = .default
+        ct.sound = Self.alertSound(pre: false); ct.interruptionLevel = .timeSensitive
         ct.threadIdentifier = "fittime-rest"
         ct.userInfo = ["act": "setstart"]
         c.add(UNNotificationRequest(identifier: Self.alertIds[0], content: ct,
@@ -142,7 +161,7 @@ final class AppState {
             let ct = UNMutableNotificationContent()
             ct.title = a.title
             ct.body = a.body
-            ct.sound = .default
+            ct.sound = Self.alertSound(pre: alerts.count > 1 && i == 0); ct.interruptionLevel = .timeSensitive
             ct.threadIdentifier = "fittime-rest"
             if i == alerts.count - 1 { ct.userInfo = ["act": "setstart"] } // 点「休息够了」这条：直接开始下一组
             let tr = UNTimeIntervalNotificationTrigger(timeInterval: max(1, Double(a.inMs) / 1000), repeats: false)

@@ -230,6 +230,13 @@ struct OfflineSession: Codable, Equatable {
         return can(a) ? a : nil
     }
 
+    /// 2.23「换下一个动作」：计划里排在现在这个后面、还没做完的；后面没有了就从头找。正在做一组时不能换
+    var nextEx: String? {
+        guard started, strength, setAt == nil, let h = head else { return nil }
+        let others = queue.filter { $0.ex != h.ex && $0.setOf > 0 }.sorted { ($0.pi ?? 0) < ($1.pi ?? 0) }
+        return (others.first { ($0.pi ?? 0) > (h.pi ?? -1) } ?? others.first)?.ex
+    }
+
     /// 锁屏 / 小组件上可以不打开 App 点的
     var okActs: [String] { rm == true ? [] : ["start", "setstart", "side", "lap"].filter { can($0) } }
 
