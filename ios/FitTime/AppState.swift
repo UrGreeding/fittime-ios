@@ -145,7 +145,7 @@ final class AppState {
         let ct = UNMutableNotificationContent()
         ct.title = "休息够了"
         ct.body = "开始第 \(s.setNo) 组" + (s.ex.isEmpty ? "" : "：\(s.ex)") + (s.tgt.map { " \($0)" } ?? "")
-        ct.sound = Self.alertSound(pre: false); ct.interruptionLevel = .timeSensitive
+        ct.sound = Self.alertSound(pre: false)
         ct.threadIdentifier = "fittime-rest"
         ct.userInfo = ["act": "setstart"]
         c.add(UNNotificationRequest(identifier: Self.alertIds[0], content: ct,
@@ -161,7 +161,7 @@ final class AppState {
             let ct = UNMutableNotificationContent()
             ct.title = a.title
             ct.body = a.body
-            ct.sound = Self.alertSound(pre: alerts.count > 1 && i == 0); ct.interruptionLevel = .timeSensitive
+            ct.sound = Self.alertSound(pre: alerts.count > 1 && i == 0)
             ct.threadIdentifier = "fittime-rest"
             if i == alerts.count - 1 { ct.userInfo = ["act": "setstart"] } // 点「休息够了」这条：直接开始下一组
             let tr = UNTimeIntervalNotificationTrigger(timeInterval: max(1, Double(a.inMs) / 1000), repeats: false)
