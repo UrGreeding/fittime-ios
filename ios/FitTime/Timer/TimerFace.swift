@@ -224,7 +224,7 @@ struct TimerFace: Equatable {
             if s.strength && cur?.lr == true { f.side = s.sideAt == nil ? "左边" : "右边" }
             f.big = clock(el)
             f.bigNo = !s.isCont
-            f.bottom = prevD.map { "\(s.isCont ? "" : "这一组 · ")上\(unit) \(clock($0))" } ?? "" // 已练多久顶上有了，不重复
+            f.bottom = prevD.map { "\(s.isCont ? "" : "这一组 · ")上\(unit) \(clock($0))" } ?? (s.isCont ? "" : "这一组") // 已练多久顶上有了，不重复
         case "rest":
             let el = total - (s.lastT ?? 0), len = s.lastRest
             f.top = "第 \(setNo) 组"; f.bigNo = true

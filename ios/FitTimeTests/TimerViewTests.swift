@@ -86,7 +86,7 @@ final class TimerViewTests: XCTestCase {
         XCTAssertTrue(f(4).bigNo && f(2).bigNo); XCTAssertFalse(f(6).bigNo || f(7).bigNo || f(8).bigNo || f(0).bigNo, "暂停、做完、跑步、没开始：还是小字写状态")
         XCTAssertEqual(f(4).segDone, 1); XCTAssertGreaterThan(f(4).segOf, 1); XCTAssertEqual(f(8).segOf, 0)
         XCTAssertTrue(f(4).adds); XCTAssertEqual(f(4).link?.title, "忘了点开始？直接记一组")
-        XCTAssertEqual([f(5).top, f(5).big, f(5).bottom], ["第 2 组", "+00:15", "休息够了"]); XCTAssertEqual(f(5).ring, .green); XCTAssertEqual(f(5).bigTint, .green)
+        XCTAssertEqual([f(5).top, f(5).big, f(5).bottom], ["第 3 组", "+00:15", "休息够了"]); XCTAssertEqual(f(5).ring, .green); XCTAssertEqual(f(5).bigTint, .green)
         XCTAssertEqual([f(6).top, f(6).main?.title], ["已暂停", "继续"]); XCTAssertFalse(f(6).subtitle.contains("暂停"), f(6).subtitle); XCTAssertEqual(f(6).row.map { $0.title }, ["结束"])
         XCTAssertEqual([f(7).top, f(7).main?.title, f(7).cardTitle], ["计划做完了", "结束训练", "今天的计划做完了"])
         XCTAssertEqual(f(7).row.map { $0.title }, ["再练一组", "暂停"])
