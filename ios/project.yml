@@ -42,7 +42,7 @@ targets:
         CFBundleExecutable: $(EXECUTABLE_NAME)
         CFBundlePackageType: APPL
         CFBundleShortVersionString: $(MARKETING_VERSION)
-        FTServer: ""  # 默认服务器地址：不写在代码里，家里服务器装到手机前填（scripts/ios-server.sh）
+        FTServer: ""  # 2.23 起没有默认地址，一直空着；只有从旧版更新时，试装包里带一次旧地址，搬进设置
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDevelopmentRegion: zh-Hans
         LSRequiresIPhoneOS: true
@@ -85,7 +85,7 @@ targets:
         CFBundleExecutable: $(EXECUTABLE_NAME)
         CFBundlePackageType: XPC!
         CFBundleShortVersionString: $(MARKETING_VERSION)
-        FTServer: ""  # 默认服务器地址：不写在代码里，家里服务器装到手机前填（scripts/ios-server.sh）
+        FTServer: ""  # 2.23 起没有默认地址，一直空着；只有从旧版更新时，试装包里带一次旧地址，搬进设置
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
