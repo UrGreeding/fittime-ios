@@ -174,6 +174,11 @@ extension FT {
         if health { d["hk"] = healthList() }
         return d
     }
+    /// pagesData 用到的东西：和上次一样就不用重算（数据、哪天、展开了哪些月、统计里选的动作）
+    struct PagesKey: Equatable { let ver: Int, day: String, tz: String, flip: Set<String>, need: Set<String>, ex: String, metric: String }
+    func pagesKey() -> PagesKey {
+        PagesKey(ver: ver, day: Fmt.dayKey(now()), tz: Fmt.tz.identifier, flip: net.histFlip, need: net.needMonths, ex: net.progEx, metric: net.progMetric)
+    }
     /// 导出的文件
     func exportJSON() -> (name: String, text: String) {
         let iso = ISO8601DateFormatter(); iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]

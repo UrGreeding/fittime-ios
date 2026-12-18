@@ -21,6 +21,9 @@ final class Hub: NSObject {
     private var pendingAction: String?
     private var actionTries = 0
     private var lastTimer = Data(), lastLive = Data(), lastPages = Data()
+    private var lastPagesKey: FT.PagesKey? = nil
+    /// 记录页、统计页的数据算了几次（测试看）
+    private(set) var pagesRuns = 0
     /// 计划刚练完（最后一组）：不再响休息提醒
     private var planDone = false
 
@@ -147,8 +150,10 @@ final class Hub: NSObject {
 
     private func pushPages() {
         guard let root = root else { return }
+        if !lastPages.isEmpty && ft.pagesKey() == lastPagesKey { return } // 数据没变：记录页、统计页不用重算
         let hkOn = ft.settings.b("health")
         let p = ft.pagesData(health: hkOn), data = p.data
+        pagesRuns += 1; lastPagesKey = ft.pagesKey() // 算的时候可能顺便选了统计的动作，算完再记
         guard data != lastPages else { return }
         lastPages = data
         root.pages.setPages(p.any)
@@ -440,11 +445,13 @@ final class Hub: NSObject {
 
     @objc private func willResignActive() {
         ft.net.foreground = false
+        ft.kv.later = false // 要离开了：没写完的写完，之后当场写
         app.schedule(ft.pendingAlerts().map { RestAlert(inMs: $0.inMs, title: $0.title, body: $0.body) })
         refreshTimer()
     }
 
     @objc private func didBecomeActive() {
+        ft.kv.later = true
         app.schedule([])
         flushPending()
         ft.netStart()

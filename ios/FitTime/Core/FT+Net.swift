@@ -74,7 +74,7 @@ extension FT {
                     if w.d("updatedAt") > cur[i].d("updatedAt") { cur[i] = w; n += 1 }
                 } else { cur.append(w); n += 1 }
             }
-            setList(c.name, cur); kv.set(c.key, .arr(cur))
+            if n > 0 { setList(c.name, cur); kv.set(c.key, .arr(cur)) } // 没有新东西就不重写
             next[c.push] = .num(started); next[c.pull] = r["now"]
             if c.name == "workouts" { pulled += n } else if n > 0 { pulled += n; if c.name == "cycles" || c.name == "prefs" { anyCyc = true } else { anyTpl = true } }
         }

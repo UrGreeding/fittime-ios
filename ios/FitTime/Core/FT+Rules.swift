@@ -60,21 +60,31 @@ extension FT {
 
     // MARK: 动作统计
     func exStats(_ name: String) -> (last: JSON?, best: Double) {
+        var (last, best) = exMemo(name) { exHist(name) }
+        for st in active?.a("laps") ?? [] where st.s("ex") == name { last = st; best = max(best, loadW(st)) }
+        return (last, best)
+    }
+    private func exHist(_ name: String) -> (last: JSON?, best: Double) {
         var last: JSON? = nil, lastAt = 0.0, best = 0.0
         for w in visible { for st in Self.setsOf(w) where st.s("ex") == name {
             best = max(best, loadW(st))
             let at = w.d("startedAt") + (st.n("t") ?? 0) * 1000
             if at >= lastAt { lastAt = at; last = st }
         } }
-        for st in active?.a("laps") ?? [] where st.s("ex") == name { last = st; best = max(best, loadW(st)) }
         return (last, best)
+    }
+    /// 这个时间以前，最近一次练了这个动作的记录
+    func lastWith(_ ex: String, _ before: Double) -> JSON? {
+        lastMemo(ex, before) {
+            visible.filter { $0.d("startedAt") < before && Self.setsOf($0).contains { $0.s("ex") == ex } }.max { $0.d("startedAt") < $1.d("startedAt") }
+        }
     }
     func increment(_ ex: String) -> Double { !Self.compound(ex) && ex.contains("哑铃") ? 1 : 2.5 }
     func progression(_ ex: String, mode m: String? = nil) -> Progress? {
         let mode = m ?? settings.s("fillMode")
         if mode == "plan" { return nil }
         let before = active?.d("startedAt") ?? .infinity
-        guard let w = visible.filter({ $0.d("startedAt") < before && Self.setsOf($0).contains { $0.s("ex") == ex } }).max(by: { $0.d("startedAt") < $1.d("startedAt") }) else { return nil }
+        guard let w = lastWith(ex, before) else { return nil }
         let sets = Self.setsOf(w).filter { $0.s("ex") == ex }
         let top = sets.map(loadW).max() ?? 0, work = sets.filter { loadW($0) == top }
         let rs = work.map { $0.d("r") }

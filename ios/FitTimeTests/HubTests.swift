@@ -271,4 +271,50 @@ final class HubTests: XCTestCase {
         try shot("74-计时页-没开始", AnyView(TimerView(m: root.model)))
         try shot("75-计时页-浅色", AnyView(TimerView(m: root.model)), light: true)
     }
+
+    /// 2.25 记录没变：点来点去不重算记录页 / 统计页；记录、日期一变马上重算，和从头算的一样
+    func testMemo() throws {
+        try seed(active: true); let r = hub.pagesRuns
+        var exs: [String] = []; for w in ft.workouts { for x in FT.setsOf(w) where !exs.contains(x.s("ex")) { exs.append(x.s("ex")) } }
+        XCTAssertGreaterThan(exs.count, 2)
+        func same(_ what: String) {
+            ft.kv.flush(); let f = FT(kv: KV(dir: ft.kv.dir))
+            f.now = ft.now
+            for e in exs {
+                let a = f.exStats(e), b = ft.exStats(e)
+                XCTAssertEqual(a.last, b.last, "\(what) \(e)"); XCTAssertEqual(a.best, b.best, "\(what) \(e)"); XCTAssertEqual(f.progression(e), ft.progression(e), "\(what) \(e)")
+            }
+            XCTAssertEqual(f.historyData(), ft.historyData(), what)
+        }
+        same("刚打开"); let v = ft.ver
+        hub.timer(.act(.setstart)); hub.refreshNow(); hub.timer(.act(.lap)); hub.refreshNow(); hub.refreshNow()
+        XCTAssertEqual(ft.ver, v, "点按钮不算数据变了"); XCTAssertEqual(hub.pagesRuns, r)
+        let ex = exs[0], old = ft.active
+        ft.active = ["id": "t", "type": "strength", "startedAt": .num(ft.now()), "laps": [["ex": .str(ex), "w": 500, "r": 3, "t": 10]]]
+        XCTAssertEqual(ft.exStats(ex).best, 500, "正在练的这次照样算"); ft.active = old
+        XCTAssertLessThan(ft.exStats(ex).best, 500)
+        ft.active = nil; ft.kv.remove(Key.active)
+        ft.workouts.append(["id": "heavy", "type": "strength", "startedAt": .num(ft.now() - 3600e3), "durationSec": 600, "updatedAt": .num(ft.now()), "sets": [["ex": .str(ex), "w": 400, "r": 5]]])
+        ft.persistWorkouts(); hub.refreshNow()
+        XCTAssertEqual(ft.exStats(ex).best, 400); XCTAssertEqual(ft.lastWith(ex, .infinity)?.s("id"), "heavy"); XCTAssertEqual(hub.pagesRuns, r + 1); same("补录后")
+        XCTAssertNotEqual(ft.lastWith(ex, ft.now() - 7200e3)?.s("id"), "heavy")
+        ft.deleteWorkout("heavy"); hub.refreshNow(); XCTAssertLessThan(ft.exStats(ex).best, 400); XCTAssertEqual(hub.pagesRuns, r + 2); same("删掉后")
+        let n0 = ft.now; ft.now = { n0() + 864e5 }; hub.refreshNow(); XCTAssertEqual(hub.pagesRuns, r + 3, "过了零点重算"); ft.now = n0
+        hub.refreshNow(); ft.toggleMonth(Fmt.monthKey(ft.now())); hub.refreshNow(); XCTAssertEqual(hub.pagesRuns, r + 5, "收起月份重算")
+        ft.toggleMonth(Fmt.monthKey(ft.now()))
+    }
+
+    /// 2.25 写文件排到后台：内存里马上变，按顺序写；关掉（离开 App）时全部写完
+    func testStoreLater() {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("ft-kv-" + UUID().uuidString), kv = KV(dir: base)
+        defer { try? FileManager.default.removeItem(at: base) }
+        kv.later = true
+        for i in 0..<50 { kv.set("a", ["n": JSON(i)]) }
+        kv.set("b", 1); kv.remove("b"); XCTAssertNil(kv.get("b")); XCTAssertFalse(kv.has("b"))
+        kv.remove("c"); kv.set("c", "x"); XCTAssertEqual(kv.get("c")?.str, "x")
+        kv.later = false
+        let k2 = KV(dir: base)
+        XCTAssertEqual(k2.get("a")?.d("n"), 49); XCTAssertNil(k2.get("b")); XCTAssertFalse(k2.has("b")); XCTAssertEqual(k2.get("c")?.str, "x")
+        kv.set("a", 7); XCTAssertEqual(KV(dir: base).get("a")?.num, 7, "没开后台写：当场写完")
+    }
 }

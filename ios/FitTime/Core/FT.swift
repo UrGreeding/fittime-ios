@@ -35,21 +35,37 @@ final class FT: ObservableObject {
     /// 数据变了就加一，界面跟着刷新
     @Published var rev = 0
 
-    var workouts: [JSON] = []
+    /// 下面这些数据（记录、设置、计划……）改一次加一：没变就不用重新扫全部记录（exStats、lastWith、记录页和统计页）
+    private(set) var ver = 0
+    private var memoVer = -1
+    private var exCache: [String: (last: JSON?, best: Double)] = [:]
+    private var lastCache: [String: (before: Double, w: JSON?)] = [:]
+    private func memoCheck() { if memoVer != ver { memoVer = ver; exCache = [:]; lastCache = [:] } }
+    /// 这个动作以前练的（不算正在练的这次）：记住算过的，数据变了重算
+    func exMemo(_ name: String, _ calc: () -> (last: JSON?, best: Double)) -> (last: JSON?, best: Double) {
+        memoCheck(); if let m = exCache[name] { return m }
+        let r = calc(); exCache[name] = r; return r
+    }
+    func lastMemo(_ ex: String, _ before: Double, _ calc: () -> JSON?) -> JSON? {
+        memoCheck(); if let m = lastCache[ex], m.before == before { return m.w }
+        let w = calc(); lastCache[ex] = (before, w); return w
+    }
+
+    var workouts: [JSON] = [] { didSet { ver += 1 } }
     var active: JSON? = nil
-    var settings: JSON = [:]
+    var settings: JSON = [:] { didSet { ver += 1 } }
     var syncState: JSON = [:]
-    var templates: [JSON] = []
-    var plansList: [JSON] = []
+    var templates: [JSON] = [] { didSet { ver += 1 } }
+    var plansList: [JSON] = [] { didSet { ver += 1 } }
     /// 1.36.0 我的周期（同步）、同步的偏好（当前周期、动作的记法、自己加的动作）
-    var cycles: [JSON] = []
-    var prefs: [JSON] = []
-    var rcjPlan: JSON? = nil
+    var cycles: [JSON] = [] { didSet { ver += 1 } }
+    var prefs: [JSON] = [] { didSet { ver += 1 } }
+    var rcjPlan: JSON? = nil { didSet { ver += 1 } }
     var rcjQueue: [String] = []
     /// 日常记连接状态（服务器说的）
     var rcjState: JSON? = nil
     var rcjFlushing = false
-    var exLib: JSON? = nil
+    var exLib: JSON? = nil { didSet { ver += 1 } }
     var selectedType = "strength"
     var devId = ""
 
@@ -87,16 +103,16 @@ final class FT: ObservableObject {
     var onLiveChanged: ((_ msg: String?) -> Void)?
 
     // 动作库（自带 + 日常记同步来的）
-    var exercises: [(muscle: String, names: [String])] = Strength.builtin
-    var staticEx: Set<String> = Strength.staticBuiltin
+    var exercises: [(muscle: String, names: [String])] = Strength.builtin { didSet { ver += 1 } }
+    var staticEx: Set<String> = Strength.staticBuiltin { didSet { ver += 1 } }
     var exLibAdded = 0
     // 分化方案（自带 + 日常记的 rcj）
-    var splits: [Strength.Split] = Strength.splits
+    var splits: [Strength.Split] = Strength.splits { didSet { ver += 1 } }
     var rcjSplits: [Strength.Split] = []
     var cycleSplits: [Strength.Split] = []
-    var rcjItems: [String: [PItem]] = [:]
-    var types: [SportType] = FT.builtinTypes
-    var typeById: [String: SportType] = [:]
+    var rcjItems: [String: [PItem]] = [:] { didSet { ver += 1 } }
+    var types: [SportType] = FT.builtinTypes { didSet { ver += 1 } }
+    var typeById: [String: SportType] = [:] { didSet { ver += 1 } }
 
     static let builtinTypes: [SportType] = [
         SportType(id: "strength", name: "力量", ico: "🏋️", sets: true), SportType(id: "stairs", name: "爬楼", ico: "🪜", sets: true),
