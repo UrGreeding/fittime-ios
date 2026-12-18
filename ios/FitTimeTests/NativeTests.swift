@@ -309,7 +309,7 @@ final class NativeTests: XCTestCase {
         t = TimerFace.make(s, info: info, plan: [], now: Date(timeIntervalSince1970: 1_700_000_120))
         XCTAssertEqual([t.prog, t.hint], ["📈 上次 8/8/8 做满 → 加到 62.5 kg", "最佳 60 kg · 下一个：哑铃推举"], "短的建议一行；最佳和下一个一行")
         var inSet = s; _ = inSet.apply("setstart", now: Date(timeIntervalSince1970: 1_700_000_200))
-        XCTAssertEqual(TimerFace.make(inSet, info: info, plan: [], now: Date(timeIntervalSince1970: 1_700_000_210)).bottom, "", "做组中圆里不再写总时长（顶上有已练多久）")
+        XCTAssertEqual(TimerFace.make(inSet, info: info, plan: [], now: Date(timeIntervalSince1970: 1_700_000_210)).bottom, "这一组", "做组中圆里不再写总时长（顶上有已练多久）")
         info.pg = nil; info.best = ""
         info.syt = ""; info.dh = []; info.nx = ""
         XCTAssertNil(TimerFace.make(s, info: info, plan: [], now: Date(timeIntervalSince1970: 1_700_000_120)).sync, "老网页：不显示")
