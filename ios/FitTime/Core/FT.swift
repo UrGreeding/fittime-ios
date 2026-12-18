@@ -32,8 +32,6 @@ final class FT: ObservableObject {
     let kv: KV
     /// 现在几点（毫秒）；测试里换掉
     var now: () -> Double = { Fmt.ms(Date()) }
-    /// App 装机时写进去的服务器地址（设置里没填时用）
-    var defaultServer: () -> String = { "" }
     /// 数据变了就加一，界面跟着刷新
     @Published var rev = 0
 
@@ -108,7 +106,7 @@ final class FT: ObservableObject {
         SportType(id: "ball", name: "球类", ico: "⚽", sets: false), SportType(id: "other", name: "其他", ico: "✨", sets: true),
     ]
     static let settingsDefaults: JSON = ["goalMin": 150, "restSec": 90, "serverUrl": "", "apiKey": "", "splitScheme": "ppl", "customEx": [], "bodyWeight": 0,
-        "soundOn": true, "sound": "beep", "volume": 80, "soundRepeat": 2, "preWarn": true, "loudSilent": false, "theme": "system", "fillMode": "progress",
+        "soundOn": true, "sound": "beep", "volume": 80, "soundRepeat": 2, "preWarn": true, "loudSilent": false, "voice": false, "theme": "system", "fillMode": "progress",
         "partners": 1, "showGaps": true, "hourFrame": true, "types": ["strength"]]
     static let RPE_LABEL = ["", "很轻松", "很轻松", "轻松", "轻松", "中等", "中等", "吃力", "吃力", "非常吃力", "极限"]
 

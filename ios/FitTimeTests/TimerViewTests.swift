@@ -75,21 +75,24 @@ final class TimerViewTests: XCTestCase {
         let all = try shots()
         let f = { (i: Int) in TimerFace.make(all[i].s, info: all[i].info, plan: self.plan(all[i].s), now: all[i].now) }
         XCTAssertEqual([f(0).top, f(0).main?.title], ["还没开始", "开始训练"])
-        XCTAssertEqual([f(1).top, f(1).big, f(1).main?.title], ["准备第 1 组", "03:10", "开始第 1 组"])
+        XCTAssertEqual([f(1).top, f(1).big, f(1).main?.title], ["第 1 组", "03:10", "开始第 1 组"]); XCTAssertTrue(f(1).bigNo)
         XCTAssertEqual([f(2).top, f(2).big, f(2).main?.title, f(2).weight, f(2).reps], ["第 1 组", "00:41", "做完，记一组", "60 kg", "8 次"])
         XCTAssertEqual(f(2).ring, .blue)
         XCTAssertEqual([f(3).top, f(3).exName, f(3).side, f(3).main?.title], ["第 1 组", "单臂哑铃划船", "左边", "换右边"]); XCTAssertEqual(f(3).ring, .purple)
         XCTAssertEqual(f(2).side, "", "不分左右：没有左右那行")
         // 45 秒记的第 1 组，休息 90 + 多加 30 秒，第 100 秒：还剩 65 秒
-        XCTAssertEqual([f(4).top, f(4).big, f(4).bottom, f(4).cardTitle, f(4).main?.title], ["休息还剩", "01:05", "共 02:00", "下一组：杠铃卧推", "开始第 2 组"])
+        XCTAssertEqual([f(4).top, f(4).big, f(4).bottom, f(4).cardTitle, f(4).main?.title], ["第 2 组", "01:05", "休息还剩 · 共 02:00", "下一组：杠铃卧推", "开始第 2 组"])
+        // 2.23：第几组是大字；卡片里计划几组就几格
+        XCTAssertTrue(f(4).bigNo && f(2).bigNo); XCTAssertFalse(f(6).bigNo || f(7).bigNo || f(8).bigNo || f(0).bigNo, "暂停、做完、跑步、没开始：还是小字写状态")
+        XCTAssertEqual(f(4).segDone, 1); XCTAssertGreaterThan(f(4).segOf, 1); XCTAssertEqual(f(8).segOf, 0)
         XCTAssertTrue(f(4).adds); XCTAssertEqual(f(4).link?.title, "忘了点开始？直接记一组")
-        XCTAssertEqual([f(5).top, f(5).big], ["休息够了", "+00:15"]); XCTAssertEqual(f(5).ring, .green); XCTAssertEqual(f(5).bigTint, .green)
+        XCTAssertEqual([f(5).top, f(5).big, f(5).bottom], ["第 3 组", "+00:15", "休息够了"]); XCTAssertEqual(f(5).ring, .green); XCTAssertEqual(f(5).bigTint, .green)
         XCTAssertEqual([f(6).top, f(6).main?.title], ["已暂停", "继续"]); XCTAssertFalse(f(6).subtitle.contains("暂停"), f(6).subtitle); XCTAssertEqual(f(6).row.map { $0.title }, ["结束"])
         XCTAssertEqual([f(7).top, f(7).main?.title, f(7).cardTitle], ["计划做完了", "结束训练", "今天的计划做完了"])
         XCTAssertEqual(f(7).row.map { $0.title }, ["再练一组", "暂停"])
         XCTAssertEqual([f(8).top, f(8).main?.title, f(8).cardTitle], ["第 2 圈", "记一圈", "🏃 跑步"])
         XCTAssertEqual(f(8).footRight, "全部圈 ›"); XCTAssertNil(f(8).weight)
-        XCTAssertEqual([f(9).top, f(9).main?.title], ["休息还剩", "开始第 2 组"])
+        XCTAssertEqual([f(9).top, f(9).main?.title], ["第 2 组", "开始第 2 组"])
         XCTAssertEqual(f(4).footLeft, "计划 0 / 3 · 还要约 30 分钟 ›")
         XCTAssertEqual(TimerFace.clock(3723), "1:02:03"); XCTAssertEqual(TimerFace.est(3900), "1 小时 5 分")
         // 内圈（和网页专注模式一样）：有计划 = 1 − 已练 ÷（已练 + 预计还要）；全做完没了；没计划 = 这一小时还剩多少；设置里关了不画
@@ -98,11 +101,28 @@ final class TimerViewTests: XCTestCase {
         XCTAssertEqual(f(7).inner, 0); XCTAssertEqual(f(7).innerText, "计划全部完成 🏁")
         XCTAssertEqual(f(8).inner ?? -1, 1 - 410.0 / 3600, accuracy: 0.001); XCTAssertEqual(f(8).innerText, "")
         XCTAssertNil(f(0).inner, "还没开始：没有内圈")
+        // 2.23 手机的矩形：左上、右上、左下；「预计还要」单独（矩形右下角 / 专注模式顶上）
+        XCTAssertEqual([f(0).no, f(0).right], ["今天：推（胸、肩）", "还没开始"]); XCTAssertNil(f(0).noTint)
+        XCTAssertEqual([f(1).no, f(1).right, f(1).left], ["第 1 组", "准备开始", "总时长"])
+        XCTAssertEqual([f(2).no, f(2).right, f(2).left, f(2).bottom], ["第 1 组", "杠铃卧推", "", ""], "第一组没有上组可比：空着，不写「这一组」")
+        XCTAssertEqual([f(3).right, f(3).side], ["单臂哑铃划船", "左边"])
+        XCTAssertEqual([f(4).no, f(4).right, f(4).left], ["第 2 组", "休息还剩", "共 02:00"]); XCTAssertEqual(f(4).noTint, .blue)
+        XCTAssertEqual([f(5).right, f(5).left], ["休息够了", "共 01:00"])
+        XCTAssertEqual(f(6).no, "已暂停"); XCTAssertEqual(f(6).noTint, .orange); XCTAssertTrue(f(6).right.hasPrefix("第 "))
+        XCTAssertEqual(f(7).noTint, .green); XCTAssertEqual(f(7).left, "总时长")
+        XCTAssertEqual(FocusView.estParts("预计还要 1 小时 25 分").1, "1 小时 25 分")
+        XCTAssertEqual(FocusView.estParts("计划全部完成 🏁").0, "计划"); XCTAssertEqual(FocusView.estParts("计划全部完成 🏁").1, "全部完成 🏁")
+        XCTAssertTrue(TimerView.roomy(CGSize(width: 820, height: 1080))); XCTAssertFalse(TimerView.roomy(CGSize(width: 852, height: 330)))
+        let box = RingArc.V.rectPath(CGRect(x: 0, y: 0, width: 360, height: 178), inset: 4, corner: 24)
+        let bb = box?.boundingBox ?? .zero
+        for (a, b) in [(bb.minX, 4), (bb.minY, 4), (bb.width, 352), (bb.height, 170)] as [(CGFloat, CGFloat)] { XCTAssertEqual(a, b, accuracy: 0.01, "边框画在矩形里面，不出边") }
+        // 组间休息时矩形约 155 高：大时间照样居中（小一号），真放不下才和第几组排一行
+        XCTAssertFalse(TimerRect.isCompact(155)); XCTAssertTrue(TimerRect.isCompact(120)); XCTAssertEqual(TimerRect.timeSize(178), 62); XCTAssertEqual(TimerRect.timeSize(155), 53.3, accuracy: 0.1)
         var off = all[4].info; off.hf = false
         XCTAssertNil(TimerFace.make(all[4].s, info: off, plan: plan(all[4].s), now: all[4].now).inner)
         // 休息最后 10 秒：外圈变红、不再渐变
         let last = TimerFace.make(all[4].s, info: all[4].info, plan: plan(all[4].s), now: all[4].now.addingTimeInterval(58))
-        XCTAssertEqual([last.top, last.big], ["休息还剩", "00:07"]); XCTAssertEqual(last.ring, .red); XCTAssertNil(last.hue)
+        XCTAssertEqual([last.top, last.big], ["第 2 组", "00:07"]); XCTAssertEqual(last.ring, .red); XCTAssertNil(last.hue)
     }
 
     /// 整页截图：SNAP_DIR 没设就跳过（只在云上测试时截）
@@ -135,7 +155,7 @@ final class TimerViewTests: XCTestCase {
         // 面板、专注模式：单独画
         let (_, st) = try walk(0)
         let t0 = Date(timeIntervalSince1970: 1_765_000_000)
-        let info = TimerInfo(title: "推（胸、肩）", ico: "🏋️", est: 1800, ws: 2.5)
+        let info = TimerInfo(title: "推（胸、肩）", ico: "🏋️", est: 5100, ws: 2.5) // 「1 小时 25 分」：最长的写法也要放得下
         let views: [(String, OfflineSession?, Double, Bool, (TimerModel) -> AnyView)] = [
             ("12-计划面板", st[60], 100, false, { AnyView(PlanSheet(m: $0)) }),
             ("13-全部组", st[720], 760, false, { AnyView(SetsSheet(m: $0)) }),

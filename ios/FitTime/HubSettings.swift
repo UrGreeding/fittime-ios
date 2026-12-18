@@ -3,7 +3,7 @@ import UIKit
 /// 设置页（照网页 index.html 的设置 + app.js 的处理）：一级 = 训练、休息提醒、外观、Apple 健康直接改，
 /// 云端同步 / 账号和成员 / 日常记 / 数据 点进二级
 extension Hub {
-    static let SOUNDS: [(String, String)] = [("beep", "嘀嘀"), ("digital", "电子表"), ("alarm", "闹铃"), ("whistle", "哨声"), ("boxing", "拳击铃"), ("bell", "铃声"), ("chime", "叮咚"), ("rise", "上行音阶")]
+    static var SOUNDS: [(String, String)] { Sound.names.map { ($0.id, $0.name) } }
     static let FILL_HINT = ["plan": "保持：填计划里的次数和重量（没设重量就用上次的），不给加量建议。适合维持期、恢复期",
         "reps": "加次数：重量不动（照上次的），上次每组都做满就多 1 次（计时动作多 5 秒）；次数到上限再提示多做一组、放慢或少休息。适合在家、器械不够重",
         "progress": "加重量：上次每组都做满了就自动加一档重量，自重动作多 1 次，计时动作多 5 秒。适合健身房"]
@@ -65,6 +65,7 @@ extension Hub {
         case "sync":
             if s.b("localOnly") { return "只在本机记录（点开登录）" }
             let host = ft.serverBase(real: true).replacingOccurrences(of: "^https?://", with: "", options: .regularExpression)
+            if host.isEmpty { return "没填服务器，只在本机记录" }
             let last = ft.syncState.d("lastOk")
             return "\(host) · \(ft.acctText(me: ft.me))" + (last > 0 ? " · 上次同步 \(Fmt.hm(last))" : "")
         case "acct":
@@ -112,6 +113,7 @@ extension Hub {
                     ui.tog("s.hour", s["hourFrame"].bool != false) { [self] on in setS("hourFrame", .bool(on)) }),
             NUI.row("计划里显示动作之间的休息", "还没开始训练时，两个动作之间显示换动作要休息多久",
                     ui.tog("s.gaps", s["showGaps"].bool != false) { [self] on in setS("showGaps", .bool(on)) }),
+                NUI.row("语音播报", "开始一组、换左右、换动作、休息够了时说一声", ui.tog("s.voice", s.b("voice")) { [self] on in setS("voice", .bool(on)); if on { Speech.say("语音播报已打开", volume: s.d("volume"), loud: s.b("loudSilent")) } else { Speech.stop() } }),
             NUI.nav("cycles", "周期和我存的计划", secSummary("cycles")),
             NUI.nav("exkind", "动作", secSummary("exkind")),
             NUI.nav("types", "运动类型", secSummary("types")),
@@ -207,7 +209,7 @@ extension Hub {
                 setS("volume", .num(v)); play("done", test: true) }),
             NUI.row("还剩 10 秒先响一声", "同时短震一下", ui.tog("a.pre", s.b("preWarn")) { [self] v in setS("preWarn", .bool(v)) }),
             NUI.line([ui.btn("a.test", "🔔 试听到点") { [self] in play("done", test: true) }, ui.btn("a.testpre", "试听预告") { [self] in play("pre", test: true) }]),
-            NUI.p("锁屏提醒：已开启。锁屏或切到别的 App 时，休息到点 App 弹通知、响一声（第一次要允许通知）", "m"),
+            NUI.p("锁屏提醒：已开启。锁屏或切到别的 App 时，休息到点 App 弹通知，用上面选的提示音（第一次要允许通知）。手机静音时通知不出声，这是系统的规定", "m"),
         ]
     }
 
@@ -244,7 +246,7 @@ extension Hub {
     // MARK: 云端同步、登录
 
     private func syncNodes() -> [MNode] {
-        let url = s.b("localOnly") ? "只在本机记录（不连服务器，点「登录」就连上）" : s.s("serverUrl").nilIfEmpty ?? "App 装机时设的服务器（\(ft.defaultServer().replacingOccurrences(of: "^https?://", with: "", options: .regularExpression))）"
+        let url = s.b("localOnly") ? "只在本机记录（不连服务器，点「登录」就连上）" : s.s("serverUrl").nilIfEmpty ?? "还没填，记录只在这台手机上"
         let key = s.s("apiKey")
         let token = ft.me?["token"].bool ?? key.hasPrefix("ft_")
         var row2 = [ui.btn("y.login", !key.isEmpty || ft.me != nil ? "换个账号" : "登录") { [self] in openLogin(invite: false) }]
@@ -266,7 +268,7 @@ extension Hub {
         open(did) { [self] in
             let hasKey = !s.s("apiKey").isEmpty
             var ns: [MNode] = [
-                NUI.row("服务器地址", "留空则使用 App 装机时设的服务器（\(ft.defaultServer())）", ui.txt("y.url", url, ph: "例如 http://服务器地址:3023", kb: "url", input: { url = $0 }) { url = $0 }),
+                NUI.row("服务器地址", "你自己的 FitTime 服务器；不填就只在本机记录", ui.txt("y.url", url, ph: "例如 http://服务器地址:3023", kb: "url", input: { url = $0 }) { url = $0 }),
                 NUI.row("访问密钥", "管理员用，服务器设置了 API_KEY 时填写；成员点「登录」用名字和密码" + (hasKey ? "。为了安全，已保存的密钥不会显示出来" : ""),
                         ui.txt("y.key", key, ph: hasKey ? "已设置，不改就留空" : "", sec: true, kb: "password", input: { key = $0 }) { key = $0 }),
             ]

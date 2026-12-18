@@ -96,6 +96,30 @@ final class CoreParityTests: XCTestCase {
         cmp("\(name).cyc", w, mine)
     }
 
+    /// 2.23：21 种提示音的名字、音符和网页一样，每种都能合成
+    func testSounds() throws {
+        let web = try fixture()["sounds"].obj ?? [:]
+        XCTAssertEqual(web.count, 21)
+        XCTAssertEqual(Set(Sound.names.map { $0.id }), Set(web.keys))
+        for (id, name) in Sound.names {
+            let w = web[id] ?? .null
+            XCTAssertEqual(w.s("name"), name)
+            for pre in [false, true] {
+                let a = w[pre ? "pre" : "done"].arr ?? [], b = Sound.tones(id, pre: pre)
+                XCTAssertEqual(a.count, b.count, "\(id) \(pre)")
+                for (x, y) in zip(a, b) {
+                    let v = x.arr ?? []
+                    let n = { (i: Int) in i < v.count ? (v[i].num ?? 0) : 0 }
+                    XCTAssertEqual(v[3].str, y.w, id)
+                    for (p, q) in [(n(0), y.t), (n(1), y.f), (n(2), y.d), (n(4), y.v), (n(5), y.to)] { XCTAssertEqual(p, q, accuracy: 1e-6, "\(id) \(pre)") }
+                }
+                let d = Sound.render(id, pre: pre, volume: 80, repeat: 1, rate: 8000)
+                XCTAssertTrue((0.3...1).contains(d.map { abs($0) }.max() ?? 0), id)
+            }
+            XCTAssertLessThan(Sound.render(id, pre: false, volume: 80, repeat: 3, rate: 8000).count, 8000 * 30, "通知的声音最长 30 秒")
+        }
+    }
+
     func testIdle() throws {
         let f = try fixture()
         diffs = []
@@ -125,4 +149,23 @@ final class CoreParityTests: XCTestCase {
         XCTAssert(diffs.isEmpty, "和网页不一样的 \(diffs.count) 处： " + diffs.prefix(80).joined(separator: " ¦ "))
     }
 
+    /// 2.23 去掉默认服务器地址：以前用默认地址同步过的，更新后把地址填进设置；新装的、只在本机记录的不填
+    @MainActor
+    func testKeepOldServer() {
+        func make(_ seed: (KV) -> Void) -> FT {
+            let kv = KV(dir: FileManager.default.temporaryDirectory.appendingPathComponent("ft-srv-" + UUID().uuidString)); seed(kv)
+            return FT(kv: kv)
+        }
+        let old = "http://192.0.2.1:3023"
+        let used = make { $0.set(Key.sync, ["lastOk": 5]) }; used.keepOldServer(old)
+        XCTAssertEqual(used.serverBase(), old, "同步过：地址留着")
+        used.settings["serverUrl"] = ""; used.keepOldServer(old)
+        XCTAssertEqual(used.serverBase(), "", "只做一次，以后自己清空就是空的")
+        let fresh = make { _ in }; fresh.keepOldServer(old)
+        XCTAssertEqual(fresh.serverBase(real: true), "", "新装的没有默认地址")
+        let local = make { $0.set(Key.settings, ["localOnly": true]); $0.set(Key.sync, ["lastOk": 5]) }; local.keepOldServer(old)
+        XCTAssertEqual(local.serverBase(real: true), "")
+        let own = make { $0.set(Key.settings, ["serverUrl": "http://192.0.2.9:1"]); $0.set(Key.sync, ["lastOk": 5]) }; own.keepOldServer(old)
+        XCTAssertEqual(own.serverBase(), "http://192.0.2.9:1", "自己填过的不动")
+    }
 }

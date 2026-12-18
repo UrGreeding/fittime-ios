@@ -45,7 +45,6 @@ final class Hub: NSObject {
     func start() {
         guard !started else { return }
         started = true
-        ft.defaultServer = { Native.server.absoluteString }
         ft.onToast = { [weak self] s in self?.toast(s) }
         ft.onPlanDone = { [weak self] in self?.planDone = true }
         ft.onMyTurn = { [weak self] prev in self?.myTurn(prev) }
@@ -61,7 +60,7 @@ final class Hub: NSObject {
         if WebDataMigration.needed {
             // 第一次打开不带网页的版本：把以前网页存在手机里的记录、设置、进行中的训练搬过来
             let m = WebDataMigration()
-            m.run(origins: [Native.server]) { [weak self] n in
+            m.run(origins: Native.oldServer.map { [$0] } ?? []) { [weak self] n in
                 withExtendedLifetime(m) {}
                 self?.ft.reload()
                 if n > 0 { self?.toast("已把以前的记录和设置搬到新版里") }
@@ -71,6 +70,7 @@ final class Hub: NSObject {
     }
 
     private func boot() {
+        ft.keepOldServer(Native.oldServer?.absoluteString)
         HealthSync.shared.message(["on": ft.settings.b("health"), "hello": true])
         ft.netStart()
         Task {
@@ -184,6 +184,8 @@ final class Hub: NSObject {
         case .act(let a):
             if app.tap(a) {
                 if case .lap = a { UIImpactFeedbackGenerator(style: .medium).impactOccurred() } else { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+                if case .setstart = a, let s = app.session { saidEx = s.head?.ex; say(VoiceText.set(s)) } // 2.23 语音播报
+                if case .side = a { say(VoiceText.side) }
             }
         case .bump(let weight, let up):
             if let a = app.session?.bump(weight: weight, up: up, ws: root?.model.info.ws ?? 2.5), app.tap(a) { UISelectionFeedbackGenerator().selectionChanged() }
@@ -392,17 +394,37 @@ final class Hub: NSObject {
         guard UIApplication.shared.applicationState == .active else { return }
         if let k = ft.alertTick() {
             if k == "pre" { play("pre"); UIImpactFeedbackGenerator(style: .heavy).impactOccurred() }
-            else { play("done"); AudioServicesPlaySystemSound(kSystemSoundID_Vibrate) }
+            else {
+                let len = play("done"); AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
+                if let s = app.session, s.started { say(VoiceText.rest(s), after: len > 0 ? len + 0.4 : 0) }
+            }
         }
+        sayExChange()
         keepAwake()
     }
 
-    /// 放提示音（设置里关了就只震动）。kind = done / pre；test = 设置里试听（不管开关）
-    func play(_ kind: String, test: Bool = false, sound: String? = nil) {
+    // MARK: 语音播报（2.23，设置 → 训练，默认关）：只在 App 开着时说
+    private var saidEx: String?
+    private func say(_ text: String, after: Double = 0) {
         let s = ft.settings
-        guard test || s.b("soundOn") else { return }
+        guard s.b("voice"), !ft.viewing() else { return }
+        Speech.say(text, volume: s.d("volume"), loud: s.b("loudSilent"), after: after)
+    }
+    /// 动作换了没有（自动换、自己换都算）：连着换几个只说最后一个；刚打开 App、刚开始训练时不说
+    private func sayExChange() {
+        guard let s = app.session, s.started, s.strength, s.ro != true, let ex = s.head?.ex else { saidEx = nil; return }
+        if saidEx == ex { return }
+        let first = saidEx == nil; saidEx = ex
+        if !first { say(VoiceText.ex(s), after: 0.4) }
+    }
+
+    /// 放提示音（设置里关了就只震动）。kind = done / pre；test = 设置里试听（不管开关）
+    @discardableResult
+    func play(_ kind: String, test: Bool = false, sound: String? = nil) -> Double {
+        let s = ft.settings
+        guard test || s.b("soundOn") else { return 0 }
         let data = ft.soundData(sound, pre: kind == "pre")
-        Beep.play(data.base64EncodedString(), loud: s.b("loudSilent"))
+        return Beep.play(data.base64EncodedString(), loud: s.b("loudSilent"))
     }
 
     private func keepAwake() {

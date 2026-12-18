@@ -137,21 +137,28 @@ struct TimerView: View {
             if g.size.width > g.size.height && g.size.width >= 600 {
                 wide(f, g.size)
             } else {
-                tall(f).frame(maxWidth: 640).frame(maxWidth: .infinity)
+                tall(f, rect: !Self.roomy(g.size)).frame(maxWidth: 640).frame(maxWidth: .infinity)
             }
         }
     }
 
+    /// 2.23：平板地方够，还是圆环；手机用矩形（圆一被挤小，里面的字就看不清、压到圈上）
+    static func roomy(_ s: CGSize) -> Bool { min(s.width, s.height) >= 600 }
+
     private func wide(_ f: TimerFace, _ size: CGSize) -> some View {
         let short = size.height < 500 // iPhone 横屏：顶上一行小标题
+        let rect = !Self.roomy(size)
         let side = min(460, max(320, size.width * 0.44))
         return VStack(spacing: 0) {
-            header(f, compact: short)
+            header(f, compact: short, rect: rect)
             HStack(alignment: .center, spacing: short ? 20 : 32) {
                 VStack(spacing: 10) {
                     GeometryReader { r in
-                        TimerRing(f: f, size: max(120, min(r.size.width - 8, r.size.height - 8, short ? 300 : 520)))
-                            .frame(width: r.size.width, height: r.size.height)
+                        Group {
+                            if rect { TimerRect(f: f, height: min(r.size.height, TimerRect.full + 18)) }
+                            else { TimerRing(f: f, size: max(120, min(r.size.width - 8, r.size.height - 8, 520))) }
+                        }
+                        .frame(width: r.size.width, height: r.size.height)
                     }
                     .contentShape(Rectangle())
                     .onTapGesture { if m.editing { m.endEditing() } }
@@ -196,37 +203,49 @@ struct TimerView: View {
         foot(f).padding(.top, 10)
     }
 
-    @ViewBuilder private func tall(_ f: TimerFace) -> some View {
+    @ViewBuilder private func tall(_ f: TimerFace, rect: Bool) -> some View {
         VStack(spacing: 0) {
-            header(f)
+            header(f, rect: rect)
             if !m.info.auth.isEmpty && m.session?.started != true { authBanner.padding(.top, 8) }
-            GeometryReader { g in
-                TimerRing(f: f, size: max(120, min(ringSize(f), g.size.height - 20)))
-                    .frame(width: g.size.width, height: g.size.height)
+            if rect {
+                // 矩形固定在标题下面，空白留在卡片和按钮中间：开始、休息、换动作时不上下跳。东西多放不下时矩形收成两行
+                GeometryReader { g in TimerRect(f: f, height: g.size.height) }
+                    .frame(minHeight: TimerRect.small, maxHeight: TimerRect.full)
+                    .layoutPriority(1)
+                    .contentShape(Rectangle())
+                    .onTapGesture { if m.editing { m.endEditing() } }
+                    .padding(.top, 10).padding(.bottom, 10)
+            } else {
+                GeometryReader { g in
+                    TimerRing(f: f, size: max(120, min(ringSize(f), g.size.height - 20)))
+                        .frame(width: g.size.width, height: g.size.height)
+                }
+                .frame(minHeight: 140)
+                .contentShape(Rectangle())
+                .onTapGesture { if m.editing { m.endEditing() } } // 点圆环那块也收键盘
             }
-            .frame(minHeight: 140)
-            .contentShape(Rectangle())
-            .onTapGesture { if m.editing { m.endEditing() } } // 点圆环那块也收键盘
             if !f.roomLine.isEmpty { roomStrip(f).padding(.bottom, 10) }
-            if m.session?.started == true { card(f) } else { StartCard(m: m, f: f) }
-            buttons(f)
+            Group { if m.session?.started == true { card(f) } else { StartCard(m: m, f: f) } }.fixedSize(horizontal: false, vertical: true)
+            if rect { Spacer(minLength: 0) }
+            VStack(spacing: 0) { buttons(f) }.fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 10)
     }
 
-    private func header(_ f: TimerFace, compact: Bool = false) -> some View {
-        HStack(alignment: compact ? .center : .top) {
+    private func header(_ f: TimerFace, compact: Bool = false, rect: Bool = false) -> some View {
+        let inRect = rect && m.session?.started != true // 还没开始：今天练什么、今日 / 本周 / 连续都在矩形里，标题下面不重复
+        return HStack(alignment: compact ? .center : .top) {
             if compact { // iPhone 横屏：标题和副标题一行，省出高度给圆环
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text("训练").font(.title2.bold())
-                    Text([f.subtitle, f.sum].filter { !$0.isEmpty }.joined(separator: " · ")).font(.subheadline).foregroundColor(.secondary).lineLimit(1).minimumScaleFactor(0.8).monospacedDigit()
+                    Text(inRect ? "" : [f.subtitle, f.sum].filter { !$0.isEmpty }.joined(separator: " · ")).font(.subheadline).foregroundColor(.secondary).lineLimit(1).minimumScaleFactor(0.8).monospacedDigit()
                 }
             } else {
             VStack(alignment: .leading, spacing: 2) {
                 Text("训练").font(.largeTitle.bold())
-                Text(f.subtitle).font(.subheadline).foregroundColor(.secondary).lineLimit(1).monospacedDigit()
-                if !f.sum.isEmpty { Text(f.sum).font(.footnote).foregroundColor(.secondary).lineLimit(1).minimumScaleFactor(0.8).monospacedDigit() }
+                if !inRect { Text(f.subtitle).font(.subheadline).foregroundColor(.secondary).lineLimit(1).monospacedDigit() }
+                if !f.sum.isEmpty && !rect { Text(f.sum).font(.footnote).foregroundColor(.secondary).lineLimit(1).minimumScaleFactor(0.8).monospacedDigit() }
             }
             }
             Spacer()
@@ -337,6 +356,7 @@ struct TimerView: View {
                 Spacer()
                 Text(f.cardCount).font(.subheadline).foregroundColor(.secondary).monospacedDigit()
             }
+            if f.segOf > 0 { SetSegs(done: f.segDone, of: f.segOf) }
             if let w = f.weight, let r = f.reps {
                 HStack(spacing: 10) {
                     WeightStepper(m: m, value: w, weight: true)
@@ -375,7 +395,106 @@ struct TimerView: View {
     }
 }
 
+/// 2.23 正在第几组：计划几组就几格，做完绿、现在蓝（高一点）、没做灰
+struct SetSegs: View {
+    let done: Int, of: Int
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(0..<of, id: \.self) { i in
+                Capsule().fill(i < done ? Color.green : i == done ? Color(.systemBlue) : Color(.systemGray4)).frame(height: i == done ? 10 : 6)
+            }
+        }
+        .frame(height: 10)
+        .accessibilityHidden(true)
+    }
+}
+
 enum TimerSheet: String, Identifiable { case plan, sets, room; var id: String { rawValue } }
+
+/// 2.23 手机计时页的矩形（和手机网页一样）：边框 = 这一组 / 这次休息，里面细线 = 整个训练还剩多少
+struct TimerRect: View {
+    static let full: CGFloat = 178, small: CGFloat = 104
+    let f: TimerFace
+    let height: CGFloat
+    /// 矮到居中的大时间放不下：第几组和时间放一行。休息时按钮多一排，矩形约 155 高，时间小一号照样居中
+    static func isCompact(_ h: CGFloat) -> Bool { h < 140 }
+    static func timeSize(_ h: CGFloat) -> CGFloat { isCompact(h) ? 38 : min(62, (h - 91) / 1.2) }
+    private var compact: Bool { Self.isCompact(height) }
+    @Environment(\.colorScheme) private var scheme
+
+    private var started: Bool { f.noTint != nil }
+    private var line: CGFloat { 8 }
+    private var bigColor: Color { f.bigTint?.color ?? (f.ring == .red ? .red : f.ring == .orange ? f.ring.color : .primary) }
+
+    private var no: some View {
+        Text(f.no).font(.system(size: compact ? 22 : 25, weight: .heavy)).foregroundColor(f.noTint?.color ?? .primary).lineLimit(1).minimumScaleFactor(0.6).layoutPriority(1)
+    }
+    private var right: some View {
+        HStack(spacing: 6) {
+            Text(f.right).font(.system(size: compact ? 14 : 16, weight: .semibold)).foregroundColor(started ? .primary : .secondary)
+                .multilineTextAlignment(compact ? .leading : .trailing).lineLimit(2).minimumScaleFactor(0.75)
+            if !f.side.isEmpty { SideTag(text: f.side, size: 13) }
+        }
+    }
+    private var time: some View {
+        Text(f.big).font(.system(size: Self.timeSize(height), weight: .bold, design: .rounded)).monospacedDigit().foregroundColor(bigColor)
+            .opacity(f.dim ? 0.45 : 1).lineLimit(1).minimumScaleFactor(0.5)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if compact {
+                HStack(spacing: 10) { no; right; Spacer(minLength: 0); time.layoutPriority(1) }
+            } else {
+                HStack(spacing: 10) { no; Spacer(minLength: 0); right }.frame(minHeight: 30)
+                Spacer(minLength: 0)
+                time
+            }
+            Spacer(minLength: 0)
+            if let i = f.inner {
+                // 走得慢：不加动画，省电
+                GeometryReader { g in
+                    Capsule().fill(Color(.systemGray5))
+                    Capsule().fill(TimerRing.allColor(scheme)).frame(width: g.size.width * CGFloat(max(0, min(1, i))))
+                }
+                .frame(height: 5).padding(.bottom, 6)
+            }
+            HStack(spacing: 8) {
+                if started {
+                    Text(f.left).foregroundColor(.secondary)
+                    Spacer(minLength: 0)
+                    Text(f.innerText).foregroundColor(TimerRing.allColor(scheme))
+                } else {
+                    ForEach(Array(f.sums.enumerated()), id: \.offset) { i, t in
+                        if i > 0 { Spacer(minLength: 0) }
+                        Text(t).foregroundColor(.secondary)
+                    }
+                }
+            }
+            .font(.system(size: 14)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75).frame(minHeight: 17)
+        }
+        .padding(.horizontal, 22).padding(.top, compact ? 14 : 17).padding(.bottom, compact ? 14 : 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity).frame(height: height)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 24, style: .circular))
+        .overlay {
+            ZStack {
+                RoundedRectangle(cornerRadius: 24, style: .circular).strokeBorder(Color(.systemGray5), lineWidth: line)
+                RingArc(from: f.progress, to: f.ringTo, key: f.key, color: UIColor(TimerRing.outer(f, scheme)), width: line, corner: 24)
+            }
+            .allowsHitTesting(false)
+        }
+    }
+}
+
+/// 左边 / 右边：紫色标签
+struct SideTag: View {
+    let text: String, size: CGFloat
+    var body: some View {
+        Text(text).font(.system(size: size, weight: .bold)).foregroundColor(.white).lineLimit(1).fixedSize()
+            .padding(.horizontal, size * 0.6).padding(.vertical, size * 0.18)
+            .background(Color(red: 0x8b / 255, green: 0x45 / 255, blue: 0xc9 / 255), in: Capsule())
+    }
+}
 
 /// 圆环 + 中间三行字
 struct TimerRing: View {
@@ -384,11 +503,13 @@ struct TimerRing: View {
     @Environment(\.colorScheme) private var scheme
 
     /// 外圈颜色：休息倒数时跟着剩下的比例 青 → 黄 → 橙（网页 restHue：hsl(25 + 165 × 剩下, 85%, 55%)，浅色时调深）
-    private var outer: Color {
+    private var outer: Color { Self.outer(f, scheme) }
+    static func outer(_ f: TimerFace, _ scheme: ColorScheme) -> Color {
         guard let h = f.hue else { return f.ring.color }
         return Color(hue: (25 + 165 * max(0, min(1, h))) / 360, saturation: scheme == .light ? 0.9 : 0.75, brightness: scheme == .light ? 0.6 : 0.93)
     }
-    private var innerColor: Color { scheme == .light ? Color(red: 0x7c / 255, green: 0x5c / 255, blue: 0xdb / 255) : Color(red: 0xa7 / 255, green: 0x8b / 255, blue: 0xfa / 255) }
+    private var innerColor: Color { Self.allColor(scheme) }
+    static func allColor(_ scheme: ColorScheme) -> Color { scheme == .light ? Color(red: 0x7c / 255, green: 0x5c / 255, blue: 0xdb / 255) : Color(red: 0xa7 / 255, green: 0x8b / 255, blue: 0xfa / 255) }
 
     var body: some View {
         let line = size * 0.055, big = size * 0.235
@@ -414,21 +535,28 @@ struct TimerRing: View {
                 .frame(width: innerSize, height: innerSize)
             }
             VStack(spacing: 3) {
-                Text(f.top).font(.system(size: size * 0.064)).foregroundColor(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                // 2.23：第几组写大号粗体蓝字（放不下自动缩，不超出圆环）；暂停、一起练等别人时还是写状态（小灰字）
+                Text(f.top).font(.system(size: size * (f.bigNo ? 0.1 : 0.064), weight: f.bigNo ? .heavy : .regular))
+                    .foregroundColor(f.bigNo ? Color(.systemBlue) : .secondary).lineLimit(1).minimumScaleFactor(0.6)
+                    .frame(maxWidth: size * 0.5)
                 // 2.21：动作名单独一行（分左右的「左边 / 右边」跟在后面）；名字长就缩小，最多两行，不截断
                 if !f.exName.isEmpty || !f.side.isEmpty {
-                    (Text(f.exName).foregroundColor(.primary) + Text(f.side.isEmpty ? "" : (f.exName.isEmpty ? "" : " · ") + f.side).foregroundColor(f.ring.color))
-                        .font(.system(size: size * 0.062, weight: .semibold)).multilineTextAlignment(.center)
-                        .lineLimit(2).minimumScaleFactor(0.6)
+                    HStack(alignment: .center, spacing: size * 0.02) {
+                        if !f.exName.isEmpty {
+                            Text(f.exName).font(.system(size: size * 0.062, weight: .semibold)).multilineTextAlignment(.center)
+                                .lineLimit(2).minimumScaleFactor(0.6)
+                        }
+                        if !f.side.isEmpty { // 2.23：左边 / 右边是紫色标签（和网页一样），和动作名上下居中
+                            SideTag(text: f.side, size: size * 0.05)
+                        }
+                    }
                 }
                 Text(f.big)
                     .font(.system(size: big, weight: .bold, design: .rounded)).monospacedDigit()
                     .foregroundColor(f.bigTint?.color ?? (f.ring == .red ? Color.red : f.ring == .orange && !f.dim ? f.ring.color : f.ring != .gray && size > 260 ? Color.green : .primary))
                     .opacity(f.dim ? 0.45 : 1).lineLimit(1).minimumScaleFactor(0.5)
-                Text(f.bottom).font(.system(size: size * 0.052)).foregroundColor(.secondary).monospacedDigit().lineLimit(1)
-                if hasInner && !f.innerText.isEmpty {
-                    Text(f.innerText).font(.system(size: size * 0.048)).foregroundColor(innerColor).lineLimit(1).minimumScaleFactor(0.7)
-                }
+                // 2.23：「预计还要」挪到圆外：圆里越往下越窄，「1 小时 25 分」会压到圈上。没有上组可比时空着一行，大数字位置不动
+                Text(f.bottom.isEmpty ? " " : f.bottom).font(.system(size: size * 0.052)).foregroundColor(.secondary).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
             }
             .padding(.horizontal, size * (hasInner ? 0.17 : 0.13))
         }
@@ -825,6 +953,7 @@ struct FocusView: View {
     @ObservedObject var m: TimerModel
     var close: () -> Void = {}
     var onSize: (CGSize) -> Void = { _ in } // 转屏：告诉计时页（横屏自动专注、转回竖屏退出）
+    @Environment(\.colorScheme) private var scheme
     @State private var editing = false // 点「这组 60 kg × 8」：小面板里 − ＋ 改重量次数（2.12）
     var body: some View {
         GeometryReader { geo in
@@ -877,10 +1006,32 @@ struct FocusView: View {
         }
     }
     private func total(_ f: TimerFace, _ now: Date, small: Bool) -> some View {
-        VStack(spacing: 0) {
-            Text("总时长").font(small ? .caption : .subheadline).foregroundColor(.secondary)
-            Text(TimerFace.clock(m.session?.sec(m.fixedNow ?? now) ?? 0)).font(.system(size: small ? 26 : 34, weight: .bold)).monospacedDigit()
+        HStack(alignment: .top, spacing: small ? 28 : 40) {
+            VStack(spacing: 0) {
+                Text("总时长").font(small ? .caption : .subheadline).foregroundColor(.secondary)
+                Text(TimerFace.clock(m.session?.sec(m.fixedNow ?? now) ?? 0)).font(.system(size: small ? 26 : 34, weight: .bold)).monospacedDigit()
+            }
+            if !f.innerText.isEmpty { // 2.23：从圆里挪上来；数字大、单位小，一小时以上也放得下
+                let e = Self.estParts(f.innerText)
+                VStack(spacing: 0) {
+                    Text(e.0).font(small ? .caption : .subheadline).foregroundColor(.secondary)
+                    Self.estText(e.1, size: small ? 26 : 34).monospacedDigit().foregroundColor(TimerRing.allColor(scheme))
+                }
+            }
         }
+        .lineLimit(1).minimumScaleFactor(0.7)
+    }
+    /// 「预计还要 1 小时 25 分」→ 上面小字、下面大字；做完了 →「计划」「全部完成 🏁」
+    static func estParts(_ t: String) -> (String, String) {
+        t.hasPrefix("预计还要 ") ? ("预计还要", String(t.dropFirst("预计还要 ".count))) : ("计划", t.replacingOccurrences(of: "计划", with: ""))
+    }
+    static func estText(_ t: String, size: CGFloat) -> Text {
+        var out = Text("")
+        for c in t {
+            let s: CGFloat = c.isNumber ? size : size * 0.56
+            out = out + Text(String(c)).font(.system(size: s, weight: .bold))
+        }
+        return out
     }
     @ViewBuilder private func exercise(_ f: TimerFace) -> some View {
         if m.session?.strength == true, !f.cardTitle.isEmpty {
@@ -1085,12 +1236,14 @@ struct RingArc: UIViewRepresentable {
     let key: String
     let color: UIColor
     let width: CGFloat
+    var corner: CGFloat? = nil // 2.23：不空 = 圆角矩形的边框（从顶上中间顺时针），线画在边以内
 
-    func makeUIView(context: Context) -> V { let v = V(); v.isUserInteractionEnabled = false; v.backgroundColor = .clear; return v }
+    func makeUIView(context: Context) -> V { let v = V(); v.corner = corner; v.isUserInteractionEnabled = false; v.backgroundColor = .clear; return v }
     func updateUIView(_ v: V, context: Context) { v.set(from: from, to: to, key: key, color: color, width: width) }
 
     final class V: UIView {
         private let arc = CAShapeLayer()
+        var corner: CGFloat?
         private var key = "", width: CGFloat = 0, last: (Double, Double?, UIColor)?
         override init(frame: CGRect) {
             super.init(frame: frame)
@@ -1103,10 +1256,27 @@ struct RingArc: UIViewRepresentable {
             super.layoutSubviews()
             CATransaction.begin(); CATransaction.setDisableActions(true)
             arc.frame = bounds
+            if let c = corner { arc.path = Self.rectPath(bounds, inset: width / 2, corner: c); CATransaction.commit(); return }
             let r = min(bounds.width, bounds.height) / 2 // 和底下灰圈（SwiftUI Circle().stroke）一样：线压在边上，不往里缩半个线宽
             arc.path = r > 0 ? UIBezierPath(arcCenter: CGPoint(x: bounds.midX, y: bounds.midY), radius: r,
                                             startAngle: -.pi / 2, endAngle: .pi * 1.5, clockwise: true).cgPath : nil
             CATransaction.commit()
+        }
+
+        static func rectPath(_ b: CGRect, inset i: CGFloat, corner: CGFloat) -> CGPath? {
+            let b = b.insetBy(dx: i, dy: i); guard b.width > 0, b.height > 0 else { return nil }
+            let r = max(0, min(corner - i, b.height / 2, b.width / 2)), p = UIBezierPath()
+            p.move(to: CGPoint(x: b.midX, y: b.minY))
+            p.addLine(to: CGPoint(x: b.maxX - r, y: b.minY))
+            p.addArc(withCenter: CGPoint(x: b.maxX - r, y: b.minY + r), radius: r, startAngle: -.pi / 2, endAngle: 0, clockwise: true)
+            p.addLine(to: CGPoint(x: b.maxX, y: b.maxY - r))
+            p.addArc(withCenter: CGPoint(x: b.maxX - r, y: b.maxY - r), radius: r, startAngle: 0, endAngle: .pi / 2, clockwise: true)
+            p.addLine(to: CGPoint(x: b.minX + r, y: b.maxY))
+            p.addArc(withCenter: CGPoint(x: b.minX + r, y: b.maxY - r), radius: r, startAngle: .pi / 2, endAngle: .pi, clockwise: true)
+            p.addLine(to: CGPoint(x: b.minX, y: b.minY + r))
+            p.addArc(withCenter: CGPoint(x: b.minX + r, y: b.minY + r), radius: r, startAngle: .pi, endAngle: .pi * 1.5, clockwise: true)
+            p.addLine(to: CGPoint(x: b.midX, y: b.minY))
+            return p.cgPath
         }
 
         func set(from: Double, to: Double?, key: String, color: UIColor, width: CGFloat) {

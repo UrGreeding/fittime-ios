@@ -9,7 +9,6 @@ final class NativeTests: XCTestCase {
         XCTAssertNil(Native.normalizeServer(""))
         XCTAssertNil(Native.normalizeServer("   "))
         XCTAssertNil(Native.normalizeServer("http://"))
-        XCTAssertNotNil(URL(string: Native.defaultServer))
     }
 
     func testParseAlerts() {
@@ -124,18 +123,13 @@ final class NativeTests: XCTestCase {
         XCTAssertEqual(back, w)
     }
 
-    func testRemoteKey() throws {
-        let k = try XCTUnwrap(SharedStore.deviceKey, "模拟器上有本机编号")
-        XCTAssertNotNil(k.range(of: "^[0-9a-f]{64}$", options: .regularExpression), "服务器只认 64 位小写十六进制")
-        XCTAssertEqual(SharedStore.deviceKey, k, "每次一样，App 和小组件才对得上")
-        XCTAssertEqual(SharedStore.remoteURL(URL(string: "http://192.0.2.1:3023")!, key: "ab")?.absoluteString, "http://192.0.2.1:3023/api/widget/ab")
-        XCTAssertNil(SharedStore.remoteURL(URL(string: "http://x")!, key: nil))
-        XCTAssertEqual(Native.defaultServer, SharedStore.defaultServer)
-    }
-
     func testSharedGroups() {
         XCTAssertEqual(SharedStore.groups([]), ["group.com.fittime.ios"])
         XCTAssertEqual(SharedStore.groups().last, "group.com.fittime.ios")
+        // plumesign 签过的：包名、共享文件夹都加了团队编号；App 和小组件要找到同一个
+        XCTAssertEqual(SharedStore.signedGroups("com.fittime.ios.TEAM123456"), ["group.com.fittime.ios.TEAM123456"])
+        XCTAssertEqual(SharedStore.signedGroups("com.fittime.ios.TEAM123456.widget"), ["group.com.fittime.ios.TEAM123456"])
+        XCTAssertEqual(SharedStore.signedGroups("com.apple.test"), [])
     }
 
     // 网页 offlineSession() 给的：卧推还剩 2 组（第 2 组休息 90 秒，最后一组之后换动作休息 120 秒），然后单臂划船 1 组（分左右）
@@ -195,6 +189,24 @@ final class NativeTests: XCTestCase {
         XCTAssertEqual(SiriText.status(s, now: t0.addingTimeInterval(210)), "正在做杠铃卧推第 2 组，60 公斤 8 次。")
         XCTAssertEqual(SiriText.did("lap") + "x", "记好了一组。x")
         XCTAssertNil(SiriText.blocked(s))
+        // 2.23：进度、改完重量、换下一个动作、多休息、语音播报
+        XCTAssertNil(s.nextEx, "正在做一组：不能换")
+        XCTAssertTrue(SiriText.plan(s, now: t0.addingTimeInterval(210)).hasPrefix("计划还剩 2 个动作，约 "))
+        XCTAssertEqual(SiriText.plan(idle), "")
+        XCTAssertEqual(VoiceText.set(s), "第 2 组，杠铃卧推，8 次")
+        var v = try XCTUnwrap(OfflineSession.from(session()))
+        XCTAssertEqual(VoiceText.rest(v), "休息够了，下一组，第 2 组，杠铃卧推")
+        XCTAssertEqual(v.nextEx, "单臂哑铃划船")
+        let up = try XCTUnwrap(v.bump(weight: true, up: true, ws: 2.5)); _ = v.apply(up)
+        XCTAssertEqual(SiriText.now(v), "下一组 62.5 公斤 8 次。")
+        XCTAssertNotNil(v.apply(.rest(20), now: t0.addingTimeInterval(120)))
+        XCTAssertEqual(SiriText.status(v, now: t0.addingTimeInterval(120)), "还要休息 1 分 30 秒，下一组杠铃卧推第 2 组，62.5 公斤 8 次。")
+        _ = v.apply(.setstart, now: t0.addingTimeInterval(130)); _ = v.apply(.lap, now: t0.addingTimeInterval(160))
+        XCTAssertEqual(VoiceText.set(v), "最后一组，杠铃卧推，8 次")
+        _ = v.apply(.pick("单臂哑铃划船"), now: t0.addingTimeInterval(170))
+        XCTAssertEqual(VoiceText.ex(v), "下一个动作：单臂哑铃划船，1 组，20 公斤 10 次")
+        XCTAssertEqual(VoiceText.set(v), "第 1 组，单臂哑铃划船，10 次，先做左边")
+        XCTAssertEqual(v.nextEx, "杠铃卧推", "后面没有了：从头找")
         s.rm = true
         XCTAssertEqual(SiriText.blocked(s), "一起练时 Siri 只报状态，请在 App 里点。")
         s.rm = nil; s.ro = true

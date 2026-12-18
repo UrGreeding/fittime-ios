@@ -10,7 +10,7 @@ options:
     iOS: "16.2"
 settings:
   base:
-    MARKETING_VERSION: "2.22"
+    MARKETING_VERSION: "2.23"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"
 targets:
@@ -34,11 +34,15 @@ targets:
       properties:
         CFBundleDisplayName: FitTime
         CFBundleName: FitTime
+        # 2.23：叫 Siri 用的别名（FitTime 老被听成 FaceTime）；桌面上的名字不变
+        INAlternativeAppNames:
+          - INAlternativeAppName: 小铁
+          - INAlternativeAppName: 飞特
         CFBundleIdentifier: $(PRODUCT_BUNDLE_IDENTIFIER)
         CFBundleExecutable: $(EXECUTABLE_NAME)
         CFBundlePackageType: APPL
         CFBundleShortVersionString: $(MARKETING_VERSION)
-        FTServer: ""  # 默认服务器地址：不写在代码里，家里服务器装到手机前填（scripts/ios-server.sh）
+        FTServer: ""  # 2.23 起没有默认地址，一直空着；只有从旧版更新时，试装包里带一次旧地址，搬进设置
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDevelopmentRegion: zh-Hans
         LSRequiresIPhoneOS: true
@@ -81,7 +85,7 @@ targets:
         CFBundleExecutable: $(EXECUTABLE_NAME)
         CFBundlePackageType: XPC!
         CFBundleShortVersionString: $(MARKETING_VERSION)
-        FTServer: ""  # 默认服务器地址：不写在代码里，家里服务器装到手机前填（scripts/ios-server.sh）
+        FTServer: ""  # 2.23 起没有默认地址，一直空着；只有从旧版更新时，试装包里带一次旧地址，搬进设置
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension

@@ -9,11 +9,13 @@ struct RestAlert: Equatable {
 
 /// 不碰界面的小逻辑，单元测试（FitTimeTests）直接测
 enum Native {
-    static var defaultServer: String { SharedStore.defaultServer }
     static let maxAlerts = 8
 
-    /// App 里设的服务器地址（连不上时弹窗里可以改），没设就是默认的
-    static var server: URL { normalizeServer(UserDefaults.standard.string(forKey: "server") ?? "") ?? URL(string: defaultServer)! }
+    /// 2.23 起 App 没有默认的服务器地址，用的是 设置 → 云端同步 里填的。这里只给从以前版本更新上来的用一次：
+    /// 以前在用的地址（老版本弹窗里改过的，或装机时写进安装包 Info.plist 的 FTServer），没有就是 nil
+    static var oldServer: URL? {
+        normalizeServer(UserDefaults.standard.string(forKey: "server") ?? "") ?? normalizeServer(Bundle.main.object(forInfoDictionaryKey: "FTServer") as? String ?? "")
+    }
 
     /// 用户输的服务器地址整理成网址：没写 http:// 就补上，去掉末尾的 /；不像地址返回 nil
     static func normalizeServer(_ s: String) -> URL? {

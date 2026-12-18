@@ -437,7 +437,6 @@ struct FitTimeLive: Widget {
 struct Entry: TimelineEntry {
     let date: Date
     let data: WidgetData?
-    var offline = false // 连不上服务器（没共享文件时要从服务器取）
     var armed = false   // 「开始训练」点过一下，等第二下
 }
 
@@ -449,22 +448,15 @@ struct Provider: TimelineProvider {
         completion(context.isPreview ? placeholder(in: context) : Entry(date: Date(), data: SharedStore.read()))
     }
     func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
-        // 先看和 App 共享的文件；用不了（自签名装的）就去服务器取 App 存的
-        func finish(_ d: WidgetData?, offline: Bool) {
-            let now = Date()
-            let arm = StartArm.until
-            var entries = [Entry(date: now, data: d, offline: offline, armed: arm != nil)]
-            if let a = arm { entries.append(Entry(date: a, data: d)) } // 5 秒没点第二下：变回「开始训练」
-            // 休息到点那一刻换成「休息够了」；过了半夜换成新的一天
-            if let e = d?.live?.restEnd, e > now { entries.append(Entry(date: e, data: d)) }
-            let midnight = Calendar.current.startOfDay(for: now.addingTimeInterval(86400))
-            entries.append(Entry(date: midnight, data: d))
-            // 连不上服务器：15 分钟后再试
-            entries.sort { $0.date < $1.date }
-            completion(Timeline(entries: entries, policy: offline ? .after(now.addingTimeInterval(900)) : .never))
-        }
-        if let d = SharedStore.read() { return finish(d, offline: false) }
-        SharedStore.fetch(server: URL(string: SharedStore.defaultServer)!) { d, reached in finish(d, offline: !reached) }
+        // 直接读 App 存在共用文件夹里的；App 有变化会叫小组件刷新，不用定时来取
+        let d = SharedStore.read(), now = Date(), arm = StartArm.until
+        var entries = [Entry(date: now, data: d, armed: arm != nil)]
+        if let a = arm { entries.append(Entry(date: a, data: d)) } // 5 秒没点第二下：变回「开始训练」
+        // 休息到点那一刻换成「休息够了」；过了半夜换成新的一天
+        if let e = d?.live?.restEnd, e > now { entries.append(Entry(date: e, data: d)) }
+        entries.append(Entry(date: Calendar.current.startOfDay(for: now.addingTimeInterval(86400)), data: d))
+        entries.sort { $0.date < $1.date }
+        completion(Timeline(entries: entries, policy: .never))
     }
 }
 
@@ -544,7 +536,7 @@ struct TrainingView: View {
                     }
                     .font(.system(size: 13, weight: .semibold)).foregroundColor(p.accent)
                     if d == nil {
-                        Text(entry.offline ? "连不上服务器" : "打开 FitTime 一次就会显示").font(.system(size: 13)).foregroundColor(p.sub)
+                        Text("打开 FitTime 一次就会显示").font(.system(size: 13)).foregroundColor(p.sub)
                     } else if restDay {
                         Text("好好恢复").font(.system(size: 20, weight: .bold))
                         Spacer(minLength: 0)
@@ -602,7 +594,7 @@ struct PlanView: View {
         let left = VStack(alignment: .leading, spacing: 4) {
             Text(today && d?.rest == true ? "今天休息" : "今天的计划").font(.system(size: 13, weight: .semibold)).foregroundColor(.secondary)
             if d == nil {
-                Text(entry.offline ? "连不上 FitTime 服务器（手机要连家里的网络或 ZeroTier）" : "打开 FitTime 一次就会显示").font(.caption).foregroundColor(.secondary)
+                Text("打开 FitTime 一次就会显示").font(.caption).foregroundColor(.secondary)
             } else if !today {
                 Text("打开 FitTime 更新今天的计划").font(.caption).foregroundColor(.secondary)
             } else if let d = d, d.rest {
@@ -699,7 +691,7 @@ struct PlanLargeView: View {
                             .monospacedDigit()
                             ProgressView(value: Double(d.doneSets), total: Double(max(1, d.totalSets))).tint(d.allDone ? .green : blueC)
                         } else if d == nil {
-                            Text(entry.offline ? "连不上 FitTime 服务器" : "打开 FitTime 一次就会显示").font(.caption).foregroundColor(.secondary)
+                            Text("打开 FitTime 一次就会显示").font(.caption).foregroundColor(.secondary)
                         } else if !today {
                             Text("打开 FitTime 更新今天的计划").font(.caption).foregroundColor(.secondary)
                         } else {
@@ -853,7 +845,7 @@ struct LockWidgetView: View {
                 if let i = d?.info {
                     Text("本周 \(i.weekMin)" + (i.goalMin > 0 ? "/\(i.goalMin)" : "") + " 分钟").font(.body)
                     if i.streak > 0 { Text("已连续练 \(i.streak) 天").font(.caption) }
-                } else { Text(entry.offline ? "连不上服务器" : "打开 FitTime 一次就会显示").font(.caption) }
+                } else { Text("打开 FitTime 一次就会显示").font(.caption) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

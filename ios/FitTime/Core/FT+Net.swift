@@ -4,12 +4,21 @@ struct APIError: LocalizedError { let status: Int; let message: String; var erro
 
 /// 和服务器交互：同步三类数据、账号、动作库（照 web/app.js sync / acctApi / loadMe / switchAccount / loadExLib）
 extension FT {
-    /// 服务器地址：设置里填的，没填用 App 装机时写进去的；「只在本机记录」时不连
+    /// 2.23 去掉默认地址：以前一直用默认地址同步的（设置里是空的、同步过），更新后把那个地址填进设置，不用重填、同步不断。只做一次
+    func keepOldServer(_ old: String?) {
+        let k = "ft_server_kept"; guard !kv.has(k) else { return }
+        if let old = old, !old.isEmpty, settings.s("serverUrl").isEmpty, !settings.b("localOnly"), kv.has(Key.sync) || !settings.s("apiKey").isEmpty {
+            settings["serverUrl"] = .str(old); saveSettings()
+        }
+        kv.set(k, 1)
+    }
+
+    /// 服务器地址：设置里填的；没填或「只在本机记录」时不连
     func serverBase(_ url: String? = nil, real: Bool = false) -> String {
         if settings.b("localOnly") && !real { return "" }
         let u = (url ?? settings.s("serverUrl")).trimmingCharacters(in: .whitespaces)
         if !u.isEmpty { return u.hasSuffix("/") ? String(u.dropLast()) : u }
-        return defaultServer()
+        return ""
     }
 
     /// 发一个请求，返回 JSON。key 默认用设置里的
