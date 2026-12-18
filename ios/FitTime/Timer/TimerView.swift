@@ -155,7 +155,7 @@ struct TimerView: View {
                 VStack(spacing: 10) {
                     GeometryReader { r in
                         Group {
-                            if rect { TimerRect(f: f, compact: r.size.height < 160).frame(height: min(r.size.height, TimerRect.full + 18)) }
+                            if rect { TimerRect(f: f, height: min(r.size.height, TimerRect.full + 18)) }
                             else { TimerRing(f: f, size: max(120, min(r.size.width - 8, r.size.height - 8, 520))) }
                         }
                         .frame(width: r.size.width, height: r.size.height)
@@ -209,7 +209,7 @@ struct TimerView: View {
             if !m.info.auth.isEmpty && m.session?.started != true { authBanner.padding(.top, 8) }
             if rect {
                 // 矩形固定在标题下面，空白留在卡片和按钮中间：开始、休息、换动作时不上下跳。东西多放不下时矩形收成两行
-                GeometryReader { g in TimerRect(f: f, compact: g.size.height < TimerRect.full - 12).frame(height: g.size.height) }
+                GeometryReader { g in TimerRect(f: f, height: g.size.height) }
                     .frame(minHeight: TimerRect.small, maxHeight: TimerRect.full)
                     .layoutPriority(1)
                     .contentShape(Rectangle())
@@ -415,7 +415,11 @@ enum TimerSheet: String, Identifiable { case plan, sets, room; var id: String { 
 struct TimerRect: View {
     static let full: CGFloat = 178, small: CGFloat = 104
     let f: TimerFace
-    var compact = false // 地方不够：第几组和时间放一行
+    let height: CGFloat
+    /// 矮到居中的大时间放不下：第几组和时间放一行。休息时按钮多一排，矩形约 155 高，时间小一号照样居中
+    static func isCompact(_ h: CGFloat) -> Bool { h < 140 }
+    static func timeSize(_ h: CGFloat) -> CGFloat { isCompact(h) ? 38 : min(62, (h - 91) / 1.2) }
+    private var compact: Bool { Self.isCompact(height) }
     @Environment(\.colorScheme) private var scheme
 
     private var started: Bool { f.noTint != nil }
@@ -433,7 +437,7 @@ struct TimerRect: View {
         }
     }
     private var time: some View {
-        Text(f.big).font(.system(size: compact ? 38 : 62, weight: .bold, design: .rounded)).monospacedDigit().foregroundColor(bigColor)
+        Text(f.big).font(.system(size: Self.timeSize(height), weight: .bold, design: .rounded)).monospacedDigit().foregroundColor(bigColor)
             .opacity(f.dim ? 0.45 : 1).lineLimit(1).minimumScaleFactor(0.5)
     }
 
@@ -470,7 +474,7 @@ struct TimerRect: View {
             .font(.system(size: 14)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75).frame(minHeight: 17)
         }
         .padding(.horizontal, 22).padding(.top, compact ? 14 : 17).padding(.bottom, compact ? 14 : 16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity).frame(height: height)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 24, style: .circular))
         .overlay {
             ZStack {

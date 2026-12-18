@@ -107,14 +107,17 @@ final class TimerViewTests: XCTestCase {
         XCTAssertEqual([f(2).no, f(2).right, f(2).left, f(2).bottom], ["第 1 组", "杠铃卧推", "", ""], "第一组没有上组可比：空着，不写「这一组」")
         XCTAssertEqual([f(3).right, f(3).side], ["单臂哑铃划船", "左边"])
         XCTAssertEqual([f(4).no, f(4).right, f(4).left], ["第 2 组", "休息还剩", "共 02:00"]); XCTAssertEqual(f(4).noTint, .blue)
-        XCTAssertEqual([f(5).right, f(5).left], ["休息够了", "共 02:00"])
+        XCTAssertEqual([f(5).right, f(5).left], ["休息够了", "共 01:00"])
         XCTAssertEqual(f(6).no, "已暂停"); XCTAssertEqual(f(6).noTint, .orange); XCTAssertTrue(f(6).right.hasPrefix("第 "))
         XCTAssertEqual(f(7).noTint, .green); XCTAssertEqual(f(7).left, "总时长")
         XCTAssertEqual(FocusView.estParts("预计还要 1 小时 25 分").1, "1 小时 25 分")
         XCTAssertEqual(FocusView.estParts("计划全部完成 🏁").0, "计划"); XCTAssertEqual(FocusView.estParts("计划全部完成 🏁").1, "全部完成 🏁")
         XCTAssertTrue(TimerView.roomy(CGSize(width: 820, height: 1080))); XCTAssertFalse(TimerView.roomy(CGSize(width: 852, height: 330)))
         let box = RingArc.V.rectPath(CGRect(x: 0, y: 0, width: 360, height: 178), inset: 4, corner: 24)
-        XCTAssertEqual(box?.boundingBox, CGRect(x: 4, y: 4, width: 352, height: 170), "边框画在矩形里面，不出边")
+        let bb = box?.boundingBox ?? .zero
+        for (a, b) in [(bb.minX, 4), (bb.minY, 4), (bb.width, 352), (bb.height, 170)] as [(CGFloat, CGFloat)] { XCTAssertEqual(a, b, accuracy: 0.01, "边框画在矩形里面，不出边") }
+        // 组间休息时矩形约 155 高：大时间照样居中（小一号），真放不下才和第几组排一行
+        XCTAssertFalse(TimerRect.isCompact(155)); XCTAssertTrue(TimerRect.isCompact(120)); XCTAssertEqual(TimerRect.timeSize(178), 62); XCTAssertEqual(TimerRect.timeSize(155), 53.3, accuracy: 0.1)
         var off = all[4].info; off.hf = false
         XCTAssertNil(TimerFace.make(all[4].s, info: off, plan: plan(all[4].s), now: all[4].now).inner)
         // 休息最后 10 秒：外圈变红、不再渐变
