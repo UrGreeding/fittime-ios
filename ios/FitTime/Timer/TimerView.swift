@@ -585,6 +585,12 @@ struct Ticks: Shape {
 struct StartCard: View {
     @ObservedObject var m: TimerModel
     let f: TimerFace
+    /// 首页列哪几个：按计划顺序最多 5 个；先练的排在后面时，列前 4 个 + 它
+    static func homeRows(_ plan: [PlanItem], cur: String) -> [PlanItem] {
+        guard plan.count > 5 else { return plan }
+        if let i = plan.firstIndex(where: { $0.ex == cur }), i >= 5 { return Array(plan.prefix(4)) + [plan[i]] }
+        return Array(plan.prefix(5))
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
@@ -599,14 +605,13 @@ struct StartCard: View {
                 pills(m.info.types.map { ($0.id, [$0.ico, $0.name].filter { !$0.isEmpty }.joined(separator: " ")) }, on: m.info.type) { m.send(.pickType($0)) }
             }
             if f.planList {
-                // 2.20：开始前就列出整个计划，要先练的那个标「先练」。
-                // 2.22：先练的排第一个、后面按计划顺序（只是这次先练哪个，不改存的计划）；点一个就先练它；
-                // 超过 5 个只列前 5 个，下面「还有 N 个 · 全部」打开计划
+                // 2.27：首页只展示——按计划顺序列出来、标着「先练」，不跳位置、不会误点；
+                // 点这一块打开计划，在那里选先练哪个。超过 5 个只列 5 个，先练的那个一定列出来
                 let cur = m.info.cur.isEmpty ? (m.session?.queue.first?.ex ?? m.plan.first?.ex ?? "") : m.info.cur
-                let list = m.plan.filter { $0.ex == cur } + m.plan.filter { $0.ex != cur }
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(list.prefix(5)), id: \.ex) { it in
-                        Button { if it.ex != cur { m.send(.pickEx(it.ex)) } } label: {
+                let list = Self.homeRows(m.plan, cur: cur), more = m.plan.count - list.count
+                Button { Haptic.tap(); m.send(.openPanel) } label: {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(list, id: \.ex) { it in
                             HStack(spacing: 8) {
                                 Text(it.ex).font(.subheadline).foregroundColor(.primary).lineLimit(1)
                                 if it.ex == cur { Text("先练").font(.caption.weight(.semibold)).foregroundColor(Color(.systemBlue)) }
@@ -614,19 +619,14 @@ struct StartCard: View {
                                 Text(m.session?.queue.first(where: { $0.ex == it.ex }).map { "\(it.sets) 组 · \(Self.setText($0))" } ?? "\(it.sets) 组")
                                     .font(.footnote).foregroundColor(.secondary).lineLimit(1)
                             }
-                            .frame(minHeight: 32).contentShape(Rectangle())
+                            .frame(minHeight: 32)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(it.ex == cur ? "\(it.ex)，先练" : "先练\(it.ex)")
+                        if more > 0 { Text("还有 \(more) 个").font(.footnote).foregroundColor(.secondary).frame(minHeight: 32, alignment: .leading) }
                     }
-                    if list.count > 5 {
-                        Button { m.send(.openPanel) } label: {
-                            Text("还有 \(list.count - 5) 个 · 全部").font(.footnote.weight(.semibold)).foregroundColor(.accentColor)
-                                .frame(minHeight: 32, alignment: .leading).contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
+                    .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityHint("打开计划，选先练哪个")
             }
             if m.info.all && m.info.type == "strength" && !m.info.pm.isEmpty {
                 // 换训练日和换计划都只有这一个入口；能跳过时旁边放「跳过」

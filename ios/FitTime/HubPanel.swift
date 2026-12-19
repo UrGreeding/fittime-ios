@@ -54,8 +54,9 @@ extension Hub {
         if !ft.curEx.isEmpty && !inPlan.contains(ft.curEx) && !xs.contains(ft.curEx) { xs.append(ft.curEx) }
         for ex in xs {
             let n = (ft.active?.a("laps") ?? []).filter { $0.s("ex") == ex }.count, cur = ex == ft.curEx
-            ns.append(NUI.item(ex + (cur ? (active ? " · 正在练" : " · 先练") : ""), "计划外" + (n > 0 ? " · \(n) 组" : ""), ico: cur ? "cur" : "",
-                               tap: ui.btn("pn.o.\(ex)", ex) { [self] in if canSwitchEx() { pickPanelEx(ex) } }))
+            ns.append(NUI.item(ex + (cur ? (active ? " · 正在练" : " · 先练") : ""), n > 0 ? "\(n) 组" : "计划外", ico: cur ? "cur" : "",
+                               tap: ui.btn("pn.o.\(ex)", ex) { [self] in if canSwitchEx() { pickPanelEx(ex) } },
+                               parts: n > 0 || !plan.isEmpty ? [ui.btn("pn.rm.\(ex)", "去掉", st: "d") { [self] in removeExtra(ex) }] : []))
         }
         // 2.21：训练中只有「＋ 这次多练一个动作」（只列计划外的，只算这次；练完问要不要加进计划）
         if active { ns.append(NUI.btnRow(ui.btn("pn.cur", "＋ 这次多练一个动作") { [self] in openExtraEx() })) }
@@ -90,6 +91,32 @@ extension Hub {
             toast(p.rest ? "今天练：\(p.to)" : "已跳过「\(p.from)」，今天练：\(p.to)", action: "撤销") { [self] in
                 ft.cycleUndoSkip(scheme, prev); refreshTimer(); toast("已撤销")
             }
+        }
+    }
+
+    /// 2.27 去掉计划外的动作：练过的先问一声，连这几组一起删；能撤销
+    private func removeExtra(_ ex: String) {
+        flushPending()
+        // 提示条在计时页上，计划面板会盖住它：先把面板收起来，「撤销」才看得到、点得到
+        func say(_ s: String) { root?.model.closeSheets += 1; toast(s) }
+        func blocked() -> Bool {
+            if ft.viewing() { say("正在另一台设备上训练，点「在这台继续」后才能操作"); return true }
+            if ft.active?.has("setAt") ?? false { say("正在做这一组，记完这组再去掉"); return true }
+            return false
+        }
+        if blocked() { return }
+        let n = (ft.active?.a("laps") ?? []).filter { $0.s("ex") == ex }.count, at = ft.active?.d("startedAt")
+        func drop() {
+            let u = ft.dropExtra(ex); refreshTimer(); refresh()
+            root?.model.closeSheets += 1
+            toast("已去掉「\(ex)」", action: "撤销") { [self] in flushPending(); if ft.undoDropExtra(u) { refreshTimer(); refresh() } }
+        }
+        if n == 0 { drop(); return }
+        Task {
+            guard await ask("去掉「\(ex)」？", text: "这次练的 \(n) 组也会一起删掉", ok: "去掉", danger: true) != nil else { return }
+            flushPending()
+            guard ft.active?.d("startedAt") == at, !blocked() else { return }
+            drop()
         }
     }
 

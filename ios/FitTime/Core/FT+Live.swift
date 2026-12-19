@@ -48,7 +48,8 @@ extension FT {
             setSync("", settings.b("localOnly") ? "本机" : "本地")
             return manual ? (settings.b("localOnly") ? "现在只在本机记录，要同步先登录" : "请先在设置中填写服务器地址") : nil
         }
-        if net.syncing { net.syncAgain = true; return nil }
+        if net.syncing && !manual { net.syncAgain = true; return nil }
+        while net.syncing { try? await Task.sleep(nanoseconds: 100_000_000) } // 2.27 用户点的：等后台这次完了再做，以前没有提示、也不拉日常记计划
         net.syncing = true; net.syncAgain = false; setSync("busy", "同步中")
         defer {
             net.syncing = false
@@ -145,7 +146,7 @@ extension FT {
     func liveLocal() {
         if net.applying { return }
         guard let a = active else {
-            if let id = net.mine { net.mine = nil; Task { @MainActor [weak self] in await self?.syncFlush(); await self?.liveEnd(id) } }
+            if let id = net.mine { net.mine = nil; net.ended.insert(id) /* 2.27 先记成结束：同步要几秒，这期间服务器推来的旧状态不能把它又拉回来 */; Task { @MainActor [weak self] in await self?.syncFlush(); await self?.liveEnd(id) } }
             return
         }
         if viewing() || a.s("id") == net.detached && !a.s("id").isEmpty { return }

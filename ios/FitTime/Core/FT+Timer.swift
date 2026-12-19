@@ -154,6 +154,34 @@ extension FT {
         if !gone.s("id").isEmpty { a["gone"] = .arr(a.a("gone") + [gone["id"]]) }
         a["laps"] = .arr(laps); active = a; saveActive(); return true
     }
+    /// 2.27 去掉计划外的动作（照网页 dropExtra）：这次练的几组一起删，回到计划里下一个没练完的；存的计划不变
+    struct Dropped { let ex: String, cur: Bool, laps: [JSON], at: Double }
+    func dropExtra(_ ex: String) -> Dropped {
+        let cur = ex == curEx, laps = (active?.a("laps") ?? []).filter { $0.s("ex") == ex }, at = active?.d("startedAt") ?? 0
+        if var a = active, !laps.isEmpty {
+            a["laps"] = .arr(a.a("laps").filter { $0.s("ex") != ex })
+            a["gone"] = .arr(a.a("gone") + laps.filter { !$0.s("id").isEmpty }.map { $0["id"] }) // 跨设备合并时别又加回来
+            active = a
+        }
+        if cur {
+            let next = (nextPlanItem() ?? getPlan().first)?.ex ?? ""
+            curEx = next; curExPicked = false
+            if active != nil { active?["curEx"] = next.isEmpty ? .null : .str(next) }
+        }
+        if active != nil { saveActive(); resetAlerts(passed: true) } else { changed(sync: false) }
+        return Dropped(ex: ex, cur: cur, laps: laps, at: at)
+    }
+    @discardableResult func undoDropExtra(_ u: Dropped) -> Bool {
+        guard (active?.d("startedAt") ?? 0) == u.at, !viewing() else { return false }
+        if var a = active, !u.laps.isEmpty {
+            // 换新编号：旧编号已经记成删掉的，服务器不会再收
+            let back = u.laps.map { l in var l = l; l["id"] = nil; return l }
+            a["laps"] = .arr((a.a("laps") + back).sorted { $0.d("t") < $1.d("t") }); active = a
+        }
+        if u.cur, !(active?.has("setAt") ?? false) { curEx = u.ex; curExPicked = true; if active != nil { active?["curEx"] = .str(u.ex) } }
+        if active != nil { saveActive(); resetAlerts(passed: true) } else { changed(sync: false) }
+        return true
+    }
     /// 改一组的时间：开始 = 上一组结束 + 组前休息，结束 = 开始 + 用时；后面那组开始的时刻不动
     static func retimeLap(_ laps: inout [JSON], _ i: Int, d d0: Double, rb: Double?, lr: [Double]? = nil, nowT: Double = .infinity) -> Bool {
         guard i >= 0, i < laps.count, laps[i].has("d") else { return false }

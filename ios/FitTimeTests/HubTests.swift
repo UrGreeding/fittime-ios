@@ -181,6 +181,60 @@ final class HubTests: XCTestCase {
         XCTAssertFalse(d.nodes.contains { $0.k == "item" && plan.contains($0.t) }, "不列计划里的")
     }
 
+    /// 2.27 多练的动作能去掉：没练过的直接去掉；练过的先问，连组一起删；能撤销
+    func testRemoveExtra() async throws {
+        try seed(active: true)
+        ft.active?["setAt"] = nil; ft.saveActive(); hub.refreshTimer()
+        let ex = "阿诺德推举", n0 = ft.active?.a("laps").count ?? 0
+        XCTAssertFalse(ft.getPlan().contains { $0.ex == ex })
+        ft.pickEx(ex); hub.refreshTimer(); hub.refreshNow()
+        func rm() -> MCtl? { (root.model.panel ?? []).first { $0.t.hasPrefix(ex) }?.parts.first }
+        XCTAssertEqual(rm()?.t, "去掉")
+        XCTAssertTrue((root.model.panel ?? []).filter { n in ft.getPlan().contains { n.t.hasPrefix($0.ex) } }.allSatisfy { $0.parts.isEmpty }, "计划里的没有「去掉」")
+        hub.mirror(try XCTUnwrap(rm()).r, "click", nil); hub.refreshNow()
+        XCTAssertNil(rm()); XCTAssertTrue(ft.getPlan().contains { $0.ex == ft.curEx }, "回到计划里的动作")
+
+        ft.pickEx(ex); ft.runAct("lap", ex: ex, w: 10, r: 12); hub.refreshTimer(); hub.refreshNow()
+        XCTAssertEqual(ft.active?.a("laps").count, n0 + 1)
+        if let dir = ProcessInfo.processInfo.environment["SNAP_DIR"], !dir.isEmpty {
+            try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            for light in [false, true] {
+                let w = UIWindow(frame: UIScreen.main.bounds); w.overrideUserInterfaceStyle = light ? .light : .dark
+                w.rootViewController = UIHostingController(rootView: PanelSheet(m: root.model)); w.makeKeyAndVisible()
+                w.layoutIfNeeded(); try await Task.sleep(nanoseconds: 600_000_000)
+                let img = UIGraphicsImageRenderer(bounds: w.bounds).image { _ in _ = w.drawHierarchy(in: w.bounds, afterScreenUpdates: true) }
+                try XCTUnwrap(img.pngData()).write(to: URL(fileURLWithPath: dir).appendingPathComponent("95-多练的动作-去掉-\(light ? "浅" : "深").png")); w.isHidden = true
+            }
+            win.makeKeyAndVisible(); hub.refreshNow()
+        }
+        hub.mirror(try XCTUnwrap(rm()).r, "click", nil); hub.refreshNow()
+        XCTAssertEqual(ft.active?.a("laps").count, n0 + 1, "先问，还没删")
+        for _ in 0..<200 where !hub.stack.contains(where: { $0.id.hasPrefix("ask") }) { try await Task.sleep(nanoseconds: 50_000_000) }
+        hub.close(try XCTUnwrap(hub.stack.last { $0.id.hasPrefix("ask") }, "练过的先问一声").id)
+
+        let u = ft.dropExtra(ex)
+        XCTAssertEqual(ft.active?.a("laps").count, n0); XCTAssertNotEqual(ft.curEx, ex)
+        XCTAssertTrue(ft.undoDropExtra(u))
+        XCTAssertEqual(ft.active?.a("laps").count, n0 + 1); XCTAssertEqual(ft.curEx, ex)
+        let gone = Set((ft.active?.a("gone") ?? []).compactMap { $0.str })
+        XCTAssertFalse((ft.active?.a("laps") ?? []).contains { gone.contains($0.s("id")) }, "撤销回来的组换了新编号")
+    }
+
+    /// 2.27 刚保存完、还没告诉服务器时就记成结束：服务器推来的旧状态不会把训练又拉回来
+    func testEndedAtOnce() throws {
+        try seed()
+        ft.net.mine = "zz1"; ft.active = nil; ft.saveActive()
+        XCTAssertNil(ft.net.mine); XCTAssertTrue(ft.net.ended.contains("zz1"))
+    }
+
+    /// 2.27 首页只展示：按计划顺序，不因为换了先练的就跳位置
+    func testHomeRows() {
+        let p = (1...7).map { PlanItem(ex: "动作\($0)", sets: 3, done: 0) }
+        XCTAssertEqual(StartCard.homeRows(p, cur: "动作3").map(\.ex), ["动作1", "动作2", "动作3", "动作4", "动作5"])
+        XCTAssertEqual(StartCard.homeRows(p, cur: "动作7").map(\.ex), ["动作1", "动作2", "动作3", "动作4", "动作7"])
+        XCTAssertEqual(StartCard.homeRows(Array(p.prefix(3)), cur: "动作3").map(\.ex), ["动作1", "动作2", "动作3"])
+    }
+
     /// 2.21 记录：「计划」点开单选；选我存的计划就没有「细节」；标题「力量 · 周末胸背」
     func testRecordPlanPick() throws {
         try seed()
