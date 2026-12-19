@@ -128,49 +128,71 @@ struct HMonth: Equatable, Identifiable {
 
 // MARK: 统计页
 
+/// 2.30 起按「每次怎么加量」和力量 / 有氧分开（FT+Stats.swift 算好的，这里只读）
 struct Stats: Equatable {
-    struct Tile: Equatable, Hashable { var k = "", v = "", u = "", s = ""; var p: Double? }
-    struct Bar: Equatable, Hashable { var l = "", r = ""; var m = 0, n = 0 }
+    struct Tile: Equatable, Hashable { var v = "", u = "", s = "" }
+    struct Tip: Equatable, Hashable { var c = "", i = "", t = "", s = "", b = "", u = "" }
+    struct Row: Equatable, Hashable { var ex = "", v = "", c = "", st = ""; var pts: [Double] = []; var n = 0.0, cap = 0.0 }
+    struct Part: Equatable, Hashable { var t = "", v = "", s = ""; var n = 0.0; var ok = false }
+    struct Rec: Equatable, Hashable { var ex = "", d = "", v = "", c = "" }
+    struct Ref: Equatable, Hashable { var ex = "", m = "", w = "" }
+    struct Sport: Equatable, Hashable { var t = "", s = "", v = "", c = "", st = "" }
+    struct Goal: Equatable { var p = 0.0; var ok = false; var t = "", s = "" }
+    struct Bar: Equatable, Hashable { var l = "", r = ""; var sets = 0, m = 0, n = 0 }
     struct Cell: Equatable, Hashable { var k = "", t = ""; var m = 0, l = 0 }
     struct Month: Equatable, Hashable { var w = 0; var t = "" }
-    struct HBar: Equatable, Hashable { var t = "", s = ""; var n = 0; var ok = false }
-    struct Muscle: Equatable { var rows: [HBar] = []; var top = 1.0, mark = 0.0; var note = "", warn = "" }
     struct PR: Equatable, Hashable { var ex = "", t = "", d = "" }
     struct Pt: Equatable, Hashable { var at = 0.0, v = 0.0; var d = "", tip = "" }
-    struct Prog: Equatable { var exs: [String] = []; var ex = "", metric = "top", sum = "", note = ""; var pts: [Pt] = []; var best = -1 }
+    struct Curve: Equatable { var exs: [String] = []; var ex = "", metric = "top", unit = "kg", sum = "", note = ""; var kg = true; var pts: [Pt] = []; var best = -1 }
+    /// 一页：力量或者有氧（有氧没有 mode）
+    struct Side: Equatable {
+        var mode = "", name = "", note = ""
+        var tiles: [Tile] = [], tips: [Tip] = [], rows: [Row] = [], parts: [Part] = [], rec: [Rec] = [], ref: [Ref] = [], sport: [Sport] = [], bars: [Bar] = []
+        var goal: Goal?
+        var top = 1.0, mark = 0.0, partNote = "", sportNote = "", G = 0
+        init(_ j: J) {
+            mode = j.s("mode"); name = j.s("name"); note = j.o("sum").s("note"); sportNote = j.s("sportNote"); G = j.i("G")
+            tiles = j.o("sum").a("tiles").map { Tile(v: $0.s("v"), u: $0.s("u"), s: $0.s("s")) }
+            tips = j.a("tips").map { Tip(c: $0.s("c"), i: $0.s("i"), t: $0.s("t"), s: $0.s("s"), b: $0.s("b"), u: $0.s("u")) }
+            rows = j.a("rows").map { r in
+                Row(ex: r.s("ex"), v: r.s("v"), c: r.s("c"), st: r.s("st"), pts: (r.d["pts"] as? [Any] ?? []).compactMap { ($0 as? NSNumber)?.doubleValue }, n: r.n("n") ?? 0, cap: r.n("cap") ?? 0)
+            }
+            let m = j.o("muscle")
+            parts = m.a("rows").map { Part(t: $0.s("t"), v: $0.s("v"), s: $0.s("s"), n: $0.n("n") ?? 0, ok: $0.b("ok")) }
+            top = max(1, m.n("top") ?? 1); mark = m.n("mark") ?? 0; partNote = m.s("note")
+            rec = j.a("rec").map { Rec(ex: $0.s("ex"), d: $0.s("d"), v: $0.s("v"), c: $0.s("c")) }
+            ref = j.a("ref").map { Ref(ex: $0.s("ex"), m: $0.s("m"), w: $0.s("w")) }
+            sport = j.a("sport").map { Sport(t: $0.s("t"), s: $0.s("s"), v: $0.s("v"), c: $0.s("c"), st: $0.s("st")) }
+            bars = j.a("bars").map { Bar(l: $0.s("l"), r: $0.s("r"), sets: $0.i("sets"), m: $0.i("m"), n: $0.i("n")) }
+            let g = j.o("goal")
+            if !g.d.isEmpty { goal = Goal(p: g.n("p") ?? 0, ok: g.b("ok"), t: g.s("t"), s: g.s("s")) }
+        }
+    }
 
-    var tiles: [Tile] = []
-    var weekNote = ""
-    var goal = 0
-    var bars: [Bar] = []
+    /// 有哪几页：s 力量、c 有氧（近 90 天练过的才有）
+    var kinds: [String] = []
+    var s: Side?, c: Side?
+    var curve = Curve()
+    var prs: [PR] = []
     var calNote = ""
     var weeks = 0
     var cells: [Cell] = []
     var months: [Month] = []
-    var types: [HBar] = []
-    var muscleWeek = Muscle(), muscle30 = Muscle()
-    var prs: [PR] = []
-    var prog = Prog()
 
     init() {}
-    init(_ j: J) {
-        tiles = j.a("tiles").map { Tile(k: $0.s("k"), v: $0.s("v"), u: $0.s("u"), s: $0.s("s"), p: $0.n("p")) }
-        let w = j.o("week")
-        weekNote = w.s("note"); goal = w.i("goal")
-        bars = w.a("bars").map { Bar(l: $0.s("l"), r: $0.s("r"), m: $0.i("m"), n: $0.i("n")) }
+    init(_ all: J) {
+        let j = all.o("n")
+        kinds = j.strs("kinds")
+        if kinds.contains("s") { s = Side(j.o("s")) }
+        if kinds.contains("c") { c = Side(j.o("c")) }
+        let p = j.o("curve")
+        curve = Curve(exs: p.strs("exs"), ex: p.s("ex"), metric: p.s("metric"), unit: p.s("unit"), sum: p.s("sum"), note: p.s("note"), kg: p.b("kg"),
+                      pts: p.a("pts").map { Pt(at: $0.n("at") ?? 0, v: $0.n("v") ?? 0, d: $0.s("d"), tip: $0.s("tip")) }, best: Int(p.n("best") ?? -1))
+        prs = j.a("prs").map { PR(ex: $0.s("ex"), t: $0.s("t"), d: $0.s("d")) }
         let c = j.o("cal")
         calNote = c.s("note"); weeks = c.i("weeks")
         cells = c.a("cells").map { Cell(k: $0.s("k"), t: $0.s("t"), m: $0.i("m"), l: $0.i("l")) }
         months = c.a("months").map { Month(w: $0.i("w"), t: $0.s("t")) }
-        types = j.a("types").map { HBar(t: $0.s("t"), s: "", n: $0.i("m")) }
-        let mu = j.o("muscle")
-        let m = { (x: J) in Muscle(rows: x.a("rows").map { HBar(t: $0.s("t"), s: $0.s("s"), n: $0.i("n"), ok: $0.b("ok")) },
-                                   top: max(1, x.n("top") ?? 1), mark: x.n("mark") ?? 0, note: x.s("note"), warn: x.s("warn")) }
-        muscleWeek = m(mu.o("week")); muscle30 = m(mu.o("d30"))
-        prs = j.a("prs").map { PR(ex: $0.s("ex"), t: $0.s("t"), d: $0.s("d")) }
-        let p = j.o("prog")
-        prog = Prog(exs: p.strs("exs"), ex: p.s("ex"), metric: p.s("metric"), sum: p.s("sum"), note: p.s("note"),
-                    pts: p.a("pts").map { Pt(at: $0.n("at") ?? 0, v: $0.n("v") ?? 0, d: $0.s("d"), tip: $0.s("tip")) }, best: Int(p.n("best") ?? -1))
     }
 }
 

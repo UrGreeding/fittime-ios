@@ -164,10 +164,4 @@ extension FT {
         while days[Fmt.dayKey(d)] != nil { n += 1; d = Fmt.addDays(d, -1) }
         return n
     }
-    func goalWeeks() -> Int {
-        var s = Fmt.weekStart(now()), n = 0; let goal = settings.d("goalMin")
-        if sumMin(s, Fmt.addDays(s, 7)) < goal { s = Fmt.addDays(s, -7) }
-        while n < 520 && sumMin(s, Fmt.addDays(s, 7)) >= goal { n += 1; s = Fmt.addDays(s, -7) }
-        return n
-    }
 }

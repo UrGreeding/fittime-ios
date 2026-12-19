@@ -44,10 +44,12 @@ final class PagesTests: XCTestCase {
         XCTAssertEqual(a.ico, "🏋️"); XCTAssertEqual(a.d, "50:00")
         XCTAssertEqual(a.stats.map(\.k), ["时长", "组数", "容量", "RPE"])
         XCTAssertEqual(a.ex.map(\.n), ["杠铃卧推", "哑铃推举"]); XCTAssertEqual(a.ex[0].sets.count, 3)
-        XCTAssertEqual(m.stats.tiles.map(\.k), ["本周目标", "连续达标", "本周训练", "本周组数", "本周容量", "平均每次"])
-        XCTAssertNotNil(m.stats.tiles[0].p, "本周目标有进度条")
-        XCTAssertEqual(m.stats.bars.last?.l, "本周")
-        XCTAssertEqual(m.stats.prog.ex, "杠铃卧推"); XCTAssertEqual(m.stats.prog.metric, "top"); XCTAssertEqual(m.stats.prog.pts.count, 3)
+        XCTAssertEqual(m.stats.kinds, ["s", "c"])
+        let s = try XCTUnwrap(m.stats.s), c = try XCTUnwrap(m.stats.c)
+        XCTAssertEqual(s.tiles.map(\.u), ["次", "组", "分钟"]); XCTAssertEqual(s.mode, "progress"); XCTAssertFalse(s.tips.isEmpty)
+        XCTAssertEqual(s.bars.last?.l, "本周"); XCTAssertNil(s.goal); XCTAssertNotNil(c.goal, "有氧有每周目标")
+        XCTAssertEqual(m.stats.curve.ex, "杠铃卧推"); XCTAssertEqual(m.stats.curve.metric, "top"); XCTAssertEqual(m.stats.curve.pts.count, 3)
+        for k in ["plan", "reps", "progress", "c"] { XCTAssertEqual(Array(StatsView.order[k]?.prefix(2) ?? []), ["sum", "tips"], k) }
         // 设置：一级分段、要点进去的几项
         let secs = MirrorForm.sections(m.settings["main"] ?? [])
         XCTAssertEqual(secs.map(\.title).filter { !$0.isEmpty }, ["训练", "休息提醒", "外观", "Apple 健康"])
@@ -83,9 +85,22 @@ final class PagesTests: XCTestCase {
         let dlg = MDialog(try fixture().o("dlg"))
         let mm = try monthsModel()
         m.dialogs = [dlg]
+        // 2.30 统计页的几种显示（数据是 core.json 里对拍那份）
+        let core = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "core", withExtension: "json"))
+        let cj = J(try JSONSerialization.jsonObject(with: Data(contentsOf: core)))
+        let cal = cj.o("idle").o("pages").o("stats").o("n").d["cal"] as Any
+        let stat = { (i: Int) -> PagesModel in
+            var n = cj.a("stat")[i].o("m").d; n["cal"] = cal
+            let x = PagesModel(); x.setPages(["history": [] as [Any], "stats": ["n": n]] as [String: Any]); return x
+        }
+        let tall = CGRect(x: 0, y: 0, width: 393, height: 2500)
         let b = UIScreen.main.bounds, padL = CGRect(x: 0, y: 0, width: 1180, height: 820)
         let shots: [(String, Bool, AnyView, CGRect)] = [
-            ("46-iPad横屏-统计", false, AnyView(StatsView(pages: m)), padL),
+            ("46-iPad横屏-统计", false, AnyView(StatsView(pages: stat(2))), padL),
+            ("22a-统计-保持", false, AnyView(StatsView(pages: stat(0), moreOpen: true)), tall),
+            ("22b-统计-加次数", true, AnyView(StatsView(pages: stat(1), openEx: "俯卧撑")), tall),
+            ("22c-统计-加重量", false, AnyView(StatsView(pages: stat(2))), tall),
+            ("22d-统计-有氧", true, AnyView(StatsView(pages: stat(1), kind: "c")), tall),
             ("47-iPad横屏-设置", false, AnyView(SettingsView(pages: m)), padL),
             ("48-iPad横屏-记录", false, AnyView(HistoryView(pages: m)), padL),
         ] + ([

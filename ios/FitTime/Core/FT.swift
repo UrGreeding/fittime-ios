@@ -123,7 +123,7 @@ final class FT: ObservableObject {
     ]
     static let settingsDefaults: JSON = ["goalMin": 150, "restSec": 90, "serverUrl": "", "apiKey": "", "splitScheme": "ppl", "customEx": [], "bodyWeight": 0,
         "soundOn": true, "sound": "beep", "volume": 80, "soundRepeat": 2, "preWarn": true, "lateWarn": true, "loudSilent": false, "theme": "system", "fillMode": "progress",
-        "partners": 1, "showGaps": true, "hourFrame": true, "types": ["strength"]]
+        "place": "gym", "room": "big", "partners": 1, "showGaps": true, "hourFrame": true, "types": ["strength"]]
     static let RPE_LABEL = ["", "很轻松", "很轻松", "轻松", "轻松", "中等", "中等", "吃力", "吃力", "非常吃力", "极限"]
 
     init(kv: KV = .shared) { self.kv = kv; reload() }

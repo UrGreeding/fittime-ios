@@ -114,13 +114,19 @@ extension Hub {
         return [
             NUI.h("训练"),
             NUI.row("每周目标", "WHO 建议每周至少 150 分钟", ui.num("s.goal", s.d("goalMin"), unit: "分钟", min: 10, max: 3000) { [self] v in
-                setS("goalMin", .num(Swift.max(10, v ?? 150))) }),
+                ft.setGoal(Swift.max(10, v ?? 150)) }),
             NUI.row("体重", wkg > 0 ? "已从日常记同步" : "自重动作按这个体重算训练容量", ui.num("s.bw", bw > 0 ? bw : nil, unit: "kg", min: 0, max: 300, dec: true, dis: wkg > 0) { [self] v in
                 setS("bodyWeight", .num(Swift.min(300, Swift.max(0, v ?? 0)))) }),
             NUI.row("默认组间休息", "动作没单独设休息时用；0 = 关闭休息提醒", ui.num("s.rest", s.d("restSec"), unit: "秒", min: 0, max: 600) { [self] v in
                 setS("restSec", .num(Swift.max(0, v ?? 0))) }),
             NUI.row("每次怎么加量", Self.FILL_HINT[fill] ?? "", ui.seg("s.fill", [("plan", "保持"), ("reps", "加次数"), ("progress", "加重量")], fill) { [self] f in
                 setS("fillMode", .str(f)) }),
+            NUI.row("在哪练", "统计页的建议只推荐做得了的动作。家里：哑铃和自重，不推荐杠铃、器械和卧推凳", ui.seg("s.place", [("gym", "健身房"), ("home", "家里")], ft.atHome ? "home" : "gym") { [self] v in
+                setS("place", .str(v)) }),
+        ] + (ft.atHome ? [
+            NUI.row("家里空间", "比较小：不推荐箭步蹲这类要迈开步子的", ui.seg("s.room", [("big", "够大"), ("small", "比较小")], s.s("room") == "small" ? "small" : "big") { [self] v in
+                setS("room", .str(v)) }),
+        ] : []) + [
             NUI.row("不开房间时几个人轮流", partnerHint, ui.seg("s.partners", [("1", "自己"), ("2", "2 人"), ("3", "3 人")], "\(inRoom ? 0 : n)", dis: inRoom) { [self] v in
                 setS("partners", .num(Double(v) ?? 1)) }),
             NUI.row("计时圆环显示内圈", "有计划时内圈是整个训练还剩多少（圈里写预计还要多久），没有计划时是这一小时还剩多少",

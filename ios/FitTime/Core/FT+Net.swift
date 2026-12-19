@@ -81,6 +81,7 @@ extension FT {
         next["lastOk"] = .num(now()); syncState = next; kv.set(Key.sync, syncState)
         if anyTpl { dropImportedRcjTpls(); registerTplStatics() }
         if anyCyc { applyCycles(); applyPrefs() }
+        seedGoal()
         if pulled > 0 { applyCustomTypes() }
         changed(sync: false)
         return (up, pulled)

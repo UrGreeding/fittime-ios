@@ -45,7 +45,16 @@ extension FT {
         if !cur.isEmpty && cur != settings.s("splitScheme") && Strength.Split.find(splits, cur) != nil {
             settings["splitScheme"] = .str(cur); kv.set(Key.settings, settings)
         }
+        let g = prefOf("goal")?.d("min") ?? 0
+        if g > 0 && g != settings.d("goalMin") { settings["goalMin"] = .num(g); kv.set(Key.settings, settings) }
     }
+    /// 2.30 每周目标跟账号同步（以前只存在这台设备）
+    func setGoal(_ v: Double) {
+        guard v != settings.d("goalMin") else { return }
+        settings["goalMin"] = .num(v); kv.set(Key.settings, settings); setPref("goal", ["min": .num(v)])
+    }
+    /// 升级后先同步一次：服务器上还没有，才把这台改过的传上去（没改过的 150 不传，免得盖掉别的设备设的）
+    func seedGoal() { if prefOf("goal") == nil && settings.d("goalMin") != 150 { setPref("goal", ["min": settings["goalMin"]]) } }
     /// 分左右的动作名单（2.21 起在设置 →「动作」里加 / 移除，同步；训练里不再有开关）
     func setLR(_ ex: String, _ on: Bool) {
         var lr = exPrefs["lr"].obj ?? [:]; lr[ex] = .bool(on)

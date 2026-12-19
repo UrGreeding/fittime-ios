@@ -57,7 +57,7 @@ final class CoreParityTests: XCTestCase {
     private func check(_ name: String, _ ft: FT, _ w: JSON) {
         let pages = ft.pagesData(health: false)
         cmp("\(name).pages.history", w["pages"]["history"], pages["history"])
-        cmp("\(name).pages.stats", w["pages"]["stats"], pages["stats"])
+        cmp("\(name).pages.stats", w["pages"]["stats"]["n"], pages["stats"]["n"])
         cmp("\(name).info", w["info"], ft.nativeTimerInfo(), skip: ["auth", "sy", "rc", "rm", "room"])
         cmp("\(name).session", w["session"], ft.offlineSession() ?? .null)
         cmp("\(name).curEx", w["curEx"], .str(ft.curEx))
@@ -139,6 +139,35 @@ final class CoreParityTests: XCTestCase {
         checkCyc("mine", ft, f["mine"]["cyc"])
         Fmt.tz = .current
         XCTAssert(diffs.isEmpty, "和网页不一样的 \(diffs.count) 处： " + diffs.prefix(80).joined(separator: " ¦ "))
+    }
+
+    /// 2.30 统计页：保持 / 加次数 / 加重量、有氧、家里和空间小、不同动作的曲线
+    func testStats() throws {
+        let f = try fixture()
+        diffs = []
+        let ft = make(f, active: false, ls: "lsStat"), was = ft.settings, cases = f.a("stat")
+        XCTAssertEqual(cases.count, 6)
+        for (i, c) in cases.enumerated() {
+            var s = was; s["place"] = "gym"; s["room"] = "big"
+            for (k, v) in c["set"].obj ?? [:] { s[k] = v }
+            ft.settings = s
+            cmp("stat\(i)", c["m"], ft.statsModel(c.s("pick"), c.s("metric")))
+        }
+        Fmt.tz = .current
+        XCTAssert(diffs.isEmpty, "和网页不一样的 \(diffs.count) 处： " + diffs.prefix(80).joined(separator: " ¦ "))
+    }
+
+    /// 2.30 每周目标跟账号同步：改了就写进要同步的偏好；别的设备改的会生效；默认的 150 不往上传
+    func testGoalSync() throws {
+        let ft = make(try fixture(), active: false)
+        Fmt.tz = .current
+        ft.seedGoal(); XCTAssertNil(ft.prefOf("goal"), "没改过的不传")
+        ft.setGoal(200)
+        XCTAssertEqual(ft.settings.d("goalMin"), 200); XCTAssertEqual(ft.prefOf("goal")?.d("min"), 200)
+        ft.setPref("goal", ["min": 90]); ft.applyPrefs()
+        XCTAssertEqual(ft.settings.d("goalMin"), 90, "别的设备改的")
+        ft.prefs.removeAll { $0.s("id") == "goal" }; ft.seedGoal()
+        XCTAssertEqual(ft.prefOf("goal")?.d("min"), 90, "服务器上还没有：把这台改过的传上去")
     }
 
     func testBusy() throws {
