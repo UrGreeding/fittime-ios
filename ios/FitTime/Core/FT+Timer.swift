@@ -56,6 +56,10 @@ extension FT {
         case "setstart":
             a["setAt"] = .num(Fmt.round(activeMs(t) / 1000)); a["sideAt"] = nil
             active = a; saveActive(); roomStatus("set"); return true
+        case "unset": // 2.28 撤销「开始第 N 组」（网页 runAct 的 unset）
+            guard a.has("setAt") else { return false }
+            a["setAt"] = nil; a["sideAt"] = nil
+            active = a; saveActive(); roomStatus("rest"); return true
         case "side":
             guard a.has("setAt") else { return false }
             a["sideAt"] = .num(Fmt.round(activeMs(t) / 1000))
@@ -110,7 +114,7 @@ extension FT {
     }
 
     /// 原生计时页 / 锁屏 / 小组件上点的，按点的时间记（网页 ftReplay / replayOne）
-    static let replayActs: Set<String> = ["start", "setstart", "side", "lap", "pause", "resume", "rest", "edit", "pick", "lrtoggle"]
+    static let replayActs: Set<String> = ["start", "setstart", "unset", "side", "lap", "pause", "resume", "rest", "edit", "pick", "lrtoggle"]
     static let replayPaused: Set<String> = ["resume", "edit", "pick", "lrtoggle"]
     @discardableResult
     func replay(_ list: [PendingAct]) -> Int {

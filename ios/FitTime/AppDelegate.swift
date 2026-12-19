@@ -11,7 +11,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
         try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
         UNUserNotificationCenter.current().delegate = self
         // 小组件 / 锁屏上的按钮（iOS 17）：系统在 App 的进程里跑，App 没开着也会在后台叫起来
-        AppActions.handler = { act in await AppState.shared.run(act) }
+        AppActions.handler = { act in await AppState.shared.press(act) }
         let w = UIWindow(frame: UIScreen.main.bounds)
         w.backgroundColor = .black
         let root = RootController()
@@ -29,18 +29,16 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
         return true
     }
 
-    // App 在前台时不弹通知：App 自己响
+    // 2.28 App 开着时也在顶上弹横幅（以前只响一声，常常没注意到）
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        completionHandler([])
+        completionHandler(AppState.showing(notification.request.identifier, sound: FT.shared.settings.b("soundOn"), quiet: AppState.shared.session?.rm == true))
     }
 
 
-    // 点通知：「休息够了」这条直接开始下一组
+    // 点通知只打开 App。2.28 以前点「休息够了」会直接开始下一组：只是想看一眼，就已经开始计时了
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
-        if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-           let act = response.notification.request.content.userInfo["act"] as? String { Hub.shared.perform(act) }
         completionHandler()
     }
 

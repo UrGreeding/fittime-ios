@@ -309,3 +309,14 @@ struct FitTimeShortcuts: AppShortcutsProvider {
         AppShortcut(intent: SiriFinishIntent(), phrases: ["\(.applicationName) 结束训练"])
     }
 }
+
+// MARK: 2.28 会改训练状态的口令声明「会用到实时活动」：App 在后台时系统才让新开锁屏实时活动（iOS 17 起）。
+// 以前没声明：对 Siri 说「开始」时第一次开被拒绝，弹「没开起来」，打开 App 后才补开
+@available(iOS 17.0, *) extension SiriStartIntent: LiveActivityIntent {}
+@available(iOS 17.0, *) extension SiriLapIntent: LiveActivityIntent {}
+@available(iOS 17.0, *) extension SiriNextIntent: LiveActivityIntent {}
+@available(iOS 17.0, *) extension SiriPauseIntent: LiveActivityIntent {}
+@available(iOS 17.0, *) extension SiriResumeIntent: LiveActivityIntent {}
+@available(iOS 17.0, *) extension SiriRestIntent: LiveActivityIntent {}
+@available(iOS 17.0, *) extension SiriAdjustIntent: LiveActivityIntent {}
+@available(iOS 17.0, *) extension SiriSwitchIntent: LiveActivityIntent {}

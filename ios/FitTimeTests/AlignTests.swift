@@ -101,7 +101,7 @@ final class AlignTests: XCTestCase {
         // 做组时没填次数：直接弹出来填
         var noReps = try step(10); noReps.queue[0].r = 0
         f = TimerFace.make(noReps, info: room, plan: plan, now: t0.addingTimeInterval(51))
-        XCTAssertEqual(f.main, TimerFace.Button(title: "填好次数再记一组", cmd: .type, tint: .blue))
+        XCTAssertEqual(f.main, TimerFace.Button(title: "填好次数再记一组", cmd: .type, tint: .orange))
         // 还没有当前动作：打开计划面板选一个
         var none = try step(60); none.queue = []; none.extra = nil
         f = TimerFace.make(none, info: room, plan: [], now: now)

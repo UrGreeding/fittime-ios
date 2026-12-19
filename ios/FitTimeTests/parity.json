@@ -5054,6 +5054,124 @@
      }
     },
     {
+     "sec": 300,
+     "act": {
+      "act": "setstart",
+      "at": 1765000300000,
+      "id": 1765000000000
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "stairs",
+      "name": "爬楼",
+      "strength": false,
+      "startedAt": 1765000000000,
+      "pausedMs": 0,
+      "setAt": 300,
+      "sideAt": null,
+      "lastT": 260,
+      "laps": 2,
+      "lastRest": 90,
+      "restSec": 90,
+      "queue": [],
+      "pausedAt": null,
+      "cont": false,
+      "restOn": true,
+      "add": 0,
+      "bw": 0,
+      "bwKg": 0,
+      "extra": null,
+      "done": [
+       {
+        "t": 80,
+        "at": 1765000080000,
+        "d": 60,
+        "add": 10
+       },
+       {
+        "t": 260,
+        "at": 1765000260000,
+        "d": 60,
+        "rb": 120
+       }
+      ]
+     },
+     "live": {
+      "ex": "爬楼",
+      "phase": "set",
+      "setNo": 3,
+      "setOf": 0,
+      "startAt": 1765000000000,
+      "setAt": 1765000300000,
+      "restAt": null,
+      "restEnd": null,
+      "endAt": null,
+      "pausedSec": null,
+      "tgt": "",
+      "lr": 0
+     }
+    },
+    {
+     "sec": 303,
+     "act": {
+      "act": "unset",
+      "at": 1765000303000,
+      "id": 1765000000000
+     },
+     "ok": true,
+     "s": {
+      "id": 1765000000000,
+      "type": "stairs",
+      "name": "爬楼",
+      "strength": false,
+      "startedAt": 1765000000000,
+      "pausedMs": 0,
+      "setAt": null,
+      "sideAt": null,
+      "lastT": 260,
+      "laps": 2,
+      "lastRest": 90,
+      "restSec": 90,
+      "queue": [],
+      "pausedAt": null,
+      "cont": false,
+      "restOn": true,
+      "add": 0,
+      "bw": 0,
+      "bwKg": 0,
+      "extra": null,
+      "done": [
+       {
+        "t": 80,
+        "at": 1765000080000,
+        "d": 60,
+        "add": 10
+       },
+       {
+        "t": 260,
+        "at": 1765000260000,
+        "d": 60,
+        "rb": 120
+       }
+      ]
+     },
+     "live": {
+      "ex": "爬楼",
+      "phase": "rest",
+      "setNo": 3,
+      "setOf": 0,
+      "startAt": 1765000000000,
+      "setAt": null,
+      "restAt": 1765000260000,
+      "restEnd": 1765000350000,
+      "endAt": null,
+      "pausedSec": null,
+      "tgt": "",
+      "lr": 0
+     }
+    },
+    {
      "sec": 400,
      "act": {
       "act": "lap",

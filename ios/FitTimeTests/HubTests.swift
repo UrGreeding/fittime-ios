@@ -325,6 +325,36 @@ final class HubTests: XCTestCase {
         w.isHidden = true
     }
 
+    /// 2.28 防误触：锁屏 / 小组件上「开始第 N 组」点两下才算；App 里 1 秒内连点不算；开始后能撤销；内容没变不重存
+    func testMisstart() async throws {
+        try seed(active: true); let app = hub.app
+        if app.session?.setAt != nil { XCTAssertTrue(app.tap(.lap, now: Date().addingTimeInterval(-30))); hub.refreshNow() }
+        XCTAssertEqual(app.session?.can(.setstart), true); let laps = app.session?.laps, t = Date()
+        // 锁屏：第一下只是变成「再点一下」，5 秒过了要重新点
+        var ok = await app.press("setstart", now: t); XCTAssertTrue(ok)
+        XCTAssertNil(app.session?.setAt, "第一下不开始"); XCTAssertEqual(app.widget.live?.armed(t), true); XCTAssertEqual(app.widget.live?.armed(t.addingTimeInterval(5.1)), false)
+        ok = await app.press("setstart", now: t.addingTimeInterval(6)); XCTAssertTrue(ok); XCTAssertNil(app.session?.setAt, "过了 5 秒：又算第一下")
+        ok = await app.press("next", now: t.addingTimeInterval(8)); XCTAssertTrue(ok); XCTAssertNotNil(app.session?.setAt, "5 秒内第二下：开始"); XCTAssertNil(app.widget.live?.arm)
+        ok = await app.press("lap", now: t.addingTimeInterval(8.5)); XCTAssertFalse(ok, "刚开始 1 秒内再碰到不会记一组"); XCTAssertEqual(app.session?.laps, laps)
+        hub.refreshNow()
+        // 没点第二下：自己变回去
+        XCTAssertTrue(app.tap(.unset)); hub.flushPending(); hub.refreshNow(); XCTAssertNil(ft.active?.n("setAt"), "撤销也记进数据")
+        ok = await app.press("setstart", now: t.addingTimeInterval(20)); let arm = try XCTUnwrap(app.widget.live?.arm)
+        await app.disarm(arm.addingTimeInterval(1)); XCTAssertNotNil(app.widget.live?.arm, "不是这一次的不管"); await app.disarm(arm); XCTAssertNil(app.widget.live?.arm)
+        // App 里：连点、撤销
+        hub.timer(.act(.setstart)); let t2 = Date().addingTimeInterval(30)
+        if app.session?.setAt == nil { XCTAssertTrue(app.tap(.setstart, now: t2)) }
+        XCTAssertFalse(app.tap(.lap, now: Date()) && app.tap(.setstart, now: Date()), "连点不会又开始下一组")
+        XCTAssertEqual(AppState.showing("fittime-rest-done", sound: true), [.banner]); XCTAssertEqual(AppState.showing("fittime-rest-long", sound: true), [.banner, .sound])
+        XCTAssertEqual(AppState.showing("fittime-rest-late", sound: false), [.banner]); XCTAssertEqual(AppState.showing("x", sound: true), []); XCTAssertEqual(AppState.showing("fittime-rest-done", sound: true, quiet: true), [])
+        // 内容没变：不重存、不刷小组件
+        hub.refreshTimer(); let n = app.saves; hub.refreshTimer(); hub.refreshTimer(); XCTAssertEqual(app.saves, n)
+        // 链接 / 通知进来的「开始」只打开 App
+        if app.session?.setAt != nil { _ = app.tap(.unset); hub.flushPending() }
+        hub.perform("setstart"); await Task.yield(); XCTAssertNil(app.session?.setAt)
+        XCTAssertTrue(LiveActivity.tells(.active)); XCTAssertFalse(LiveActivity.tells(.background) || LiveActivity.tells(.inactive), "在后台没开起来：先不说")
+    }
+
     /// 2.26 锁屏实时活动：熄屏和亮屏一样大，都不超过系统给的 160；顺便截图
     func testLockSize() throws {
         let now = Date()
@@ -333,7 +363,7 @@ final class HubTests: XCTestCase {
                   restEnd: now.addingTimeInterval(60), endAt: now.addingTimeInterval(1800), pausedSec: 1500, tgt: "62.5kg×8", lr: lr, ok: ["setstart", "side", "lap"]).cleaned()
         }
         let dir = ProcessInfo.processInfo.environment["SNAP_DIR"] ?? ""
-        for (n, s, stale) in [("休息", st("rest"), false), ("休息够了", st("rest"), true), ("做组", st("set"), false), ("做组左右", st("set", 1), false), ("暂停", st("paused"), false), ("刚开始", st("ready"), false), ("做完", st("fin"), false)] {
+        for (n, s, stale) in [("休息", st("rest"), false), ("休息够了", st("rest"), true), ("做组", st("set"), false), ("做组左右", st("set", 1), false), ("再点一下", { var x = st("rest"); x.arm = now.addingTimeInterval(600); return x }(), false), ("暂停", st("paused"), false), ("刚开始", st("ready"), false), ("做完", st("fin"), false)] {
             for light in [false, true] {
                 func view(_ dim: Bool) -> AnyView { AnyView(LockView(s: s, stale: stale).environment(\.isLuminanceReduced, dim).environment(\.colorScheme, light ? .light : .dark).frame(width: 361)) }
                 func size(_ dim: Bool) -> CGSize { UIHostingController(rootView: view(dim)).sizeThatFits(in: CGSize(width: 361, height: 1000)) }
@@ -341,7 +371,7 @@ final class HubTests: XCTestCase {
                 XCTAssertEqual(a.height, b.height, accuracy: 0.5, "\(n)：熄屏 \(b.height)、亮屏 \(a.height)"); XCTAssertEqual(a.width, b.width, accuracy: 0.5, n)
                 XCTAssertLessThanOrEqual(a.height, 154, "\(n)：\(a.height)")
                 print("LOCKSIZE \(n) 亮屏 \(a.height) 熄屏 \(b.height)")
-                guard !dir.isEmpty, ["休息", "做组左右", "暂停"].contains(n) else { continue }
+                guard !dir.isEmpty, ["休息", "再点一下", "做组左右", "暂停"].contains(n) else { continue }
                 try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
                 for dim in [false, true] {
                     let w = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 200)); w.overrideUserInterfaceStyle = light ? .light : .dark
@@ -414,7 +444,7 @@ final class HubTests: XCTestCase {
             XCTAssertEqual(f.historyData(), ft.historyData(), what)
         }
         same("刚打开"); let v = ft.ver
-        hub.timer(.act(.setstart)); hub.refreshNow(); hub.timer(.act(.lap)); hub.refreshNow(); hub.refreshNow()
+        hub.timer(.act(.setstart)); hub.refreshNow(); XCTAssertTrue(hub.app.tap(.lap, now: Date().addingTimeInterval(2))); hub.refreshNow(); hub.refreshNow()
         XCTAssertEqual(ft.ver, v, "点按钮不算数据变了"); XCTAssertEqual(hub.pagesRuns, r)
         let ex = exs[0], old = ft.active
         ft.active = ["id": "t", "type": "strength", "startedAt": .num(ft.now()), "laps": [["ex": .str(ex), "w": 500, "r": 3, "t": 10]]]

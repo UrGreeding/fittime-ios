@@ -16,6 +16,9 @@ struct WidgetData: Codable, Equatable {
     var at = Date()
     var info: WidgetInfo?           // 本周练了多少、连续几天、上次练的什么（休息日、没在训练时看）
     var startOK: Bool?              // 「开始训练」不用打开 App 就能点
+    var arm: Date? = nil            // 2.28 还没开始训练时，控制中心的按钮按过一下：到这个时刻之前再按一下才开始
+
+    func armed(_ now: Date = Date()) -> Bool { (arm.map { $0 > now } ?? false) || live?.armed(now) == true }
 
     static func today(_ now: Date = Date()) -> String {
         let f = DateFormatter(); f.calendar = Calendar(identifier: .gregorian); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"

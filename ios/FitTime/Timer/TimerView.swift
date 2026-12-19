@@ -15,6 +15,10 @@ final class TimerModel: ObservableObject {
     /// 2.22：要换到别的页（比如「管理周期和我存的计划 ›」去设置）：计时页自己弹的面板（计划、全部组）也收掉。
     /// 以前只关了上面那层「换」，下面的计划面板还盖着，看着点了没反应
     @Published var closeSheets = 0
+    /// 2.28 点了「开始第 N 组」：到这个时刻之前能撤销
+    @Published var undoUntil: Date?
+    static let undoSec: TimeInterval = 5
+    func canUndo(_ now: Date) -> Bool { (undoUntil.map { $0 > now } ?? false) && session?.can(.unset) == true }
     /// 正在重量 / 次数框里打字（键盘开着）：显示键盘上方的「完成」
     @Published var editing = false
     /// 2.22：重量 / 次数框里打了、还没收键盘的数（weight, 值）。点别的按钮前先记下它（以前要收了键盘才记：
@@ -190,6 +194,7 @@ struct TimerView: View {
 
     @ViewBuilder private func buttons(_ f: TimerFace) -> some View {
         if f.adds { AddsRow(m: m).padding(.top, 10) }
+        UndoRow(m: m, f: f).padding(.top, m.undoUntil == nil ? 0 : 10)
         if let b = f.main { MainButton(m: m, b: b).padding(.top, 12) }
         if !f.row.isEmpty {
             HStack(spacing: 10) { ForEach(f.row, id: \.title) { RowButton(m: m, b: $0) } }.padding(.top, 10)
@@ -334,7 +339,7 @@ struct TimerView: View {
             if !ds.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        ForEach(Array(ds.enumerated()), id: \.offset) { n, x in
+                        ForEach(Array(ds.enumerated()).reversed(), id: \.offset) { n, x in // 2.28 新的在最前：刚做完的那组不用滑就能点
                             SwiftUI.Button { m.send(.editSet(x.offset)) } label: {
                                 Text("\(n + 1)  \(SetsSheet.value(x.element, s))").font(.subheadline.weight(.semibold)).monospacedDigit()
                                     .lineLimit(1).padding(.horizontal, 12).frame(height: 32)
@@ -345,6 +350,7 @@ struct TimerView: View {
                         }
                     }
                 }
+                .id("\(ex)\(ds.count)") // 记了新的一组、换了动作：回到最左边
             }
         }
     }
@@ -424,7 +430,7 @@ struct TimerRect: View {
 
     private var started: Bool { f.noTint != nil }
     private var line: CGFloat { 8 }
-    private var bigColor: Color { f.bigTint?.color ?? (f.ring == .red ? .red : f.ring == .orange ? f.ring.color : .primary) }
+    private var bigColor: Color { f.bigTint?.color ?? (f.ring == .red ? .red : f.ring == .orange && !f.doing ? f.ring.color : .primary) }
 
     private var no: some View {
         Text(f.no).font(.system(size: compact ? 22 : 25, weight: .heavy)).foregroundColor(f.noTint?.color ?? .primary).lineLimit(1).minimumScaleFactor(0.6).layoutPriority(1)
@@ -537,7 +543,7 @@ struct TimerRing: View {
             VStack(spacing: 3) {
                 // 2.23：第几组写大号粗体蓝字（放不下自动缩，不超出圆环）；暂停、一起练等别人时还是写状态（小灰字）
                 Text(f.top).font(.system(size: size * (f.bigNo ? 0.1 : 0.064), weight: f.bigNo ? .heavy : .regular))
-                    .foregroundColor(f.bigNo ? Color(.systemBlue) : .secondary).lineLimit(1).minimumScaleFactor(0.6)
+                    .foregroundColor(f.doing ? Color(.systemOrange) : f.bigNo ? Color(.systemBlue) : .secondary).lineLimit(1).minimumScaleFactor(0.6)
                     .frame(maxWidth: size * 0.5)
                 // 2.21：动作名单独一行（分左右的「左边 / 右边」跟在后面）；名字长就缩小，最多两行，不截断
                 if !f.exName.isEmpty || !f.side.isEmpty {
@@ -553,7 +559,7 @@ struct TimerRing: View {
                 }
                 Text(f.big)
                     .font(.system(size: big, weight: .bold, design: .rounded)).monospacedDigit()
-                    .foregroundColor(f.bigTint?.color ?? (f.ring == .red ? Color.red : f.ring == .orange && !f.dim ? f.ring.color : f.ring != .gray && size > 260 ? Color.green : .primary))
+                    .foregroundColor(f.bigTint?.color ?? (f.ring == .red ? Color.red : f.ring == .orange && !f.dim && !f.doing ? f.ring.color : f.ring != .gray && !f.doing && size > 260 ? Color.green : .primary))
                     .opacity(f.dim ? 0.45 : 1).lineLimit(1).minimumScaleFactor(0.5)
                 // 2.23：「预计还要」挪到圆外：圆里越往下越窄，「1 小时 25 分」会压到圈上。没有上组可比时空着一行，大数字位置不动
                 Text(f.bottom.isEmpty ? " " : f.bottom).font(.system(size: size * 0.052)).foregroundColor(.secondary).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
@@ -747,6 +753,32 @@ struct WeightStepper: View {
         .foregroundColor(.accentColor)
         .font(.title3.weight(.semibold))
         .background(Color(.tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+}
+
+/// 2.28「第 N 组已开始 · 撤销」：开始后 5 秒内，和加时一个位置（做组时没有加时），在主按钮上面
+struct UndoRow: View {
+    @ObservedObject var m: TimerModel
+    let f: TimerFace
+    var body: some View {
+        if f.doing, m.undoUntil != nil, m.session?.can(.unset) == true {
+            HStack {
+                Text(f.no.replacingOccurrences(of: "正在做", with: "") + "已开始").font(.subheadline).lineLimit(1)
+                Spacer(minLength: 8)
+                Button { m.undoUntil = nil; m.send(.act(.unset)) } label: {
+                    Text("撤销").font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(height: 32)
+                }
+                .foregroundColor(.accentColor).background(Color.btnFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .accessibilityHint("回到休息，休息时间接着算")
+            }
+            .padding(.leading, 14).padding(.trailing, 4).frame(height: 40)
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .task(id: m.undoUntil) { // 到时间自己收起来
+                guard let u = m.undoUntil, m.fixedNow == nil else { return }
+                try? await Task.sleep(nanoseconds: UInt64(max(0, u.timeIntervalSinceNow) * 1e9))
+                if !Task.isCancelled, m.undoUntil == u { m.undoUntil = nil }
+            }
+        }
     }
 }
 
@@ -955,6 +987,7 @@ struct FocusView: View {
     var close: () -> Void = {}
     var onSize: (CGSize) -> Void = { _ in } // 转屏：告诉计时页（横屏自动专注、转回竖屏退出）
     @Environment(\.colorScheme) private var scheme
+    @State private var touched = Date()
     @State private var editing = false // 点「这组 60 kg × 8」：小面板里 − ＋ 改重量次数（2.12）
     var body: some View {
         GeometryReader { geo in
@@ -969,6 +1002,7 @@ struct FocusView: View {
                             total(f, ctx.date, small: h < 500)
                             exercise(f).padding(.top, 10)
                             if f.adds { AddsRow(m: m, focus: true).padding(.top, 10) }
+                            UndoRow(m: m, f: f).padding(.top, m.undoUntil == nil ? 0 : 10)
                             buttons(f, small: h < 500).padding(.top, 14)
                         }
                         .frame(maxWidth: 400)
@@ -984,6 +1018,7 @@ struct FocusView: View {
                         exitButton.padding(.top, 12)
                         exercise(f).padding(.top, 18)
                         if f.adds { AddsRow(m: m, focus: true).padding(.top, 14) }
+                        UndoRow(m: m, f: f).padding(.top, m.undoUntil == nil ? 0 : 14)
                         Spacer(minLength: 12)
                         buttons(f, small: false)
                     }
@@ -997,6 +1032,16 @@ struct FocusView: View {
             .onChange(of: geo.size) { onSize($0) }
         }
         .background(Color(.systemBackground).ignoresSafeArea())
+        // 2.28 30 秒没碰就调暗（盖一层黑，OLED 屏越暗越省电；不改系统亮度，退出 App 不会留在暗的状态）。点得到下面的按钮，碰一下就亮
+        .overlay {
+            TimelineView(.periodic(from: TimerView.anchor(m.session), by: 1)) { ctx in
+                let d = editing ? 0 : FocusDim.level(m.session, touched: touched, now: m.fixedNow ?? ctx.date)
+                Color.black.opacity(d).animation(.easeInOut(duration: 0.5), value: d)
+            }
+            .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
+        }
+        .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { _ in if Date().timeIntervalSince(touched) > 0.5 { touched = Date() } })
+        .onChange(of: editing) { _ in touched = Date() }
     }
 
     private var exitButton: some View {
@@ -1106,6 +1151,21 @@ struct RepeatButton<Label: View>: View {
 
 /// iPhone 横屏自动专注：横过来（训练中）进专注；转回竖屏只退出自动进的那次；在横屏里自己点了「退出专注模式」，
 /// 这次横屏就不再自动进，转回竖屏再横过来才会。返回 nil = 不动，true / false = 进 / 退
+/// 2.28 专注模式自动调暗：30 秒没碰、也没换阶段就调暗；休息快到（还剩 10 秒）到超过 30 秒都亮着。纯逻辑，单元测试直接测
+enum FocusDim {
+    static let idle = 30.0, dark = 0.6
+    static func level(_ s: OfflineSession?, touched: Date, now: Date) -> Double {
+        guard let s = s, s.started, now.timeIntervalSince(touched) >= idle else { return 0 }
+        let t = s.sec(now)
+        if s.paused { return dark }
+        if let a = s.setAt { return t - max(a, s.sideAt ?? 0) < Int(idle) ? 0 : dark } // 锁屏 / Siri 开始的也算刚动过
+        guard let l = s.lastT, !s.isCont else { return dark }
+        if t - l < Int(idle) { return 0 }
+        let left = l + s.lastRest - t
+        return s.lastRest > 0 && left <= 10 && left > -Int(idle) ? 0 : dark
+    }
+}
+
 struct FocusAuto: Equatable {
     var entered = false   // 这次专注是横过来自动进的
     var declined = false  // 横屏里自己退出了：等转回竖屏

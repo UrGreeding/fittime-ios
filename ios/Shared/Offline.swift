@@ -85,6 +85,7 @@ struct PendingAct: Codable, Hashable {
 /// 计时页上能做的操作
 enum SessionAct: Equatable {
     case start, pause, resume, setstart, side, lap
+    case unset                      // 2.28 撤销「开始第 N 组」：回到休息，休息时间接着原来的算
     case rest(Int)                  // 多休息几秒
     case edit(w: Double, r: Double) // 改当前动作接下来的重量次数
     case pick(String)               // 换到计划里的另一个动作
@@ -107,6 +108,7 @@ enum SessionAct: Equatable {
         case "pause": self = .pause
         case "resume": self = .resume
         case "setstart": self = .setstart
+        case "unset": self = .unset
         case "side": self = .side
         case "lap": self = .lap
         default: return nil
@@ -119,6 +121,7 @@ enum SessionAct: Equatable {
         case .pause: return "pause"
         case .resume: return "resume"
         case .setstart: return "setstart"
+        case .unset: return "unset"
         case .side: return "side"
         case .lap: return "lap"
         case .rest: return "rest"
@@ -220,6 +223,7 @@ struct OfflineSession: Codable, Equatable {
         case .pause: return going
         case .resume: return started && paused
         case .setstart: return going && !isCont && setAt == nil && (finished ? extra != nil : haveSet)
+        case .unset: return going && !isCont && setAt != nil && sideAt == nil
         case .side: return going && setAt != nil && sideAt == nil && (strength && head?.lr == true)
         case .lap: return going && (!strength || (head?.r ?? 0) > 0) && (!finished || extra != nil)
         case .rest(let n): return going && n > 0 && setAt == nil && lastT != nil
@@ -271,6 +275,8 @@ struct OfflineSession: Codable, Equatable {
             pausedMs += ms - (pausedAt ?? ms); pausedAt = nil
         case .setstart:
             setAt = sec(now); sideAt = nil
+        case .unset:
+            setAt = nil
         case .side:
             sideAt = sec(now)
         case .lap:

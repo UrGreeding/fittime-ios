@@ -190,6 +190,7 @@ final class Hub: NSObject {
         case .act(let a):
             if app.tap(a) {
                 if case .lap = a { UIImpactFeedbackGenerator(style: .medium).impactOccurred() } else { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+                root?.model.undoUntil = a == .setstart ? Date().addingTimeInterval(TimerModel.undoSec) : nil // 5 秒内能撤销
                 if case .setstart = a, let s = app.session { saidEx = s.head?.ex; say(VoiceText.set(s)) } // 2.23 语音播报
                 if case .side = a { say(VoiceText.side) }
             }
@@ -402,7 +403,7 @@ final class Hub: NSObject {
     private func tick() {
         guard UIApplication.shared.applicationState == .active else { return }
         if let k = ft.alertTick() {
-            if k == "pre" { play("pre"); UIImpactFeedbackGenerator(style: .heavy).impactOccurred() }
+            if k == "pre" { play("pre"); AudioServicesPlaySystemSound(kSystemSoundID_Vibrate) } // 2.28 长震（以前轻轻一下，放旁边感觉不到）
             else {
                 let len = play("done"); AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
                 if let s = app.session, s.started { say(VoiceText.rest(s), after: len > 0 ? len + 0.4 : 0) }
@@ -449,13 +450,14 @@ final class Hub: NSObject {
     @objc private func willResignActive() {
         ft.net.foreground = false
         ft.kv.later = false // 要离开了：没写完的写完，之后当场写
-        app.schedule(ft.pendingAlerts().map { RestAlert(inMs: $0.inMs, title: $0.title, body: $0.body) })
+        app.syncAlerts()
         refreshTimer()
     }
 
     @objc private func didBecomeActive() {
         ft.kv.later = true
-        app.schedule([])
+        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+        LiveActivity.retry(app.widget.live) // 在后台没开起来的（Siri 开始训练时），打开 App 再试一次
         flushPending()
         ft.netStart()
         UIApplication.shared.isIdleTimerDisabled = awake
@@ -468,7 +470,7 @@ final class Hub: NSObject {
 
     func perform(_ act: String?) {
         start() // 在后台被叫起来的可能还没启动
-        guard let act = act, act != "open" else { return }
+        guard let act = act, act != "open", act != "setstart" else { return } // 2.28「开始第 N 组」只打开 App，进来自己点
         pendingAction = act; actionTries = 0
         runPending()
     }

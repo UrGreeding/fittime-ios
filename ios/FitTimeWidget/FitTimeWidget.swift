@@ -23,14 +23,22 @@ struct FitTimeWidgets: WidgetBundle {
 @available(iOS 18.0, *)
 struct NextControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
-        StaticControlConfiguration(kind: "next") {
+        StaticControlConfiguration(kind: "next", provider: NextProvider()) { armed in
+            // 2.28 轮到「开始」时按两下才算：第一下变成「再按一下开始」，5 秒没按第二下就变回去
             ControlWidgetButton(action: TrainingActionIntent("next")) {
-                Label("FitTime 下一步", systemImage: "figure.strengthtraining.traditional")
+                Label(armed ? "再按一下开始" : "FitTime 下一步", systemImage: "figure.strengthtraining.traditional")
             }
         }
         .displayName("FitTime 下一步")
-        .description("开始训练、开始这组、记一组：按现在该做的那一步")
+        .description("做完记一组、换右边、继续：按现在该做的那一步；「开始」要按两下")
     }
+}
+
+/// 「开始」是不是按过一下、等第二下
+@available(iOS 18.0, *)
+struct NextProvider: ControlValueProvider {
+    var previewValue: Bool { false }
+    func currentValue() async throws -> Bool { SharedStore.read()?.armed() ?? false }
 }
 
 @available(iOS 18.0, *)
@@ -67,7 +75,7 @@ struct ArmStartIntent: AppIntent {
 }
 
 /// 大按钮（方案 A）：整块都能点。iOS 17 起能不打开 App 就做的直接做，别的打开 App 再替你点。
-/// 「开始训练」（act start）要点两下：armed = 已经点过一下
+/// 「开始训练」「开始第 N 组」要点两下：armed = 已经点过一下
 struct BigButton: View {
     let title: String
     let act: String
@@ -81,7 +89,7 @@ struct BigButton: View {
         if #available(iOS 17.0, *), act == "start", !armed {
             TapButton(intent: ArmStartIntent()) { label($0, ask: $0) }
         } else if #available(iOS 17.0, *), offline {
-            TapButton(intent: TrainingActionIntent(act)) { label($0, ask: act == "start" && armed) }
+            TapButton(intent: TrainingActionIntent(act)) { label($0, ask: armed || ($0 && act == "setstart")) }
         } else {
             Link(destination: url(act)) { label(false, ask: act == "start" && armed) }
         }
@@ -123,6 +131,7 @@ struct ActionPill: View {
     let tint: Color
     var offline = false
     var filled = true
+    var armed = false // 「开始第 N 组」点过一下
     var body: some View {
         if #available(iOS 17.0, *), offline {
             TapButton(intent: TrainingActionIntent(act)) { label($0) }
@@ -131,11 +140,12 @@ struct ActionPill: View {
         }
     }
     private func label(_ busy: Bool) -> some View {
-        Text(busy ? SessionAct.busyText(act) : title).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
+        let ask = armed || (busy && act == "setstart"), wait = busy && (armed || act != "setstart")
+        return Text(wait ? SessionAct.busyText(act) : ask ? "再点一下开始" : title).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
             .frame(maxWidth: .infinity).padding(.vertical, 7)
-            .background(filled ? Color.white : Color.white.opacity(0.22), in: Capsule())
-            .foregroundColor(filled ? tint : .white)
-            .opacity(busy ? 0.6 : 1)
+            .background(ask ? armOrange : filled ? Color.white : Color.white.opacity(0.22), in: Capsule())
+            .foregroundColor(ask ? .black : filled ? tint : .white)
+            .opacity(wait ? 0.6 : 1)
     }
 }
 
@@ -149,7 +159,7 @@ struct ButtonsRow: View {
         if !list.isEmpty {
             HStack(spacing: 8) {
                 ForEach(Array(list.enumerated()), id: \.offset) { i, b in
-                    ActionPill(title: b.title, act: b.act, tint: tint, offline: s.offline(b.act), filled: i == 0)
+                    ActionPill(title: b.title, act: b.act, tint: tint, offline: s.offline(b.act), filled: i == 0, armed: b.act == "setstart" && s.armed())
                 }
             }
         }
@@ -159,10 +169,10 @@ struct ButtonsRow: View {
 struct FitTimeLive: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: FitTimeAttributes.self) { ctx in
-            LockView(s: ctx.state, stale: ctx.isStale) // 底色（半透明，深浅色各一种）在 LockView 里按深浅色设；圆角是系统画的
+            LockView(s: ctx.state, stale: ctx.state.over(ctx.isStale)) // 底色（半透明，深浅色各一种）在 LockView 里按深浅色设；圆角是系统画的
                 .widgetURL(url("open"))
         } dynamicIsland: { ctx in
-            let s = ctx.state, stale = ctx.isStale, c = s.bg(stale)
+            let s = ctx.state, stale = s.over(ctx.isStale), c = s.bg(stale)
             return DynamicIsland {
                 // 展开：上面图标 + 阶段、右边计时；下面动作一行、进度条、按钮（少一行「已练 / 预计」，15 Pro 上放得下、不被圆角切掉）
                 DynamicIslandExpandedRegion(.leading) {
@@ -228,6 +238,7 @@ struct Provider: TimelineProvider {
         let d = SharedStore.read(), now = Date(), arm = StartArm.until
         var entries = [Entry(date: now, data: d, armed: arm != nil)]
         if let a = arm { entries.append(Entry(date: a, data: d)) } // 5 秒没点第二下：变回「开始训练」
+        if let a = d?.live?.arm, a > now { entries.append(Entry(date: a, data: d)) } // 「开始第 N 组」也一样
         // 休息到点那一刻换成「休息够了」；过了半夜换成新的一天
         if let e = d?.live?.restEnd, e > now { entries.append(Entry(date: e, data: d)) }
         entries.append(Entry(date: Calendar.current.startOfDay(for: now.addingTimeInterval(86400)), data: d))
@@ -275,7 +286,7 @@ struct TrainingView: View {
                         RestBar(s: s, stale: stale, tint: p.bar)
                         Text(s.detail).font(.system(size: 12)).foregroundColor(p.sub).lineLimit(1).minimumScaleFactor(0.8)
                         Spacer(minLength: 0)
-                        if let b = list.first { BigButton(title: b.title, act: b.act, p: p, offline: s.offline(b.act)) }
+                        if let b = list.first { BigButton(title: b.title, act: b.act, p: p, offline: s.offline(b.act), armed: b.act == "setstart" && s.armed(entry.date)) }
                     }
                 } else {
                     HStack(spacing: 12) {
@@ -291,7 +302,7 @@ struct TrainingView: View {
                         if !list.isEmpty {
                             VStack(spacing: 8) {
                                 ForEach(Array(list.enumerated()), id: \.offset) { i, b in
-                                    BigButton(title: b.title, act: b.act, p: p, primary: i == 0, offline: s.offline(b.act), height: nil, corner: 16)
+                                    BigButton(title: b.title, act: b.act, p: p, primary: i == 0, offline: s.offline(b.act), height: nil, corner: 16, armed: b.act == "setstart" && s.armed(entry.date))
                                 }
                             }
                             .frame(width: 112)
@@ -447,7 +458,7 @@ struct PlanLargeView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     VStack(spacing: 8) {
                         ForEach(Array(s.buttons.prefix(2).enumerated()), id: \.offset) { i, b in
-                            BigButton(title: b.title, act: b.act, p: p, primary: i == 0, offline: s.offline(b.act), height: 52, corner: 16)
+                            BigButton(title: b.title, act: b.act, p: p, primary: i == 0, offline: s.offline(b.act), height: 52, corner: 16, armed: b.act == "setstart" && s.armed(entry.date))
                         }
                     }
                     .frame(width: 130)

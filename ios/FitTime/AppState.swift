@@ -7,7 +7,9 @@ import WidgetKit
 @MainActor
 final class AppState {
     static let shared = AppState()
-    static let alertIds = (0..<Native.maxAlerts).map { "fittime-rest-\($0)" }
+    static let alertIds = AlertPlan.Key.allCases.map { "fittime-rest-\($0.rawValue)" }
+    /// 2.27 以前用的编号：升级后第一次排的时候一起清掉
+    private static let oldIds = (0..<Native.maxAlerts).map { "fittime-rest-\($0)" }
 
     weak var hub: Hub?
     private(set) var widget: WidgetData
@@ -53,8 +55,9 @@ final class AppState {
         guard pending.isEmpty else { return }
         var s = FitTimeAttributes.ContentState.from(v)
         if s != nil { s?.ok = session?.started == true ? session?.okActs : nil }
+        if let l = widget.live, l.armed(), s?.phase == l.phase { s?.arm = l.arm }
         LiveActivity.apply(s)
-        widget.live = s; save()
+        widget.live = s; save(); syncAlerts()
     }
 
     /// 网页补记完了
@@ -76,13 +79,18 @@ final class AppState {
     // MARK: 原生计时页上点的（App 1.7）：先照「接下来每一组」改好本机的状态和锁屏，计时页马上变；再排队交给网页记
     // （网页没准备好就和锁屏上点的一样等它好了再补记）。没交完之前网页发来的旧状态不听
 
-    private var lastLap = Date.distantPast
+    /// 主按钮点完马上换成下一步的按钮（做完，记一组 → 开始第 N 组），手快多点一下会误点：这么多秒内再点主按钮不算
+    static let tapGap: TimeInterval = 1
+    private var lastMain = Date.distantPast
+    private static func isMain(_ a: SessionAct) -> Bool { a == .lap || a == .setstart || a == .side }
 
     @discardableResult
-    func tap(_ a: SessionAct) -> Bool {
-        if case .lap = a, Date().timeIntervalSince(lastLap) < 1 { return false } // 1 秒内连点两次「记一组」只算一次
-        guard var s = session, var p = s.apply(a) else { return false }
-        if case .lap = a { lastLap = Date(); widget.countLap(p.ex) }
+    func tap(_ a: SessionAct, now: Date = Date()) -> Bool {
+        let main = Self.isMain(a)
+        if main, abs(now.timeIntervalSince(lastMain)) < Self.tapGap { return false }
+        guard var s = session, var p = s.apply(a, now: now) else { return false }
+        if main { lastMain = now }
+        if case .lap = a { widget.countLap(p.ex) }
         p.q = true
         session = s
         pending = PendingAct.queue(pending, add: p, sending: sending)
@@ -90,13 +98,51 @@ final class AppState {
         let live = s.live()
         widget.live = live; widget.startOK = false
         LiveActivity.apply(live)
-        save()
+        save(); syncAlerts()
         hub?.root?.update(session: s, info: nil, plan: widget.items)
         hub?.flushPending()
         return true
     }
 
     // MARK: 锁屏 / 小组件 / 通知上的按钮：照网页给的「接下来每一组」自己往下走
+
+    /// 2.28 锁屏、灵动岛、小组件、控制中心上的按钮（Siri 不走这里）：「开始第 N 组」点两下才算，不小心碰到不会开始
+    func press(_ act: String, now: Date = Date()) async -> Bool {
+        let a = act == "next" ? session?.nextAct : SessionAct(act)
+        // 小组件上的「开始训练」（start）自己会问第二下（ArmStartIntent），控制中心的（next）在这里问
+        if a == .setstart || (a == .start && act == "next"), !widget.armed(now) { return await arm(now) }
+        if let a = a, Self.isMain(a) {
+            if a != .setstart, abs(now.timeIntervalSince(lastMain)) < Self.tapGap { return false }
+            lastMain = now
+        }
+        return await run(act)
+    }
+
+    static let armSec: TimeInterval = 5
+    /// 第一下：按钮变成橙色「再点一下开始」，5 秒没点第二下就变回去
+    private func arm(_ now: Date) async -> Bool {
+        guard let s = session else { return false }
+        let until = now.addingTimeInterval(Self.armSec)
+        if s.started {
+            guard var l = widget.live ?? s.live() else { return false }
+            l.arm = until; widget.live = l; save()
+            await LiveActivity.set(l)
+        } else { widget.arm = until; save(reload: false); Self.reloadNext() }
+        let bg = UIApplication.shared.beginBackgroundTask(withName: "arm")
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64((Self.armSec + 0.2) * 1e9))
+            await disarm(until)
+            UIApplication.shared.endBackgroundTask(bg)
+        }
+        return true
+    }
+    func disarm(_ until: Date) async {
+        if widget.arm == until { widget.arm = nil; save(reload: false); Self.reloadNext() }
+        guard var l = widget.live, l.arm == until else { return }
+        l.arm = nil; widget.live = l
+        save(reload: false); Self.reloadNext() // 小组件排好了到点自己变回去，不用再刷
+        await LiveActivity.set(l)
+    }
 
     func run(_ act: String) async -> Bool {
         // 控制中心 / 操作按钮的 next：做现在该做的那一步
@@ -107,14 +153,14 @@ final class AppState {
     /// 2.23：Siri 还能多休息、加减重量次数、换动作
     func run(_ a: SessionAct) async -> Bool {
         guard var s = session, let p = s.apply(a) else { return false }
-        session = s; pending.append(p); persist()
+        session = s; widget.arm = nil; pending.append(p); persist()
         if case .lap = a { widget.countLap(p.ex) }
         let live = s.live()
         widget.live = live; widget.startOK = false
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         save() // 小组件、锁屏一起马上刷新，按钮立刻有反应
         await LiveActivity.set(live) // 先更新锁屏、灵动岛，再排提醒（2.24：提醒要准备提示音，别让锁屏等它）
-        restAlert(live)
+        syncAlerts()
         if UIApplication.shared.applicationState == .active { hub?.flushPending() }
         return true
     }
@@ -126,57 +172,66 @@ final class AppState {
     static func alertSound(pre: Bool) -> UNNotificationSound {
         let ft = FT.shared, s = ft.settings, fm = FileManager.default
         guard s.b("soundOn"), let lib = fm.urls(for: .libraryDirectory, in: .userDomainMask).first else { return .default }
-        let dir = lib.appendingPathComponent("Sounds", isDirectory: true), kind = pre ? "ft-pre-" : "ft-done-"
+        let dir = lib.appendingPathComponent("Sounds", isDirectory: true), kind = pre ? "ft-pre2-" : "ft-done-" // pre2：2.28 起响两遍
         let name = kind + "\(s.s("sound"))-\(Int(s.d("volume")))-\(Int(s.d("soundRepeat"))).wav", file = dir.appendingPathComponent(name)
         if !fm.fileExists(atPath: file.path) {
             try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
-            for old in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? [] where old.hasPrefix(kind) { try? fm.removeItem(at: dir.appendingPathComponent(old)) }
+            for old in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? [] where old.hasPrefix(kind) || (pre && old.hasPrefix("ft-pre-")) { try? fm.removeItem(at: dir.appendingPathComponent(old)) }
             do { try ft.soundData(pre: pre).write(to: file, options: .atomic) } catch { return .default }
         }
         return UNNotificationSound(named: UNNotificationSoundName(name))
     }
 
-    /// 锁屏上记了一组：原来排的提醒（按点之前算的）不要了，休息到点响一次；点这条通知直接开始下一组
-    private func restAlert(_ s: FitTimeAttributes.ContentState?) {
-        let c = UNUserNotificationCenter.current()
-        c.removePendingNotificationRequests(withIdentifiers: Self.alertIds)
-        guard let s = s, s.phase == "rest", let e = s.restEnd, e.timeIntervalSinceNow > 1 else { return }
-        let ct = UNMutableNotificationContent()
-        ct.title = "休息够了"
-        ct.body = "开始第 \(s.setNo) 组" + (s.ex.isEmpty ? "" : "：\(s.ex)") + (s.tgt.map { " \($0)" } ?? "")
-        ct.sound = Self.alertSound(pre: false)
-        ct.threadIdentifier = "fittime-rest"
-        ct.userInfo = ["act": "setstart"]
-        c.add(UNNotificationRequest(identifier: Self.alertIds[0], content: ct,
-                                    trigger: UNTimeIntervalNotificationTrigger(timeInterval: e.timeIntervalSinceNow, repeats: false)))
-    }
-
-    /// 网页给的提醒（切后台时）排成本机通知；空的 = 全取消
-    func schedule(_ alerts: [RestAlert]) {
-        let c = UNUserNotificationCenter.current()
-        c.removePendingNotificationRequests(withIdentifiers: Self.alertIds)
-        if alerts.isEmpty { c.removeDeliveredNotifications(withIdentifiers: Self.alertIds); return }
-        for (i, a) in alerts.enumerated() {
+    /// 2.28 照现在的训练状态排好通知；和上次排的一样就不动。App 开着也排着：开着时系统只弹横幅，声音由 App 自己放。
+    /// 换了阶段（开始下一组、记了一组、暂停）：通知栏里旧的「休息够了」也清掉
+    func syncAlerts(now: Date = Date()) {
+        let set = FT.shared.settings, items = AlertPlan.make(session, pre: set.b("preWarn"), remind: set.b("lateWarn"), now: now)
+        let stage = session.map { "\($0.id)|\($0.laps)|\($0.setAt ?? -1)|\($0.paused)" } ?? ""
+        let moved = stage != alertStage
+        if !moved, let old = planned, AlertPlan.same(old, items, now: now) { return }
+        alertStage = stage; planned = items
+        let c = UNUserNotificationCenter.current(), ids = Self.alertIds + Self.oldIds
+        c.removePendingNotificationRequests(withIdentifiers: ids)
+        if moved { c.removeDeliveredNotifications(withIdentifiers: ids) }
+        for i in items {
             let ct = UNMutableNotificationContent()
-            ct.title = a.title
-            ct.body = a.body
-            ct.sound = Self.alertSound(pre: alerts.count > 1 && i == 0)
-            ct.threadIdentifier = "fittime-rest"
-            if i == alerts.count - 1 { ct.userInfo = ["act": "setstart"] } // 点「休息够了」这条：直接开始下一组
-            let tr = UNTimeIntervalNotificationTrigger(timeInterval: max(1, Double(a.inMs) / 1000), repeats: false)
-            c.add(UNNotificationRequest(identifier: Self.alertIds[i], content: ct, trigger: tr))
+            ct.title = i.title; ct.body = i.body; ct.threadIdentifier = "fittime-rest"
+            ct.sound = Self.alertSound(pre: i.key == .pre)
+            c.add(UNNotificationRequest(identifier: "fittime-rest-\(i.key.rawValue)", content: ct,
+                                        trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(0.5, i.at.timeIntervalSince(now)), repeats: false)))
         }
+    }
+    private var alertStage: String?
+    private(set) var planned: [AlertPlan.Item]?
+
+    /// App 开着时通知怎么出：都只弹横幅、不进通知栏；休息到点和预告的声音 App 自己放，「忘了」那两条让系统响
+    static func showing(_ id: String, sound: Bool, quiet: Bool = false) -> UNNotificationPresentationOptions {
+        guard !quiet, let k = AlertPlan.Key.allCases.first(where: { id == "fittime-rest-\($0.rawValue)" }) else { return [] }
+        return sound && (k == .late || k == .long) ? [.banner, .sound] : [.banner]
     }
 
     // MARK: 存给小组件：写进和小组件共用的文件夹（2.23 起小组件直接读，不再经服务器中转）
 
     /// 存好返回「共享文件写成了」（小组件直接读它，不用等服务器）
     @discardableResult
-    private func save() -> Bool {
+    private func save(reload: Bool = true) -> Bool {
+        // 2.28 看起来没变就不存、不刷（省电）：一次 Siri / 锁屏操作以前会连着刷两三次一样的内容
+        if let old = saved {
+            var w = widget; w.at = old.at
+            if let a = w.live, let b = old.live, a.near(b) { w.live = b }
+            if w == old { return true }
+        }
         widget.at = Date()
         defaults.set(try? JSONEncoder().encode(widget), forKey: "widget.cache")
         let ok = SharedStore.write(widget)
-        if ok { WidgetCenter.shared.reloadAllTimelines() }
+        if ok { saved = widget; saves += 1 }
+        if ok && reload {
+            WidgetCenter.shared.reloadAllTimelines()
+            Self.reloadNext()
+        }
         return ok
     }
+    private static func reloadNext() { if #available(iOS 18.0, *) { ControlCenter.shared.reloadControls(ofKind: "next") } }
+    private var saved: WidgetData?
+    private(set) var saves = 0 // 真的存了几次（测试用）
 }

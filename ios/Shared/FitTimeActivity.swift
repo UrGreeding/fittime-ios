@@ -17,6 +17,7 @@ struct FitTimeAttributes: ActivityAttributes {
         var tgt: String?        // 这组（下一组）的重量次数：「60kg×8」
         var lr: Int?            // 分左右的动作做组中：1 = 在做左边，2 = 在做右边
         var ok: [String]?       // 哪些按钮不用打开 App 就能点（App 那边有「接下来每一组」时）
+        var arm: Date? = nil    // 2.28「开始第 N 组」点过一下：到这个时刻之前再点一下才开始
     }
 }
 
@@ -53,7 +54,23 @@ extension FitTimeAttributes.ContentState {
     }
 
     /// 休息到点以后（系统把实时活动标成过时）显示「休息够了」
-    var staleDate: Date? { phase == "rest" ? restEnd : nil }
+    /// 2.28：点过一下「开始」时，到时间没点第二下也靠这个变回去
+    var staleDate: Date? {
+        let rest = phase == "rest" ? restEnd : nil
+        guard let a = arm else { return rest }
+        if let r = rest, r > Date(), r < a { return r }
+        return a
+    }
+    /// 标成过时是因为休息到点了（不是因为「再点一下」过了时间）
+    func over(_ stale: Bool) -> Bool { stale && (arm == nil || (restEnd.map { $0 <= Date() } ?? false)) }
+    func armed(_ now: Date = Date()) -> Bool { arm.map { $0 > now } ?? false }
+
+    /// 看起来是不是一样（时间差一秒多、预计结束差一分钟内都算一样）：一样就不重刷锁屏、小组件（省电）
+    func near(_ o: Self) -> Bool {
+        func d(_ a: Date?, _ b: Date?, _ t: Double) -> Bool { a == nil || b == nil ? a == b : abs(a!.timeIntervalSince(b!)) <= t }
+        return ex == o.ex && phase == o.phase && setNo == o.setNo && setOf == o.setOf && pausedSec == o.pausedSec && tgt == o.tgt && lr == o.lr && ok == o.ok && arm == o.arm
+            && d(startAt, o.startAt, 1.5) && d(setAt, o.setAt, 1.5) && d(restAt, o.restAt, 1.5) && d(restEnd, o.restEnd, 1.5) && d(endAt, o.endAt, 60)
+    }
 
     /// 「杠铃卧推 · 第 2/4 组 · 60kg×8」
     var subtitle: String {

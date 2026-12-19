@@ -54,7 +54,7 @@ enum Sound {
         }
     }
     static func render(_ kind: String, pre: Bool, volume: Double, repeat rep: Int, rate: Double = 44100) -> [Float] {
-        let one = tones(kind, pre: pre), cycle = one.map { $0.t + $0.d }.max() ?? 0, n = pre ? 1 : min(3, max(1, rep))
+        let one = tones(kind, pre: pre), cycle = one.map { $0.t + $0.d }.max() ?? 0, n = pre ? 2 : min(3, max(1, rep))
         var ts: [Tone] = []
         for k in 0..<n { for t in one { ts.append((t.t + Double(k) * (cycle + 0.3), t.f, t.d, t.w, t.v, t.to)) } }
         let len = Int(((ts.map { $0.t + $0.d }.max() ?? 0) + 0.08) * rate) + 1
@@ -112,17 +112,6 @@ extension FT {
             let rest = activeMs() / 1000 - l.d("t"), t = Double(restTarget())
             net.restAlerted = rest >= t; net.preAlerted = rest >= t - 10
         } else { net.restAlerted = false; net.preAlerted = false }
-    }
-    /// 切后台时排成本机通知的提醒
-    func pendingAlerts() -> [(inMs: Int, title: String, body: String)] {
-        guard let a = active, !viewing(), !a.has("pausedAt"), !a.has("setAt"), let last = a.a("laps").last else { return [] }
-        let rest = activeMs() / 1000 - last.d("t"), target = Double(restTarget())
-        guard target > 0, rest < target else { return [] }
-        let what = a.s("type") == "strength" && !curEx.isEmpty ? "\(curEx) 第 \(doneSets(curEx) + 1) 组" : "第 \(a.a("laps").count + 1) 组"
-        var out: [(Int, String, String)] = []
-        if settings.b("preWarn") && target >= 20 && rest < target - 10 { out.append((Int(Fmt.round((target - 10 - rest) * 1000)), "休息还剩 10 秒", "准备：\(what)")) }
-        out.append((Int(Fmt.round((target - rest) * 1000)), "休息够了", "开始\(what)"))
-        return out
     }
     /// 提示音（WAV 数据）
     func soundData(_ kind: String? = nil, pre: Bool = false) -> Data {

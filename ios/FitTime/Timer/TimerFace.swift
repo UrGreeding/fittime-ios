@@ -109,6 +109,7 @@ struct TimerFace: Equatable {
     var segDone = 0, segOf = 0  // 2.23 卡片里的分段条：计划几组、做完几组；segOf = 0 不画
     var side = ""             // 分左右的动作：「左边」「右边」（2.21 起和动作名放一行）
     var exName = ""           // 2.21 做这一组时圆里第二行：动作名（第一行只写「第 N 组」；名字长缩小字号、最多两行）
+    var doing = false           // 2.28 正在做一组：标题、外圈、主按钮都是橙色，一眼看出已经开始（锁屏上也是橙色）
     var dim = false             // 暂停：数字变暗
     var ringTo: Double?         // 2.22 外圈这一秒要匀速走到哪（下一秒的进度）；nil = 不动画（截图、换阶段）
     var key = ""                // 2.22 这一段（哪个阶段、第几组、哪个动作）：换了外圈直接跳过去，不倒着扫
@@ -223,9 +224,10 @@ struct TimerFace: Equatable {
         case "set":
             let from = s.setAt ?? (s.lastT ?? 0), el = total - from
             let left = s.strength && cur?.lr == true && s.sideAt == nil
-            f.ring = left ? .purple : .blue
+            f.doing = !s.isCont
+            f.ring = left ? .purple : f.doing ? .orange : .blue
             f.progress = min(1, Double(el) / Double(max(1, prevD ?? cur?.sec ?? 60)))
-            f.top = s.strength ? "第 \(setNo) 组" : setName
+            f.top = f.doing ? "正在做第 \(setNo) 组" : setName
             if s.strength { f.exName = cur?.ex ?? "" }
             if s.strength && cur?.lr == true { f.side = s.sideAt == nil ? "左边" : "右边" }
             f.big = clock(el)
@@ -265,7 +267,7 @@ struct TimerFace: Equatable {
         default: // ready
             f.top = "第 \(setNo) 组"; f.bigNo = true; f.big = clock(total); f.bottom = "准备开始 · 总时长"; f.right = "准备开始"; f.left = "总时长"
         }
-        f.no = f.top; f.noTint = phase == "paused" ? .orange : phase == "fin" || (info.rm?.tog == true && info.rm?.mine == true && phase == "rest") ? .green : .blue
+        f.no = f.top; f.noTint = phase == "paused" || f.doing ? .orange : phase == "fin" || (info.rm?.tog == true && info.rm?.mine == true && phase == "rest") ? .green : .blue
 
         // 内圈：整个训练还剩多少 = 1 − 已练 ÷（已练 + 照计划预计还要），全做完就没了；没有计划可估的（有氧、没排计划）是这一小时还剩多少
         if info.hf {
@@ -315,8 +317,8 @@ struct TimerFace: Equatable {
         } else if phase == "set" {
             if s.isCont { f.main = Button(title: "记一圈", cmd: .act(.lap), tint: .blue) }
             else if s.can(.side) { f.main = Button(title: "换右边", cmd: .act(.side), tint: .purple) }
-            else if s.strength && s.head != nil && !s.can(.lap) { f.main = Button(title: "填好次数再记一组", cmd: .type, tint: .blue) } // 没填次数：直接弹出来填
-            else { f.main = Button(title: "做完，记一组", cmd: .act(.lap), tint: .blue) }
+            else if s.strength && s.head != nil && !s.can(.lap) { f.main = Button(title: "填好次数再记一组", cmd: .type, tint: .orange) } // 没填次数：直接弹出来填
+            else { f.main = Button(title: "做完，记一组", cmd: .act(.lap), tint: .orange) }
             f.row = [pause, finish]
         } else if phase == "fin" {
             f.main = Button(title: "结束训练", cmd: .finish, tint: .green)

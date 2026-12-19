@@ -7,6 +7,7 @@ import AppIntents
 
 // MARK: 颜色、图标、按钮：每个阶段一种底色（锁屏实时活动、训练小组件都用）
 
+let armOrange = Color(red: 1, green: 0.62, blue: 0.04) // 「再点一下开始」
 let blue = Color(red: 0x33 / 255, green: 0x8c / 255, blue: 0xed / 255)
 let phaseBg: [String: Color] = [
     "rest": Color(red: 0.11, green: 0.36, blue: 0.70),   // 休息：蓝
@@ -252,18 +253,20 @@ struct LockView: View {
             .frame(height: 38) // 行高写死：熄屏时系统把走秒的数字换成占位的，会矮 4 点
             RestBar(s: s, stale: stale, tint: p.bar).frame(height: 4)
             Footer(s: s).font(.system(size: 13)).foregroundColor(p.sub).frame(height: 16)
-            let list = Array(s.buttons.prefix(2))
+            let list = Array(s.buttons.prefix(2)), armed = s.armed()
             if !list.isEmpty {
                 HStack(spacing: 8) {
-                    ForEach(Array(list.enumerated()), id: \.offset) { i, b in button(b.title, b.act, p, primary: i == 0) }
+                    ForEach(Array(list.enumerated()), id: \.offset) { i, b in button(b.title, b.act, p, primary: i == 0, armed: armed && b.act == "setstart") }
                 }
             }
         }
     }
 
-    @ViewBuilder private func button(_ title: String, _ act: String, _ p: Pal, primary: Bool) -> some View {
+    @ViewBuilder private func button(_ title: String, _ act: String, _ p: Pal, primary: Bool, armed: Bool) -> some View {
         let face = { (busy: Bool) in
-            ButtonFace(text: busy ? SessionAct.busyText(act) : title, fg: primary ? p.btnText : p.btn2Text, bg: primary ? p.btn : p.btn2, height: 40, corner: 12, busy: busy)
+            let ask = armed || (busy && act == "setstart"), wait = busy && (armed || act != "setstart") // 第一下点完马上就是「再点一下开始」
+            return ButtonFace(text: wait ? SessionAct.busyText(act) : ask ? "再点一下开始" : title, fg: ask ? .black : primary ? p.btnText : p.btn2Text,
+                              bg: ask ? armOrange : primary ? p.btn : p.btn2, height: 40, corner: 12, busy: wait)
         }
         if #available(iOS 17.0, *), s.offline(act) { TapButton(intent: TrainingActionIntent(act)) { face($0) } }
         else { Link(destination: url(act)) { face(false) } }

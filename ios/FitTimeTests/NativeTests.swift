@@ -515,4 +515,62 @@ final class NativeTests: XCTestCase {
         XCTAssertEqual(q.map { $0.act }, ["edit", "edit", "setstart", "edit"])
         XCTAssertNil(PendingAct(act: "lap", at: 1, id: 2, q: true).json["q"], "q 不交给网页")
     }
+    // MARK: 2.28 防误触、通知
+
+    private func resting(_ extra: String = "") throws -> OfflineSession {
+        let j = """
+        {"id":1700000000000,"startedAt":1700000000000,"type":"strength","name":"力量","strength":true,"pausedMs":0,"laps":1,"lastT":100,"lastRest":120,"restSec":0,
+         "queue":[{"ex":"杠铃卧推","setNo":2,"setOf":3,"w":60,"r":8,"rest":120,"sec":40,"tgt":"60×8"}],"done":[{"t":100,"at":1700000100000,"ex":"杠铃卧推","w":60,"r":8,"d":90}]\(extra)}
+        """
+        return try XCTUnwrap(OfflineSession.from(try JSONSerialization.jsonObject(with: Data(j.utf8))))
+    }
+    private func at(_ s: Double) -> Date { Date(timeIntervalSince1970: 1_700_000_000 + s) }
+
+    func testAlertPlan() throws {
+        var s = try resting()
+        func keys(_ t: Double, pre: Bool = true, remind: Bool = true) -> [String] { AlertPlan.make(s, pre: pre, remind: remind, now: at(t)).map { "\($0.key.rawValue)@\(Int($0.at.timeIntervalSince1970) - 1_700_000_000)" } }
+        XCTAssertEqual(keys(101), ["pre@210", "done@220", "late@340"], "还剩 10 秒、到点、2 分钟还没开始")
+        XCTAssertEqual(keys(101, pre: false), ["done@220", "late@340"]); XCTAssertEqual(keys(101, remind: false), ["pre@210", "done@220"])
+        XCTAssertEqual(keys(215), ["done@220", "late@340"], "过了的不再出"); XCTAssertEqual(keys(230), ["late@340"]); XCTAssertEqual(keys(341), [])
+        let i = AlertPlan.make(s, pre: true, remind: true, now: at(101))
+        XCTAssertEqual(i.map { $0.title }, ["休息还剩 10 秒", "休息够了", "还没开始第 2 组"]); XCTAssertEqual(i[1].body, "开始杠铃卧推 第 2 组 60×8")
+        XCTAssertTrue(AlertPlan.same(i, AlertPlan.make(s, pre: true, remind: true, now: at(215)), now: at(215)), "响过的不算变了：不重排")
+        XCTAssertFalse(AlertPlan.same(i, AlertPlan.make(s, pre: false, remind: true, now: at(101)), now: at(101)))
+        // 做组中：上一组 90 秒 → 4.5 分钟往上取整 5 分钟；上一组很短：最少 3 分钟
+        XCTAssertNotNil(s.apply(.setstart, now: at(230))); XCTAssertEqual(keys(231), ["long@530"]); XCTAssertEqual(keys(231, remind: false), [])
+        XCTAssertEqual(AlertPlan.make(s, pre: true, remind: true, now: at(231)).first?.title, "第 2 组已经 5 分钟了")
+        s.done?[0].d = 20; XCTAssertEqual(keys(231), ["long@410"])
+        XCTAssertNotNil(s.apply(.pause, now: at(240))); XCTAssertEqual(keys(241), [], "暂停：都不提醒")
+        XCTAssertEqual(AlertPlan.make(try resting(",\"ro\":true"), pre: true, remind: true, now: at(101)), [], "只在看别的设备")
+        XCTAssertEqual(AlertPlan.make(try resting(",\"rm\":true"), pre: true, remind: true, now: at(101)).map { $0.key }, [.pre, .done], "一起练：要等别人，不催")
+        XCTAssertEqual(AlertPlan.make(nil, pre: true, remind: true), [])
+    }
+
+    func testUndoStart() throws {
+        var s = try resting(); let before = s
+        XCTAssertFalse(s.can(.unset), "没开始就没有撤销")
+        XCTAssertNotNil(s.apply(.setstart, now: at(150))); let p = try XCTUnwrap(s.apply(.unset, now: at(153)))
+        XCTAssertEqual(p.act, "unset"); XCTAssertEqual(SessionAct("unset"), .unset); XCTAssertEqual(s, before, "和没点过一样")
+        XCTAssertEqual(s.live(at(160))?.restEnd, at(220), "休息时间接着原来的算")
+        XCTAssertNotNil(s.apply(.setstart, now: at(150))); XCTAssertNotNil(s.apply(.pause, now: at(152))); XCTAssertFalse(s.can(.unset))
+    }
+
+    func testArmed() throws {
+        var l = try XCTUnwrap(try resting().live(at(150))); let e = try XCTUnwrap(l.restEnd)
+        XCTAssertEqual(l.staleDate, e); XCTAssertTrue(l.over(true)); XCTAssertFalse(l.armed(at(150)))
+        l.arm = Date().addingTimeInterval(5); XCTAssertTrue(l.armed()); XCTAssertFalse(l.armed(Date().addingTimeInterval(6)))
+        XCTAssertEqual(l.staleDate, l.arm, "5 秒到了系统重画，变回「开始第 N 组」")
+        l.restEnd = Date().addingTimeInterval(60); XCTAssertFalse(l.over(true), "这时的过时不是休息够了")
+        var o = l; XCTAssertTrue(l.near(o)); o.endAt = l.endAt?.addingTimeInterval(20); o.startAt += 1; XCTAssertTrue(l.near(o), "差一点点：不重刷")
+        o.arm = nil; XCTAssertFalse(l.near(o)); o = l; o.setNo += 1; XCTAssertFalse(l.near(o)); o = l; o.restEnd? += 10; XCTAssertFalse(l.near(o), "多休息 10 秒要刷")
+    }
+
+    func testFocusDim() throws {
+        var s = try resting() // 100 秒记的第 1 组，休息到 220 秒
+        func dim(_ t: Double, touched: Double = 0) -> Bool { FocusDim.level(s, touched: at(touched), now: at(t)) > 0 }
+        XCTAssertFalse(dim(120), "刚记完"); XCTAssertTrue(dim(131)); XCTAssertFalse(dim(131, touched: 110), "刚碰过"); XCTAssertTrue(dim(205))
+        XCTAssertFalse(dim(210), "还剩 10 秒：亮起来"); XCTAssertFalse(dim(240)); XCTAssertTrue(dim(255))
+        XCTAssertNotNil(s.apply(.setstart, now: at(300))); XCTAssertFalse(dim(310), "Siri / 锁屏开始的也亮一会"); XCTAssertTrue(dim(331))
+        XCTAssertFalse(FocusDim.level(nil, touched: at(0), now: at(500)) > 0)
+    }
 }

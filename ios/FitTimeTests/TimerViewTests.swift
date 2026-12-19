@@ -76,9 +76,10 @@ final class TimerViewTests: XCTestCase {
         let f = { (i: Int) in TimerFace.make(all[i].s, info: all[i].info, plan: self.plan(all[i].s), now: all[i].now) }
         XCTAssertEqual([f(0).top, f(0).main?.title], ["还没开始", "开始训练"])
         XCTAssertEqual([f(1).top, f(1).big, f(1).main?.title], ["第 1 组", "03:10", "开始第 1 组"]); XCTAssertTrue(f(1).bigNo)
-        XCTAssertEqual([f(2).top, f(2).big, f(2).main?.title, f(2).weight, f(2).reps], ["第 1 组", "00:41", "做完，记一组", "60 kg", "8 次"])
-        XCTAssertEqual(f(2).ring, .blue)
-        XCTAssertEqual([f(3).top, f(3).exName, f(3).side, f(3).main?.title], ["第 1 组", "单臂哑铃划船", "左边", "换右边"]); XCTAssertEqual(f(3).ring, .purple)
+        XCTAssertEqual([f(2).top, f(2).big, f(2).main?.title, f(2).weight, f(2).reps], ["正在做第 1 组", "00:41", "做完，记一组", "60 kg", "8 次"])
+        XCTAssertEqual([f(2).ring, f(2).noTint, f(2).main?.tint], [.orange, .orange, .orange], "2.28 做组中是橙色，和休息时的蓝色分得出来"); XCTAssertTrue(f(2).doing)
+        XCTAssertEqual(f(4).main?.tint, .blue); XCTAssertFalse(f(4).doing || f(6).doing || f(8).doing)
+        XCTAssertEqual([f(3).top, f(3).exName, f(3).side, f(3).main?.title], ["正在做第 1 组", "单臂哑铃划船", "左边", "换右边"]); XCTAssertEqual(f(3).ring, .purple)
         XCTAssertEqual(f(2).side, "", "不分左右：没有左右那行")
         // 45 秒记的第 1 组，休息 90 + 多加 30 秒，第 100 秒：还剩 65 秒
         XCTAssertEqual([f(4).top, f(4).big, f(4).bottom, f(4).cardTitle, f(4).main?.title], ["第 2 组", "01:05", "休息还剩 · 共 02:00", "下一组：杠铃卧推", "开始第 2 组"])
@@ -104,7 +105,7 @@ final class TimerViewTests: XCTestCase {
         // 2.23 手机的矩形：左上、右上、左下；「预计还要」单独（矩形右下角 / 专注模式顶上）
         XCTAssertEqual([f(0).no, f(0).right], ["今天：推（胸、肩）", "还没开始"]); XCTAssertNil(f(0).noTint)
         XCTAssertEqual([f(1).no, f(1).right, f(1).left], ["第 1 组", "准备开始", "总时长"])
-        XCTAssertEqual([f(2).no, f(2).right, f(2).left, f(2).bottom], ["第 1 组", "杠铃卧推", "", ""], "第一组没有上组可比：空着，不写「这一组」")
+        XCTAssertEqual([f(2).no, f(2).right, f(2).left, f(2).bottom], ["正在做第 1 组", "杠铃卧推", "", ""], "第一组没有上组可比：空着，不写「这一组」")
         XCTAssertEqual([f(3).right, f(3).side], ["单臂哑铃划船", "左边"])
         XCTAssertEqual([f(4).no, f(4).right, f(4).left], ["第 2 组", "休息还剩", "共 02:00"]); XCTAssertEqual(f(4).noTint, .blue)
         XCTAssertEqual([f(5).right, f(5).left], ["休息够了", "共 01:00"])
@@ -146,6 +147,7 @@ final class TimerViewTests: XCTestCase {
             w.makeKeyAndVisible()
             root.model.fixedNow = shot.now
             root.update(session: shot.s, info: shot.info, plan: plan(shot.s))
+            if shot.name.contains("-做一组") { root.model.undoUntil = .distantFuture } // 2.28「已开始 · 撤销」那条
             root.view.layoutIfNeeded()
             RunLoop.main.run(until: Date().addingTimeInterval(0.6))
             let img = UIGraphicsImageRenderer(bounds: w.bounds).image { _ in _ = w.drawHierarchy(in: w.bounds, afterScreenUpdates: true) }
