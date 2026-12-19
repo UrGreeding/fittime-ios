@@ -122,7 +122,7 @@ final class FT: ObservableObject {
         SportType(id: "ball", name: "球类", ico: "⚽", sets: false), SportType(id: "other", name: "其他", ico: "✨", sets: true),
     ]
     static let settingsDefaults: JSON = ["goalMin": 150, "restSec": 90, "serverUrl": "", "apiKey": "", "splitScheme": "ppl", "customEx": [], "bodyWeight": 0,
-        "soundOn": true, "sound": "beep", "volume": 80, "soundRepeat": 2, "preWarn": true, "lateWarn": true, "loudSilent": false, "voice": false, "theme": "system", "fillMode": "progress",
+        "soundOn": true, "sound": "beep", "volume": 80, "soundRepeat": 2, "preWarn": true, "lateWarn": true, "loudSilent": false, "theme": "system", "fillMode": "progress",
         "partners": 1, "showGaps": true, "hourFrame": true, "types": ["strength"]]
     static let RPE_LABEL = ["", "很轻松", "很轻松", "轻松", "轻松", "中等", "中等", "吃力", "吃力", "非常吃力", "极限"]
 

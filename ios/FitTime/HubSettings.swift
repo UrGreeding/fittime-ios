@@ -127,7 +127,6 @@ extension Hub {
                     ui.tog("s.hour", s["hourFrame"].bool != false) { [self] on in setS("hourFrame", .bool(on)) }),
             NUI.row("计划里显示动作之间的休息", "还没开始训练时，两个动作之间显示换动作要休息多久",
                     ui.tog("s.gaps", s["showGaps"].bool != false) { [self] on in setS("showGaps", .bool(on)) }),
-                NUI.row("语音播报", "开始一组、换左右、换动作、休息够了时说一声", ui.tog("s.voice", s.b("voice")) { [self] on in setS("voice", .bool(on)); if on { Speech.say("语音播报已打开", volume: s.d("volume"), loud: s.b("loudSilent")) } else { Speech.stop() } }),
             NUI.nav("cycles", "周期和我存的计划", secSummary("cycles")),
             NUI.nav("exkind", "动作", secSummary("exkind")),
             NUI.nav("types", "运动类型", secSummary("types")),

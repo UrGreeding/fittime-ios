@@ -3,6 +3,12 @@
 2.19 起 App 全部原生：不再内嵌网页，只和服务器的接口交换数据；改规则要网页、iPhone（ios/FitTime/Core）、安卓一起改，tests/e2e/coreparity.mjs 生成 core.json 和网页对拍。这里记 App 的版本（ios/project.yml 的 MARKETING_VERSION）。
 编译发布只在用户要求时：bash scripts/ios-release.sh
 
+## [2.29] - 2026-12-19
+
+### 修改
+
+- **去掉语音播报**：只有 App 开着、亮着屏才说，用处不大；设置 → 训练里的开关一起去掉。提示音、震动、Siri 不变。
+
 ## [2.28] - 2026-12-19
 
 ### 新增

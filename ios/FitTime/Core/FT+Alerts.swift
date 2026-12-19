@@ -120,26 +120,3 @@ extension FT {
         return Sound.wav(Sound.render(id, pre: pre, volume: settings["volume"].num ?? 80, repeat: Int(settings["soundRepeat"].num ?? 2)))
     }
 }
-
-/// 2.23 语音播报说什么（照网页 saySet / sayRest / sayExChange；纯逻辑，单元测试直接测）
-enum VoiceText {
-    private static func num(_ v: Double) -> String { v == v.rounded() ? String(Int(v)) : String(v) }
-    private static func reps(_ q: QueuedSet) -> String { q.r > 0 ? "\(num(q.r)) \(q.k == "s" ? "秒" : "次")" : "" }
-    private static func join(_ a: [String], _ sep: String = "，") -> String { a.filter { !$0.isEmpty }.joined(separator: sep) }
-
-    /// 「第 3 组，引体向上，8 次」；最后一组「最后一组，…」；分左右的加「先做左边」
-    static func set(_ s: OfflineSession) -> String {
-        guard s.strength, let q = s.head else { return "第 \(s.laps + 1) 组" }
-        return join([q.setOf > 1 && q.setNo == q.setOf ? "最后一组" : "第 \(q.setNo) 组", q.ex, reps(q), q.lr ? "先做左边" : ""])
-    }
-    static let side = "换右边"
-    static func rest(_ s: OfflineSession) -> String {
-        guard s.strength, let q = s.head else { return "休息够了，下一组，第 \(s.laps + 1) 组" }
-        return join(["休息够了，下一组", "第 \(q.setNo) 组", q.ex])
-    }
-    /// 「下一个动作：杠铃划船，3 组，52.5 公斤 10 次」
-    static func ex(_ s: OfflineSession) -> String {
-        guard let q = s.head else { return "" }
-        return join(["下一个动作：\(q.ex)", q.setOf > 0 ? "\(q.setOf) 组" : "", join([q.w > 0 ? "\(num(q.w)) 公斤" : "", reps(q)], " ")])
-    }
-}
