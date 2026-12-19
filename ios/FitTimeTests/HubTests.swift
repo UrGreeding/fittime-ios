@@ -363,6 +363,18 @@ final class HubTests: XCTestCase {
         XCTAssertTrue(LiveActivity.tells(.active)); XCTAssertFalse(LiveActivity.tells(.background) || LiveActivity.tells(.inactive), "在后台没开起来：先不说")
     }
 
+    /// 2.31 刚结束 / 刚开始训练：离开 App 时再叫小组件刷新一次，只补一次；训练状态没换就不补（省电）
+    func testWidgetReloadOnLeave() throws {
+        try seed(active: true); let app = hub.app
+        XCTAssertNotNil(app.widget.live); XCTAssertTrue(app.pending.isEmpty)
+        app.left(); XCTAssertFalse(app.left(), "没换状态不补")
+        app.pageLive(nil); XCTAssertNil(app.widget.live)
+        XCTAssertTrue(app.left(), "刚结束：补刷一次"); XCTAssertFalse(app.left(), "只补一次")
+        hub.refreshNow(); XCTAssertNotNil(app.widget.live)
+        NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        XCTAssertFalse(app.left(), "离开 App 时已经补过")
+    }
+
     /// 2.26 锁屏实时活动：熄屏和亮屏一样大，都不超过系统给的 160；顺便截图
     func testLockSize() throws {
         let now = Date()

@@ -59,6 +59,7 @@ final class Hub: NSObject {
         }
         let nc = NotificationCenter.default
         nc.addObserver(self, selector: #selector(willResignActive), name: UIApplication.willResignActiveNotification, object: nil)
+        nc.addObserver(self, selector: #selector(didEnterBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
         nc.addObserver(self, selector: #selector(didBecomeActive), name: UIApplication.didBecomeActiveNotification, object: nil)
         if WebDataMigration.needed {
             // 第一次打开不带网页的版本：把以前网页存在手机里的记录、设置、进行中的训练搬过来
@@ -431,6 +432,8 @@ final class Hub: NSObject {
         app.syncAlerts()
         refreshTimer()
     }
+
+    @objc private func didEnterBackground() { app.left() }
 
     @objc private func didBecomeActive() {
         ft.kv.later = true

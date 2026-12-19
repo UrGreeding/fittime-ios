@@ -20,6 +20,18 @@ struct WidgetData: Codable, Equatable {
 
     func armed(_ now: Date = Date()) -> Bool { (arm.map { $0 > now } ?? false) || live?.armed(now) == true }
 
+    /// 2.31 训练中的画面不会一直留着：隔一会自己再读一次（App 叫刷新那一下系统可能拖着不办）；
+    /// 这么久一点变化都没有，就当已经结束了（在别的设备上结束、这台的 App 没开着）
+    static let rereadSec: TimeInterval = 15 * 60, oldSec: TimeInterval = 4 * 3600
+    func nextRead(_ now: Date = Date()) -> Date? { live == nil ? nil : now.addingTimeInterval(Self.rereadSec) }
+    /// 训练中的画面最晚留到什么时候
+    var liveUntil: Date? { live == nil ? nil : at.addingTimeInterval(Self.oldSec) }
+    /// 这个时刻小组件该显示的
+    func shown(_ now: Date = Date()) -> WidgetData {
+        guard let u = liveUntil, u <= now else { return self }
+        var w = self; w.live = nil; return w
+    }
+
     static func today(_ now: Date = Date()) -> String {
         let f = DateFormatter(); f.calendar = Calendar(identifier: .gregorian); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
         return f.string(from: now)

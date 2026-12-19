@@ -368,6 +368,19 @@ final class NativeTests: XCTestCase {
         XCTAssertNotNil(try? JSONDecoder().decode(WidgetData.self, from: Data(old.utf8)))
     }
 
+    /// 2.31 小组件：训练中隔一会自己再读；太久没变化就当已经结束；没在训练不用定时读
+    func testWidgetOldLive() throws {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        var w = WidgetData(day: "2026-12-20", items: [PlanItem(ex: "深蹲", sets: 3, done: 1)], at: now)
+        XCTAssertNil(w.nextRead(now)); XCTAssertNil(w.liveUntil); XCTAssertEqual(w.shown(now.addingTimeInterval(86400)), w)
+        w.live = try XCTUnwrap(FitTimeAttributes.ContentState.from(["ex": "深蹲", "phase": "set", "setNo": 2, "setOf": 3,
+                                                                    "startAt": 1_699_999_000_000.0, "setAt": 1_700_000_000_000.0]))
+        XCTAssertEqual(w.nextRead(now), now.addingTimeInterval(WidgetData.rereadSec))
+        let end = try XCTUnwrap(w.liveUntil); XCTAssertEqual(end, now.addingTimeInterval(WidgetData.oldSec))
+        XCTAssertNotNil(w.shown(end.addingTimeInterval(-1)).live, "没到时间还显示训练中")
+        let o = w.shown(end); XCTAssertNil(o.live, "太久没变化：当作结束了"); XCTAssertEqual(o.items, w.items, "计划还在")
+    }
+
     func testWidgetInfoAndLiveFields() throws {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
         let i = try XCTUnwrap(WidgetInfo.from(["weekMin": 95, "goalMin": 150, "streak": 3,

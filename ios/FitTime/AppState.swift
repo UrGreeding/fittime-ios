@@ -25,6 +25,7 @@ final class AppState {
     private init() {
         let dec = JSONDecoder()
         widget = SharedStore.read() ?? defaults.data(forKey: "widget.cache").flatMap { try? dec.decode(WidgetData.self, from: $0) } ?? WidgetData()
+        shownLive = widget.live != nil
         session = defaults.data(forKey: "offline.session").flatMap { try? dec.decode(OfflineSession.self, from: $0) }
         pending = defaults.data(forKey: "offline.pending").flatMap { try? dec.decode([PendingAct].self, from: $0) } ?? []
     }
@@ -223,6 +224,8 @@ final class AppState {
         }
         widget.at = Date()
         defaults.set(try? JSONEncoder().encode(widget), forKey: "widget.cache")
+        let live = widget.live != nil
+        if live != shownLive { shownLive = live; switched = true }
         let ok = SharedStore.write(widget)
         if ok { saved = widget; saves += 1 }
         if ok && reload {
@@ -231,6 +234,16 @@ final class AppState {
         }
         return ok
     }
+    /// 2.31 离开 App 回桌面：刚开始 / 刚结束过训练就再叫小组件刷新一次。
+    /// App 开着时叫的那次，系统对不在眼前的小组件常常先不画，划到那一页才看到它从旧画面换过来
+    @discardableResult
+    func left() -> Bool {
+        guard switched else { return false }
+        switched = false
+        WidgetCenter.shared.reloadAllTimelines()
+        return true
+    }
+    private var shownLive = false, switched = false
     private static func reloadNext() { if #available(iOS 18.0, *) { ControlCenter.shared.reloadControls(ofKind: "next") } }
     private var saved: WidgetData?
     private(set) var saves = 0 // 真的存了几次（测试用）

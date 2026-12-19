@@ -231,19 +231,22 @@ struct Provider: TimelineProvider {
         Entry(date: Date(), data: WidgetData(day: WidgetData.today(), items: [PlanItem(ex: "杠铃卧推", sets: 4, done: 2), PlanItem(ex: "哑铃划船", sets: 3, done: 0)]))
     }
     func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) {
-        completion(context.isPreview ? placeholder(in: context) : Entry(date: Date(), data: SharedStore.read()))
+        completion(context.isPreview ? placeholder(in: context) : Entry(date: Date(), data: SharedStore.read()?.shown()))
     }
     func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
         // 直接读 App 存在共用文件夹里的；App 有变化会叫小组件刷新，不用定时来取
-        let d = SharedStore.read(), now = Date(), arm = StartArm.until
+        let now = Date(), d = SharedStore.read()?.shown(now), arm = StartArm.until
         var entries = [Entry(date: now, data: d, armed: arm != nil)]
         if let a = arm { entries.append(Entry(date: a, data: d)) } // 5 秒没点第二下：变回「开始训练」
         if let a = d?.live?.arm, a > now { entries.append(Entry(date: a, data: d)) } // 「开始第 N 组」也一样
         // 休息到点那一刻换成「休息够了」；过了半夜换成新的一天
         if let e = d?.live?.restEnd, e > now { entries.append(Entry(date: e, data: d)) }
-        entries.append(Entry(date: Calendar.current.startOfDay(for: now.addingTimeInterval(86400)), data: d))
+        let midnight = Calendar.current.startOfDay(for: now.addingTimeInterval(86400))
+        entries.append(Entry(date: midnight, data: d?.shown(midnight)))
+        if let u = d?.liveUntil, u > now { entries.append(Entry(date: u, data: d?.shown(u))) } // 太久没变化：当作已经结束
         entries.sort { $0.date < $1.date }
-        completion(Timeline(entries: entries, policy: .never))
+        // 2.31 训练中隔一会自己再读一次；没在训练就等 App 叫
+        completion(Timeline(entries: entries, policy: (d?.nextRead(now)).map { .after($0) } ?? .never))
     }
 }
 
@@ -362,7 +365,7 @@ struct TrainingView: View {
 
 struct TrainingWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "training", provider: Provider()) { TrainingView(entry: $0) }
+        StaticConfiguration(kind: "training", provider: Provider()) { TrainingView(entry: $0).hardSwitch($0) }
             .configurationDisplayName("训练计时")
             .description("训练中显示休息 / 做组的计时；开始这组、记一组不用打开 App")
             .supportedFamilies([.systemSmall, .systemMedium])
@@ -523,7 +526,7 @@ struct PlanLargeView: View {
 
 struct PlanWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "plan", provider: Provider()) { PlanEntryView(entry: $0) }
+        StaticConfiguration(kind: "plan", provider: Provider()) { PlanEntryView(entry: $0).hardSwitch($0) }
             .configurationDisplayName("今天的计划")
             .description("今天做了几组、下一个动作；大号列出整个计划，训练中显示大计时")
             .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
@@ -539,6 +542,9 @@ struct PlanEntryView: View {
 }
 
 extension View {
+    /// 2.31 训练中 ↔ 没在训练是两个画面：直接换，不渐变（系统晚了才换时，不会新旧叠在一起）
+    func hardSwitch(_ e: Entry) -> some View { id(e.data?.live != nil).transition(.identity) }
+
     /// iOS 17 起小组件要用 containerBackground，16 用普通背景
     @ViewBuilder func widgetBackground(_ c: Color) -> some View {
         if #available(iOS 17.0, *) { containerBackground(c, for: .widget) } else { padding().background(c) }
@@ -550,7 +556,7 @@ extension View {
 
 struct LockWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "lock", provider: Provider()) { LockWidgetView(entry: $0) }
+        StaticConfiguration(kind: "lock", provider: Provider()) { LockWidgetView(entry: $0).hardSwitch($0) }
             .configurationDisplayName("FitTime 锁屏")
             .description("今天练了几组、下一个动作；训练中显示休息倒数")
             .supportedFamilies([.accessoryCircular, .accessoryRectangular, .accessoryInline])
