@@ -76,7 +76,7 @@ extension FT {
             "types": .arr(enabledTypes().map { ["id": .str($0.id), "name": .str($0.name), "ico": .str($0.ico)] }),
             "day": .str(strength ? currentDayId() : ""), "sug": .str(strength && active == nil ? suggestedDayId(scheme) : ""),
             "days": .arr(strength ? (Strength.Split.find(splits, scheme)?.days ?? []).map { ["id": .str($0.id), "name": .str($0.name)] } : []),
-            "hf": .bool(settings["hourFrame"].bool != false), "cur": .str(strength ? curEx : "")]
+            "hf": .bool(settings["hourFrame"].bool != false), "cur": .str(strength ? curEx : ""), "lg": .bool(strength && hasExLog(curEx))]
         // 2.0：顶上三个数、日常记为什么休息、登录提示、一起练、只在看哪台
         o["all"] = true
         o["sum"] = .str("今日 \(Int(Fmt.round(sumMin(Fmt.dayStart(now))))) 分钟 · 本周 \(Int(Fmt.round(sumMin(Fmt.weekStart(now))))) / \(Fmt.n(settings.d("goalMin"))) · 连续 \(streak()) 天")

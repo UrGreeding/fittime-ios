@@ -154,6 +154,15 @@ final class HubTests: XCTestCase {
         XCTAssertEqual(ft.visCycles.last?.a("days").map { $0.b("rest") }, [false, true])
     }
 
+    /// 2.32 计时页「以前练的」：练过的动作才有；签名提示只在没开始时由 model.sign 给
+    func testExLog() throws {
+        try seed(active: true)
+        XCTAssertEqual(root.model.info.cur, "引体向上"); XCTAssertTrue(root.model.info.lg)
+        XCTAssertEqual(ft.exLogData("引体向上").a("list").count, 1, "这次正在练的不算")
+        ft.curEx = "没练过的动作"; XCTAssertFalse(ft.hasExLog(ft.curEx))
+        XCTAssertEqual(ft.exFound("卧推").arr?.map { $0.s("ex") }, ["杠铃卧推"])
+    }
+
     func testExerciseSearch() throws {
         try seed()
         let panel = try XCTUnwrap(root.model.panel)
@@ -447,6 +456,14 @@ final class HubTests: XCTestCase {
         try seed()
         try shot("74-计时页-没开始", AnyView(TimerView(m: root.model)))
         try shot("75-计时页-浅色", AnyView(TimerView(m: root.model)), light: true)
+        // 2.32 按动作查记录、签名提示
+        root.model.sign = Signing.note(Date().addingTimeInterval(86400), now: Date(), server: "http://host.example:1")
+        for l in [false, true] {
+            let s = l ? "-浅色" : ""
+            try shot("92-签名提示\(s)", AnyView(TimerView(m: root.model)), light: l)
+            try shot("93-动作记录\(s)", AnyView(NavigationStack { ExLogView(ex: "杠铃卧推") }), light: l)
+            try shot("94-搜动作记录\(s)", AnyView(HistoryView(pages: root.pages, q: "推")), light: l)
+        }
     }
 
     /// 2.25 记录没变：点来点去不重算记录页 / 统计页；记录、日期一变马上重算，和从头算的一样

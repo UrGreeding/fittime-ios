@@ -438,6 +438,8 @@ final class Hub: NSObject {
     @objc private func didBecomeActive() {
         ft.kv.later = true
         UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+        Signing.schedule() // 2.32 签名快到期：首页提示，到期前一天通知
+        root?.model.sign = Signing.note(Signing.current, now: Date(), server: ft.serverBase(real: true))
         LiveActivity.retry(app.widget.live) // 在后台没开起来的（Siri 开始训练时），打开 App 再试一次
         flushPending()
         ft.netStart()

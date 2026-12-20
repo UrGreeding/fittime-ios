@@ -56,6 +56,8 @@ final class CoreParityTests: XCTestCase {
 
     private func check(_ name: String, _ ft: FT, _ w: JSON) {
         let pages = ft.pagesData(health: false)
+        for (ex, v) in w["exlog"].obj ?? [:] { cmp("\(name).exlog.\(ex)", v, ft.exLogData(ex)); if ft.hasExLog(ex) != !(v["list"].arr ?? []).isEmpty { diffs.append("\(name).hasExLog.\(ex)") } }
+        for (q, v) in w["found"].obj ?? [:] { cmp("\(name).found.\(q)", v, ft.exFound(q)) }
         cmp("\(name).pages.history", w["pages"]["history"], pages["history"])
         cmp("\(name).pages.stats", w["pages"]["stats"]["n"], pages["stats"]["n"])
         cmp("\(name).info", w["info"], ft.nativeTimerInfo(), skip: ["auth", "sy", "rc", "rm", "room"])

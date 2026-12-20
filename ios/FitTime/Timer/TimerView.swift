@@ -12,6 +12,8 @@ final class TimerModel: ObservableObject {
     @Published var room: [MNode]?
     /// 要打开计划面板（「先选一个动作」）
     @Published var showPanel = false
+    /// 2.32 签名快到期还没续上：开始前顶上一条提示
+    @Published var sign: Signing.Note?
     /// 2.22：要换到别的页（比如「管理周期和我存的计划 ›」去设置）：计时页自己弹的面板（计划、全部组）也收掉。
     /// 以前只关了上面那层「换」，下面的计划面板还盖着，看着点了没反应
     @Published var closeSheets = 0
@@ -83,6 +85,10 @@ struct TimerView: View {
                     if m.panel != nil { PanelSheet(m: m, close: { sheet = nil }) } else { PlanSheet(m: m, close: { sheet = nil }) }
                 case .sets: SetsSheet(m: m)
                 case .room: RoomSheet(m: m, close: { sheet = nil })
+                case .log: NavigationStack {
+                    ExLogView(ex: m.info.cur)
+                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { sheet = nil } } }
+                }
                 }
             }
             .background(SheetFitter(training: m.session?.started == true))
@@ -187,6 +193,7 @@ struct TimerView: View {
     private func controls(_ f: TimerFace) -> some View {
         VStack(spacing: 0) {
             if !m.info.auth.isEmpty && m.session?.started != true { authBanner.padding(.bottom, 10) }
+            if let s = m.sign, m.session?.started != true { signBanner(s).padding(.bottom, 10) }
             if m.session?.started == true { card(f) } else { StartCard(m: m, f: f) }
             buttons(f)
         }
@@ -212,6 +219,7 @@ struct TimerView: View {
         VStack(spacing: 0) {
             header(f, rect: rect)
             if !m.info.auth.isEmpty && m.session?.started != true { authBanner.padding(.top, 8) }
+            if let s = m.sign, m.session?.started != true { signBanner(s).padding(.top, 8) }
             if rect {
                 // 矩形固定在标题下面，空白留在卡片和按钮中间：开始、休息、换动作时不上下跳。东西多放不下时矩形收成两行
                 GeometryReader { g in TimerRect(f: f, height: g.size.height) }
@@ -311,6 +319,21 @@ struct TimerView: View {
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
+    /// 2.32「App 签名还有 1 天到期」：点「去续签」打开服务器上的签名管理网页（要连着家里网络）
+    private func signBanner(_ s: Signing.Note) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(s.title, systemImage: "exclamationmark.triangle.fill").font(.subheadline.weight(.semibold)).foregroundColor(Color(.systemOrange))
+            Text(s.text).font(.footnote).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+            if let u = s.url {
+                Link(destination: u) { Text("去续签").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 44) }
+                    .foregroundColor(.accentColor).background(Color.accentColor.opacity(0.16), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
     /// 一起练：房间号、轮到谁；点开是房间卡片（每个人在做什么、轮到我 / 跳过 / 离开）
     private func roomStrip(_ f: TimerFace) -> some View {
         HStack(spacing: 10) {
@@ -382,7 +405,18 @@ struct TimerView: View {
                     }
                 }
             }
-            if !f.hint.isEmpty { Text(f.hint).font(.footnote).foregroundColor(.secondary).lineLimit(2) }
+            if !f.hint.isEmpty || m.info.lg {
+                HStack(spacing: 10) {
+                    Text(f.hint).font(.footnote).foregroundColor(.secondary).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+                    if m.info.lg {
+                        SwiftUI.Button { Haptic.tap(); m.endEditing(); sheet = .log } label: {
+                            Text("以前练的").font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 34).fixedSize()
+                                .background(Color.accentColor.opacity(0.15), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        }
+                        .buttonStyle(.plain).foregroundColor(.accentColor)
+                    }
+                }
+            }
             doneChips
             if !f.next.isEmpty { Label(f.next, systemImage: "arrow.turn.down.right").font(.footnote).foregroundColor(.secondary).lineLimit(1) }
         }
@@ -415,7 +449,7 @@ struct SetSegs: View {
     }
 }
 
-enum TimerSheet: String, Identifiable { case plan, sets, room; var id: String { rawValue } }
+enum TimerSheet: String, Identifiable { case plan, sets, room, log; var id: String { rawValue } }
 
 /// 2.23 手机计时页的矩形（和手机网页一样）：边框 = 这一组 / 这次休息，里面细线 = 整个训练还剩多少
 struct TimerRect: View {

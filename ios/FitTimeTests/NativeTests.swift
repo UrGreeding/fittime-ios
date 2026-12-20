@@ -2,6 +2,29 @@ import XCTest
 @testable import FitTime
 
 final class NativeTests: XCTestCase {
+    /// 2.32 签名到期提醒：从描述文件里读到期时间；剩 2 天以内才提示；通知在前一天，不在半夜响
+    @MainActor
+    func testSigning() throws {
+        Fmt.tz = TimeZone(identifier: "UTC")!; defer { Fmt.tz = .current }
+        let at = { (s: String) in ISO8601DateFormatter().date(from: s)! }, exp = at("2026-12-26T13:30:00Z")
+        let plist = try PropertyListSerialization.data(fromPropertyList: ["Name": "x", "ExpirationDate": exp], format: .xml, options: 0)
+        XCTAssertEqual(Signing.expiry(Data([0x30, 0x82, 0, 0xff]) + plist + Data([0, 0xa0, 1])), exp)
+        XCTAssertNil(Signing.expiry(Data("没有".utf8)))
+        let srv = "https://host.example:3034"
+        XCTAssertNil(Signing.note(nil, now: exp, server: srv)); XCTAssertNil(Signing.note(exp, now: at("2026-12-24T13:00:00Z"), server: srv), "还有 2 天多")
+        let n = try XCTUnwrap(Signing.note(exp, now: at("2026-12-25T01:00:00Z"), server: srv))
+        XCTAssertEqual(n.title, "App 签名还有 1 天到期"); XCTAssertTrue(n.text.hasPrefix("12月26日 13:30 后"), n.text)
+        XCTAssertEqual(n.url?.absoluteString, "http://host.example:3027")
+        XCTAssertEqual(Signing.note(exp, now: at("2026-12-26T08:00:00Z"), server: "")?.title, "App 签名今天到期")
+        XCTAssertNil(Signing.note(exp, now: exp, server: "")?.url, "没填服务器不放按钮")
+        let now = at("2026-12-20T00:00:00Z")
+        XCTAssertEqual(Signing.alert(exp, now: now)?.at, at("2026-12-25T13:30:00Z")); XCTAssertEqual(Signing.alert(exp, now: now)?.title, "FitTime 签名明天到期")
+        XCTAssertEqual(Signing.alert(at("2026-12-26T03:00:00Z"), now: now)?.at, at("2026-12-24T20:00:00Z"), "半夜的提前到前一晚")
+        XCTAssertEqual(Signing.alert(at("2026-12-26T03:00:00Z"), now: now)?.title, "FitTime 签名后天到期")
+        XCTAssertEqual(Signing.alert(at("2026-12-26T23:10:00Z"), now: now)?.at, at("2026-12-25T20:00:00Z"))
+        XCTAssertNil(Signing.alert(exp, now: at("2026-12-25T14:00:00Z")), "过了就不排"); XCTAssertNil(Signing.alert(nil, now: now))
+    }
+
     func testNormalizeServer() {
         XCTAssertEqual(Native.normalizeServer("192.0.2.1:3023")?.absoluteString, "http://192.0.2.1:3023")
         XCTAssertEqual(Native.normalizeServer("  https://192.0.2.1:3024/ ")?.absoluteString, "https://192.0.2.1:3024")

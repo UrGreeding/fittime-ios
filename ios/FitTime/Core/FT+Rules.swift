@@ -64,7 +64,7 @@ extension FT {
         for st in active?.a("laps") ?? [] where st.s("ex") == name { last = st; best = max(best, loadW(st)) }
         return (last, best)
     }
-    private func exHist(_ name: String) -> (last: JSON?, best: Double) {
+    func exHist(_ name: String) -> (last: JSON?, best: Double) {
         var last: JSON? = nil, lastAt = 0.0, best = 0.0
         for w in visible { for st in Self.setsOf(w) where st.s("ex") == name {
             best = max(best, loadW(st))

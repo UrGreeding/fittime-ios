@@ -33,6 +33,7 @@ struct TimerInfo: Equatable {
     var pm = ""             // 2.20 开始前：今天的计划从哪来（「推拉腿 · 第 2 / 3 天」「我存的计划」）
     var sk = false          // 能「跳过这天」
     var rn = ""             // 休息日：跳过休息练哪天
+    var lg = false          // 2.32 当前动作以前练过：放「以前练的」
     var cur = ""            // 2.22：先练 / 正在练哪个动作（首页「先练」直接按它标，不再从队列推）
 
     struct Prog: Equatable { var text = ""; var short = ""; var up = false; var w = 0.0, r = 0.0 }
@@ -59,7 +60,7 @@ struct TimerInfo: Equatable {
                                                                     w: (p["w"] as? NSNumber)?.doubleValue ?? 0, r: (p["r"] as? NSNumber)?.doubleValue ?? 0) } },
                          best: d["best"] as? String ?? "", dh: (d["dh"] as? [Any] ?? []).compactMap { $0 as? String },
                          nx: d["nx"] as? String ?? "", sy: (d["sy"] as? [String: Any])?["s"] as? String ?? "", syt: (d["sy"] as? [String: Any])?["t"] as? String ?? "",
-                         pm: d["pm"] as? String ?? "", sk: (d["sk"] as? Bool) ?? false, rn: d["rn"] as? String ?? "", cur: d["cur"] as? String ?? "")
+                         pm: d["pm"] as? String ?? "", sk: (d["sk"] as? Bool) ?? false, rn: d["rn"] as? String ?? "", lg: (d["lg"] as? Bool) ?? false, cur: d["cur"] as? String ?? "")
     }
 }
 

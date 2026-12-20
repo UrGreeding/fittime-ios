@@ -4,6 +4,33 @@ import SwiftUI
 struct HistoryView: View {
     @ObservedObject var pages: PagesModel
     @State private var askDel: HItem?
+    @State private var q: String // 2.32 搜动作
+    init(pages: PagesModel, q: String = "") { self.pages = pages; _q = State(initialValue: q) }
+
+    /// 搜到的动作：点进去看每次练了多少
+    @MainActor @ViewBuilder private var found: some View {
+        let hit = FT.shared.exFound(q).arr ?? []
+        if hit.isEmpty {
+            Text("没练过「\(q.trimmingCharacters(in: .whitespaces))」").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(.systemGroupedBackground))
+        } else {
+            List {
+                ForEach(hit, id: \.text) { x in
+                    NavigationLink(value: ExLogKey(ex: x.s("ex"))) {
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(x.s("ex")).font(.headline)
+                                Text(x.s("s")).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                            }
+                            Spacer(minLength: 6)
+                            Text(x.s("n")).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 2)
+                    }
+                }
+            }
+            .listStyle(.insetGrouped).readableWidth()
+        }
+    }
 
     /// 一天：小标题（今天 / 12月14日 周日 · 当天总时长）+ 当天的每条记录
     private func day(_ g: HGroup) -> some View {
@@ -37,7 +64,7 @@ struct HistoryView: View {
     var body: some View {
         NavigationStack {
             Group {
-                if pages.history.isEmpty && pages.months.isEmpty {
+                if !FT.exQuery(q).isEmpty { found } else if pages.history.isEmpty && pages.months.isEmpty {
                     VStack(spacing: 10) {
                         Text("🏁").font(.system(size: 48))
                         Text("还没有记录，去「计时」开始第一次训练吧").foregroundStyle(.secondary)
@@ -60,6 +87,9 @@ struct HistoryView: View {
                 }
             }
             .navigationTitle("记录")
+            .searchable(text: $q, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜动作，看以前练了多少")
+            .autocorrectionDisabled()
+            .navigationDestination(for: ExLogKey.self) { ExLogView(ex: $0.ex) }
             .navigationDestination(for: String.self) { id in RecordView(pages: pages, id: id) }
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
