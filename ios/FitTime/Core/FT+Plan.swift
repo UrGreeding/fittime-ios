@@ -1,5 +1,8 @@
 import Foundation
 
+/// 日常记算好的今天的目标：次数上限、这次建议几次、为什么、是不是加了
+struct RcjGoal: Equatable { var hi: Int, r: Double, why: String, up: Bool }
+
 /// 选计划、训练日、今天已做的组、日常记计划映射（照 web/app.js 的 getPlan / suggestedDayId / applyRcjPlan / rcjSuggest…）
 extension FT {
     static let PICK_RESET_MS = 10.0 * 60 * 1000
@@ -19,6 +22,13 @@ extension FT {
     func customPlan(_ key: String? = nil) -> JSON? {
         let k = key ?? planKey()
         return plansList.first { $0.s("id") == k && !$0.b("deleted") }
+    }
+    /// 2.33 日常记的渐进练法（8×8、次数区间）今天的目标：只有照日常记的计划练才有；在 FitTime 改过的、我存的计划没有（照 web goalOf）
+    func goalOf(_ ex: String, _ key: String? = nil) -> RcjGoal? {
+        if key == nil && curTpl() != nil { return nil }
+        let k = key ?? planKey()
+        guard k.hasPrefix("rcj:"), customPlan(k) == nil else { return nil }
+        return rcjGoals[String(k.dropFirst(4))]?[ex]
     }
     /// "周期 id:训练日 id" → 我的周期里的那一天（周期下标、天下标）
     func cycleDay(_ key: String) -> (ci: Int, di: Int)? {
@@ -108,7 +118,7 @@ extension FT {
 
     // MARK: 日常记计划 → 分化方案 rcj
     func applyRcjPlan() {
-        rcjItems = [:]
+        rcjItems = [:]; rcjGoals = [:]
         var days: [Strength.Day] = []
         let P = rcjPlan?["program"]
         if let P = P, P.obj != nil {
@@ -118,6 +128,7 @@ extension FT {
                 let items = d.a("items").map(PItem.init)
                 for it in d.a("items") where it.b("static") { staticEx.insert(it.s("ex")) }
                 rcjItems[d.s("id")] = items
+                rcjGoals[d.s("id")] = (d["goals"].obj ?? [:]).mapValues { RcjGoal(hi: Int($0.d("hi")), r: $0.d("r"), why: $0.s("why"), up: $0.b("up")) }
                 var mus: [String] = []
                 for it in items { if let m = map[it.ex], !mus.contains(m) { mus.append(m) } }
                 let name = d.s("name"), short = name.replacingOccurrences(of: "（.*?）|\\(.*?\\)", with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces)

@@ -13,13 +13,13 @@ final class CoreParityTests: XCTestCase {
         return try XCTUnwrap(JSON.parse(try Data(contentsOf: url)))
     }
 
-    private func make(_ f: JSON, active: Bool, ls: String = "ls") -> FT {
+    private func make(_ f: JSON, active: Bool, ls: String = "ls", T: Double? = nil) -> FT {
         Fmt.tz = TimeZone(identifier: "UTC")!
         let kv = KV(dir: FileManager.default.temporaryDirectory.appendingPathComponent("ft-parity-" + UUID().uuidString))
         for (k, v) in f[ls].obj ?? [:] { kv.set(k, v) }
         if active { kv.set(Key.active, f["active"]) }
         let ft = FT(kv: kv)
-        let t = f.d("T")
+        let t = T ?? f.d("T")
         ft.now = { t }
         ft.reload()
         return ft
@@ -170,6 +170,22 @@ final class CoreParityTests: XCTestCase {
         XCTAssertEqual(ft.settings.d("goalMin"), 90, "别的设备改的")
         ft.prefs.removeAll { $0.s("id") == "goal" }; ft.seedGoal()
         XCTAssertEqual(ft.prefOf("goal")?.d("min"), 90, "服务器上还没有：把这台改过的传上去")
+    }
+
+    /// 2.33 日常记的渐进练法：没开始、练完了、在 FitTime 改过、选了「保持」四种，计划 / 建议 / 默认次数 / 练完提示都和网页一样
+    func testRcjGoals() throws {
+        let f = try fixture(), cases = f.a("rcj")
+        diffs = []
+        XCTAssertEqual(cases.count, 4)
+        for (i, c) in cases.enumerated() {
+            let ft = make(c, active: false, T: f.d("T")), w = c["want"], g = w["goals"], exs = Set((w["ex"].obj ?? [:]).keys)
+            check("rcj\(i)", ft, w)
+            cmp("rcj\(i).rows", g["rows"], .arr(ft.getPlan("rcj:a").map { .str(ft.itemTarget($0, ft.goalOf($0.ex, "rcj:a"))) }))
+            XCTAssertEqual(Set(g.a("has").compactMap(\.str)), exs.filter { ft.goalOf($0) != nil })
+            cmp("rcj\(i).ups", g["ups"], .arr(ft.rcjUpdates().map { ["ex": .str($0.ex), "body": $0.body, "text": .str($0.text)] }))
+        }
+        Fmt.tz = .current
+        XCTAssert(diffs.isEmpty, "和网页不一样的 \(diffs.count) 处： " + diffs.prefix(80).joined(separator: " ¦ "))
     }
 
     func testBusy() throws {

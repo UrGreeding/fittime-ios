@@ -45,7 +45,11 @@ extension FT {
     func planEstText(_ items: [PItem]) -> String {
         items.isEmpty ? "" : "\(items.count) 个动作 · \(items.reduce(0) { $0 + $1.sets }) 组 · 预计 \(Fmt.est(Double(estSec(items))))"
     }
-    func itemTarget(_ it: PItem) -> String { "\(it.sets)×\(it.reps)\(isTimed(it.ex) ? "秒" : "")" + ((it.w ?? 0) > 0 ? " · \(Fmt.n(it.w!))kg" : "") }
+    /// g：日常记的次数区间写成 3×8～12
+    func itemTarget(_ it: PItem, _ g: RcjGoal? = nil) -> String {
+        let hi = g.map { $0.hi > it.reps ? "～\($0.hi)" : "" } ?? "", w = it.w ?? 0
+        return "\(it.sets)×\(it.reps)\(hi)\(isTimed(it.ex) ? "秒" : "")" + (w > 0 ? " · \(Fmt.n(w))kg" : "")
+    }
     /// 做完这一组后该休息多久：做完这个动作最后一组、又设了换动作休息就用它
     func restAfter(_ ex: String) -> Int {
         if let it = getPlan().first(where: { $0.ex == ex }), (it.next ?? 0) > 0, doneSets(ex) >= it.sets { return max(it.next!, partnerWait(it)) }
@@ -81,6 +85,11 @@ extension FT {
     }
     func increment(_ ex: String) -> Double { !Self.compound(ex) && ex.contains("哑铃") ? 1 : 2.5 }
     func progression(_ ex: String, mode m: String? = nil) -> Progress? {
+        if let g = goalOf(ex) { // 日常记算好了今天的目标：照它的，不再另给一套建议
+            if g.why.isEmpty { return nil } // 还没练过
+            let d = setDefaults(ex, fresh: true)
+            return Progress(w: d.w, r: d.r, up: g.up, text: "\(g.why) → 这次\(d.w != 0 ? " \(Fmt.n(d.w)) kg，" : "")每组 \(Fmt.n(d.r)) 次", short: g.why)
+        }
         let mode = m ?? settings.s("fillMode")
         if mode == "plan" { return nil }
         let before = active?.d("startedAt") ?? .infinity
@@ -135,10 +144,15 @@ extension FT {
         var t = typedToday(); t["ex"][ex] = ["w": .num(w), "r": .num(r)]; kv.set(Key.typed, t)
     }
     func forgetTyped(_ ex: String) { var t = typedToday(); if t["ex"].has(ex) { t["ex"][ex] = nil; kv.set(Key.typed, t) } }
-    func setDefaults(_ ex: String) -> (w: Double, r: Double) {
-        let target = getPlan().first { $0.ex == ex }, mine = active?.a("laps").last { $0.s("ex") == ex }
+    /// fresh：不管今天改过、做过的，只看计划
+    func setDefaults(_ ex: String, fresh: Bool = false) -> (w: Double, r: Double) {
+        let target = getPlan().first { $0.ex == ex }, g = goalOf(ex)
+        let goal = { (g: RcjGoal) -> (w: Double, r: Double) in (w: (target?.w ?? 0) != 0 ? target!.w! : self.exStats(ex).last.map(self.loadW) ?? 0, r: g.r) }
+        if fresh, let g = g { return goal(g) }
+        let mine = active?.a("laps").last { $0.s("ex") == ex }
         let typed = typedToday()["ex"][ex]; if !typed.isNull { return (typed.d("w"), typed.d("r")) }
         if let m = mine { return (m.d("w"), m.d("r")) }
+        if let g = g { return goal(g) } // 日常记算好的目标：每次怎么加量选了哪种都照它
         let last = exStats(ex).last, mode = settings.s("fillMode")
         let tw = target?.w ?? 0, tr = Double(target?.reps ?? 0)
         if mode == "plan" { return (tw > 0 ? tw : last.map(loadW) ?? 0, tr != 0 ? tr : last?.d("r") ?? 0) }

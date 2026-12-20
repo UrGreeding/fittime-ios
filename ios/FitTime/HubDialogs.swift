@@ -368,15 +368,15 @@ extension Hub {
                 let w = visWorkouts.filter { $0.s("type") == "strength" && ft.ofScheme($0, scheme) && $0["split"].s("day") == id && !$0.b("tplName") }.max { $0.d("startedAt") < $1.d("startedAt") }
                 return w.map { "上次 \(relDay($0.d("startedAt")))" } ?? ""
             }
-            let preview = { [self] (items: [PItem]) -> [MNode] in
+            let preview = { [self] (items: [PItem], key: String) -> [MNode] in
                 if items.isEmpty { return [NUI.p("还没有动作", "m")] }
-                return items.prefix(5).map { NUI.p("　\($0.ex)　\(ft.itemTarget($0))", "m") } + (items.count > 5 ? [NUI.p("　还有 \(items.count - 5) 个…", "m")] : [])
+                return items.prefix(5).map { NUI.p("　\($0.ex)　\(ft.itemTarget($0, ft.goalOf($0.ex, key)))", "m") } + (items.count > 5 ? [NUI.p("　还有 \(items.count - 5) 个…", "m")] : [])
             }
             let radio = { [self] (t: String, id: String, title: String, sub: String, items: [PItem]?, dis: Bool) -> [MNode] in
                 let on = sel?.t == t && sel?.id == id
                 var out = [NUI.item(title, sub, ico: dis ? "radio-dis" : on ? "radio-on" : "radio",
                                     tap: dis ? nil : ui.btn("pk.\(t).\(id)", title) { sel = (t, id); refresh() })]
-                if on, let it = items { out += preview(it) }
+                if on, let it = items { out += preview(it, t == "day" ? "\(scheme):\(id)" : "") }
                 return out
             }
             var dayRows: [MNode] = []

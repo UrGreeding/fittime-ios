@@ -111,6 +111,7 @@ final class FT: ObservableObject {
     var rcjSplits: [Strength.Split] = []
     var cycleSplits: [Strength.Split] = []
     var rcjItems: [String: [PItem]] = [:] { didSet { ver += 1 } }
+    var rcjGoals: [String: [String: RcjGoal]] = [:] { didSet { ver += 1 } } // 训练日 id → 动作 → 今天的目标
     var types: [SportType] = FT.builtinTypes { didSet { ver += 1 } }
     var typeById: [String: SportType] = [:] { didSet { ver += 1 } }
 

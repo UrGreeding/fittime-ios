@@ -40,7 +40,7 @@ extension Hub {
         let showGaps = ft.settings["showGaps"].bool != false
         for (i, p) in plan.enumerated() {
             let done = ft.doneSets(p.ex), finished = done >= p.sets, cur = p.ex == ft.curEx
-            let target = ft.itemTarget(p)
+            let target = ft.itemTarget(p, ft.goalOf(p.ex))
             let tag = cur ? (active ? " · 正在练" : " · 先练") : ""
             let s = active ? "\(min(done, p.sets))/\(p.sets) 组 · \(target)" : target
             ns.append(NUI.item(p.ex + tag, s, ico: finished ? "done" : cur ? "cur" : "", tap: ui.btn("pn.x.\(i)", p.ex) { [self] in if canSwitchEx() { pickPanelEx(p.ex) } }))

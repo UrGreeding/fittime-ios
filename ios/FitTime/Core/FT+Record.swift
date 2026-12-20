@@ -176,6 +176,7 @@ extension FT {
               Strength.Split.find(splits, "rcj") != nil, customPlan() == nil else { return [] }
         var out: [RcjUpdate] = []
         for p in getPlan() {
+            if goalOf(p.ex) != nil { continue } // 渐进练法日常记自己会往后推，不用改计划
             let ss = a.a("laps").filter { $0.s("ex") == p.ex }; if ss.count < p.sets { continue }
             let isH = p.isStatic == true || isTimed(p.ex), top = ss.map { $0.d("w") }.max() ?? 0, planW = p.w ?? 0
             let work = planW > 0 || top > 0 ? ss.filter { $0.d("w") == top } : ss

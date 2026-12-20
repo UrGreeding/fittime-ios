@@ -11,7 +11,7 @@ final class HubTests: XCTestCase {
     private var root: RootController!
     private var win: UIWindow!
 
-    private func seed(active: Bool = false) throws {
+    private func seed(active: Bool = false, rcj: Int? = nil) throws {
         let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "core", withExtension: "json"))
         let f = try XCTUnwrap(JSON.parse(try Data(contentsOf: url)))
         for k in Key.all { ft.kv.remove(k) }
@@ -25,7 +25,7 @@ final class HubTests: XCTestCase {
             default: return j
             }
         }
-        for (k, v) in f["ls"].obj ?? [:] { ft.kv.set(k, mv(v)) }
+        for (k, v) in (rcj.map { f.a("rcj")[$0]["ls"] } ?? f["ls"]).obj ?? [:] { ft.kv.set(k, mv(v)) }
         if active { ft.kv.set(Key.active, mv(f["active"])) }
         ft.reload()
         win?.isHidden = true // 上一个窗口先收掉：开着的窗口越多，云上截图越慢，偶尔会卡死
@@ -464,6 +464,28 @@ final class HubTests: XCTestCase {
             try shot("93-动作记录\(s)", AnyView(NavigationStack { ExLogView(ex: "杠铃卧推") }), light: l)
             try shot("94-搜动作记录\(s)", AnyView(HistoryView(pages: root.pages, q: "推")), light: l)
         }
+        // 2.33 日常记的渐进练法：没开始、计划、换计划、训练中
+        for l in [false, true] {
+            let s = l ? "-浅色" : ""
+            try seed(rcj: 0)
+            try shot("95-渐进-计划\(s)", AnyView(NavigationStack { MirrorForm(nodes: hub.panelNodes() ?? [], act: { _, _, _ in }) }), light: l)
+            hub.openPick(); try sheet("96-渐进-换\(s)", "pickDialog", light: l); hub.close("pickDialog")
+            try seed(rcj: 1)
+            try shot("97-渐进-训练中\(s)", AnyView(TimerView(m: root.model)), light: l)
+        }
+    }
+
+    /// 2.33 日常记的次数区间：「今天的计划」里写 8～12，建议那行用日常记的原因；在 FitTime 改过的照旧
+    func testRcjGoals() throws {
+        try seed(rcj: 0)
+        hub.openPick()
+        let d = try XCTUnwrap(dialog("pickDialog"))
+        XCTAssertTrue(all(d.nodes).contains { $0.0.t.contains("3×8～12") }, "换计划的预览")
+        hub.close("pickDialog")
+        XCTAssertTrue(all(hub.panelNodes() ?? []).contains { $0.0.s.contains("3×8～12") }, "计划面板")
+        XCTAssertEqual(root.model.info.pg?.short, "上次休息 60 秒全做满了，减 5 秒")
+        try seed(rcj: 2)
+        XCTAssertFalse(all(hub.panelNodes() ?? []).contains { $0.0.s.contains("～") }, "在 FitTime 改过的")
     }
 
     /// 2.25 记录没变：点来点去不重算记录页 / 统计页；记录、日期一变马上重算，和从头算的一样
