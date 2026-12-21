@@ -90,18 +90,19 @@ extension FT {
         for id in rcjQueue {
             let w = workouts.first { $0.s("id") == id }
             rcjQueue.removeAll { $0 == id }; saveRcjQueue() // 先拿出来再发：发的时候又改了会重新排进来，不会漏
-            if w != nil || id.hasPrefix("climb:") {
+            let sport = w == nil && Self.isSportId(id) ? sportPayload(id) : nil
+            if w != nil || sport != nil {
                 do {
                     var body: JSON
                     if let w = w {
                         if rcjLoggable(w) { body = rcjLogPayload(w); body["ask"] = true; body["same"] = rcjSame[id] }
                         else { body = ["id": w["id"], "date": .str(Fmt.dayKey(w.d("startedAt"))), "deleted": true] }
-                    } else { body = climbPayload(id) }
+                    } else { body = sport! }
                     let r = try await rcjApi("POST", "/log", body)
                     rcjAsk[id] = .null; rcjSame[id] = .null
                     let list = r.a("conflicts")
                     if !list.isEmpty {
-                        let at = w?.d("startedAt") ?? Fmt.keyNoon(String(id.dropFirst(6)))
+                        let at = w?.d("startedAt") ?? Fmt.keyNoon(String(id.suffix(10)))
                         rcjAsk[id] = ["at": .num(at), "list": .arr(list)]; clash = true
                     }
                     saveRcjAsk()

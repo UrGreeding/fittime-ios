@@ -53,6 +53,7 @@ extension Hub {
                 ns.append(NUI.p("时长 \(Fmt.clock(w.d("durationSec")))" + (ss.isEmpty ? "" : " · \(ss.count) 组") + (vol > 0 ? " · 容量 \(Fmt.vol(vol)) kg" : "")
                                 + (w.n("rpe") != nil ? " · RPE \(Int(w.d("rpe")))（\(FT.RPE_LABEL[min(10, max(0, Int(w.d("rpe"))))])）" : "")))
                 ns += exSummary(ss)
+                if !strength && ft.rcjWriting() { let to = ft.recTo(w); ns += [NUI.h("日常记"), NUI.p(to != nil ? "写成「\(to!.s("name"))」· 强度 \(Fmt.n(to!.d("met")))" : "没有写")] }
                 if !w.s("note").isEmpty { ns += [NUI.h("备注"), NUI.p(w.s("note"))] }
                 if !ss.isEmpty { ns.append(NUI.btnRow(ui.btn("f.vtpl", "📋 把这次训练存成我的计划") { [self] in saveAsTpl(d, box) })) }
                 // 2.20：只是看，往下拉就关（不放「关闭」）；右上「编辑」
@@ -63,7 +64,18 @@ extension Hub {
             if !(en.count < 2 && en.contains { $0.id == d.type }) {
                 var opts = en.map { (v: $0.id, t: "\($0.ico) \($0.name)") }
                 if !opts.contains(where: { $0.v == d.type }) { opts.append((v: d.type, t: "\(type.ico) \(type.name)")) }
-                ns.append(NUI.row("运动类型", "", ui.sel("f.type", d.type, opts) { d.type = $0 }))
+                ns.append(NUI.row("运动类型", "", ui.sel("f.type", d.type, opts) { if d.type != $0 { d.to = nil }; d.type = $0 }))
+            }
+            if !strength && ft.rcjWriting() { // 2.36 这一次写成日常记的哪个动作：练得快些慢些就换一档，只改这一条
+                let to = ft.recTo(d.type, d.to), first = d.type != "other" && ft.sportUnset(d.type) && ft.sportTo(d.type) == nil
+                let l = FT.recTimes(d.type, box.sets), min = l.isEmpty ? Double(d.durMin) : l.reduce(0) { $0 + $1.d("d") } / 60
+                let v = to?.s("name") ?? (d.to == nil && ft.sportUnset(d.type) ? "去选" : "不写")
+                ns.append(NUI.row("日常记写成", to != nil ? "强度 \(Fmt.n(to!.d("met"))) · 这次约 \(ft.sportKcal(to!.d("met"), min)) 千卡" : "", ui.btn("f.to", "\(v) ›", st: "l") { [self] in
+                    openSportPick(d.type, to, title: "这次\(type.name)写成什么", why: first ? "选好以后都用它。" : "只改这一次。") { [self] pick in
+                        if first, let p = pick { ft.setSportTo(d.type, p); toast("\(type.name)以后写成「\(p.s("name"))」") } // 从没选过：顺便当默认
+                        if let p = pick { if p.s("name") == ft.sportTo(d.type)?.s("name") { d.to = nil } else { d.to = p } } else { d.to = .some(.null) }
+                    }
+                }))
             }
             if strength {
                 // 2.21「计划 › 细节」：计划点开选（我的周期 / 我存的计划 / 自由练），细节是周期里的一排天

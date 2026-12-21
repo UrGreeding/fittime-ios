@@ -15,6 +15,7 @@ struct RecordDraft: Equatable {
     var rpe = 6
     var note = ""
     var preNote = ""             // 2.35 接着今天那次练：先填上的那次的备注
+    var to: JSON? = nil          // 2.36 这一次写成日常记的哪个动作：nil = 设置里选的，.null = 这次不写
     var sets: [JSON] = []        // 编辑 / 补录：逐组（副本）；结束训练：就是这次的组
 }
 
@@ -42,6 +43,7 @@ extension FT {
         var d = RecordDraft(mode: mode, id: w?.s("id"), type: type, start: start, durMin: initDur, initDur: initDur, initStart: start, split: v, rpe: rpe, note: note)
         d.preNote = into?.s("note") ?? ""
         d.origSplit = mode == .new ? .null : sp
+        if mode == .edit { d.to = w?.obj?["rcjTo"] }
         d.sets = mode == .finish ? active!.a("laps") : mode == .edit ? w!.a("sets") : []
         return d
     }
@@ -108,7 +110,12 @@ extension FT {
                 base["dayName"] = JSON(splitDay(sc, id)?.name); base["planName"] = .str(schemeName(sc))
             }
         }
-        func put(_ w: inout JSON) { for (k, v) in base.obj! { w[k] = v }; for k in clear { w[k] = .null } }
+        func put(_ w: inout JSON) {
+            for (k, v) in base.obj! { w[k] = v }; for k in clear { w[k] = .null }
+            var o = w.obj!; o.removeValue(forKey: "rcjTo")
+            if d.type != "strength", let to = d.to { o["rcjTo"] = to } // 这次单独换了一档（.null 也要留着：这次不写）
+            w = .obj(o)
+        }
         var msg = ""
         switch d.mode {
         case .finish:
@@ -134,13 +141,13 @@ extension FT {
                 workouts.append(w)
             }
             if rcjWriting() && rcjLoggable(w) { queueRcjLog(w.s("id")) }
-            if d.type == "stairs" { queueClimb([d.start]) }
+            queueSport(d.type, [d.start])
             active = nil; saveActive()
             msg = "\(into.isEmpty ? "已保存" : "已并进 \(into) 那次")：\(Fmt.min(durationSec))，今日累计 \(Int(Fmt.round(sumMin(Fmt.dayStart(t))))) 分钟"
         case .edit:
             guard let i = workouts.firstIndex(where: { $0.s("id") == d.id }) else { return "" }
             var w = workouts[i]; let wasStrength = w.s("type") == "strength"
-            var climbAt: [Double] = w.s("type") == "stairs" ? [w.d("startedAt")] : []
+            let was = (type: w.s("type"), at: w.d("startedAt"))
             let parts = partsOf(w), move = d.start - w.d("startedAt")
             let endedAt = d.durMin == d.initDur ? endOf(w) + (d.start - w.d("startedAt")) : d.start + Double(d.durMin) * 60_000
             // 分几段练的：开始时间改了一起平移；时长改了就不分段了
@@ -153,8 +160,7 @@ extension FT {
             if d.type == "strength" { w["sets"] = .arr(d.sets) }
             workouts[i] = w
             if rcjWriting() && (wasStrength || rcjLoggable(w)) { queueRcjLog(w.s("id")) }
-            if d.type == "stairs" { climbAt.append(d.start) }
-            queueClimb(climbAt)
+            if was.type == d.type { queueSport(d.type, [was.at, d.start]) } else { queueSport(was.type, [was.at]); queueSport(d.type, [d.start]) } // 换了运动 / 日期：两边都重写
         case .new:
             let sets = d.type == "strength" ? Self.setsOf(["sets": .arr(d.sets)]) : []
             var w: JSON = ["id": .str(Self.uid())]; put(&w)
@@ -162,7 +168,7 @@ extension FT {
             w["durationSec"] = .num(Double(d.durMin * 60)); w["endedAt"] = .num(d.start + Double(d.durMin) * 60_000); w["sets"] = .arr(sets); w["createdAt"] = .num(t)
             workouts.append(w)
             if rcjWriting() && rcjLoggable(w) { queueRcjLog(w.s("id")) }
-            if d.type == "stairs" { queueClimb([d.start]) }
+            queueSport(d.type, [d.start])
             msg = sets.isEmpty ? "已补录" : "已补录（\(sets.count) 组）"
         }
         persistWorkouts()
@@ -193,7 +199,7 @@ extension FT {
         guard let i = workouts.firstIndex(where: { $0.s("id") == id }) else { return }
         workouts[i]["deleted"] = true; workouts[i]["updatedAt"] = .num(now()); persistWorkouts()
         if rcjWriting() && workouts[i].s("type") == "strength" { queueRcjLog(id) }
-        if workouts[i].s("type") == "stairs" { queueClimb([workouts[i].d("startedAt")]) }
+        queueSport(workouts[i].s("type"), [workouts[i].d("startedAt")])
     }
 
     /// 1.35.51 练完更新日常记的计划：这次每组都超过计划的动作

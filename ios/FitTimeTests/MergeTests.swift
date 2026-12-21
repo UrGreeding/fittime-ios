@@ -82,11 +82,32 @@ final class MergeTests: XCTestCase {
         // 改开始时间：几段一起挪；改时长：不分段了
         d = try XCTUnwrap(ft.openDraft(.edit, id("m1"))); d.start -= 600_000; ft.saveDraft(d); same("moved", w["moved"], clean(id("m1")))
         d = try XCTUnwrap(ft.openDraft(.edit, id("m1"))); d.durMin = 40; ft.saveDraft(d); same("recut", w["recut"], clean(id("m1")))
-        same("climb", w["climb"], .arr(["2025-12-06", "2025-12-05", "2025-12-01"].map { ft.climbPayload("climb:\($0)") }))
+        same("climb", w["climb"], .arr(["2025-12-06", "2025-12-05", "2025-12-01"].map { ft.sportPayload("climb:\($0)") ?? .null }))
         same("clash", w["clash"], .arr(m.a("clash").map { .str(ft.clashSets($0[1].arr ?? [], $0[0].str ?? "", $0[2].num)) }))
         for (i, a) in m.a("asks").enumerated() {
             ft.rcjAsk = a; let q = try XCTUnwrap(ft.rcjClash())
             same("asks\(i)", w.a("asks")[i], [JSON(ft.rcjAskN), .str(q.title), .str(q.text)])
+        }
+    }
+
+    /// 2.36 力量以外的运动都写回：写成什么、按名字自动配、单条换一档、每天的内容、设置里那几行、推荐、添加运动、一键写入那句
+    func testSports() throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "core", withExtension: "json"))
+        let f = try XCTUnwrap(JSON.parse(try Data(contentsOf: url))), sp = f["sport"]
+        XCTAssertNotNil(sp.obj, "core.json 里没有 sport（重新跑 coreparity.mjs）")
+        for (k, own) in [("want", true), ("bare", false)] {
+            var ls = sp["ls"]; if !own { ls["ft_rcjplan"] = .null }
+            let w = sp[k], ft = make(ls, f.d("T"))
+            if !own { ft.rcjState = ["connected": true] }
+            func nm(_ e: JSON?) -> JSON { e.map { $0["name"] } ?? .null }
+            for (t, v) in w["to"].obj ?? [:] { let e = ft.sportTo(t); same("\(k).to.\(t)", v, e.map { x -> JSON in [x["name"], x["met"], x["cat"]] } ?? .null) }
+            same("\(k).guess", w["guess"], .arr(sp.a("names").map { nm(ft.guessCardio($0.str ?? "")) }))
+            same("\(k).rec", w["rec"], .arr(ft.workouts.filter { $0.s("type") != "strength" }.map { x -> JSON in [x["id"], nm(ft.recTo(x))] }))
+            same("\(k).pay", w["pay"], .arr(sp.a("ids").map { ft.sportPayload($0.str ?? "") ?? .null }))
+            let r = ft.sportRows(); same("\(k).rows", w["rows"], [.str(r.sum), .arr(r.list.map { .str($0.name) })])
+            for (t, v) in w["like"].obj ?? [:] { let cur = ft.sportTo(t)?.s("name") ?? ""; same("\(k).like.\(t)", v, .arr(ft.sportLike(t, cur).map { x -> JSON in [x["name"], .str("\(ft.sportKcal(x.d("met"), 30)) 千卡")] })) }
+            same("\(k).add", w["add"], .arr(ft.addSports().map { x -> JSON in [.str(x.name), .str(x.cat), nm(x.to), .str(x.ico), .bool(x.sets)] }))
+            same("\(k).push", w["push"], .str(ft.pushAllPlan().text))
         }
     }
 
@@ -153,6 +174,28 @@ final class MergeTests: XCTestCase {
         ft.queueRcjLog("m3")
         try await until("没网") { n == 3 && !ft.rcjFlushing }
         XCTAssertEqual(ft.rcjQueue, ["m3"]); XCTAssertEqual(ft.kv.get(Key.rcjQueue)?.arr?.count, 1)
+    }
+
+    /// 2.36 跑步也写；这次换一档 / 这次不写只改这一条；设置里换了，今天的跟着改；添加运动一次配好
+    func testSportQueue() async throws {
+        var got: [JSON] = []
+        let ft = try server { b in got.append(b); return ["written": 1] }
+        func edit(_ to: JSON?) throws { var d = try XCTUnwrap(ft.openDraft(.edit, ft.workouts.first { $0.s("id") == "r1" })); d.to = to; ft.saveDraft(d) }
+        func sent(_ n: Int) async throws { try await until("第 \(n) 次") { got.count >= n && !ft.rcjFlushing && ft.rcjQueue.isEmpty } }
+        try edit(["name": "跑步(10km/h)", "met": 9.8, "cat": "有氧"]); try await sent(1)
+        XCTAssertEqual(got[0].s("id"), "sport:run:2025-12-05"); XCTAssertEqual(got[0].a("items").map { [$0.s("name"), "\(Int($0.d("min")))"] }, [["跑步(10km/h)", "25"]])
+        XCTAssertEqual(ft.workouts.first { $0.s("id") == "r1" }?["rcjTo"].s("name"), "跑步(10km/h)")
+        try edit(.some(.null)); try await sent(2)
+        XCTAssertEqual(got[1], ["id": "sport:run:2025-12-05", "date": "2025-12-05", "deleted": true])
+        XCTAssertEqual(ft.workouts.first { $0.s("id") == "r1" }?.obj?["rcjTo"], .some(.null), "「这次不写」要存下来")
+        XCTAssertEqual(ft.openDraft(.edit, ft.workouts.first { $0.s("id") == "r1" })?.to, .some(.null))
+        try edit(nil); try await sent(3)
+        XCTAssertEqual(got[2].a("items").first?.s("name"), "慢跑"); XCTAssertNil(ft.workouts.first { $0.s("id") == "r1" }?.obj?["rcjTo"])
+        ft.setSportTo("stairs", nil); try await sent(4)
+        XCTAssertEqual(got[3], ["id": "climb:2025-12-06", "date": "2025-12-06", "deleted": true], "设置里改成不写：今天的拿掉")
+        let x = try XCTUnwrap(ft.addSports().first { $0.name == "跳绳" }); ft.addSport(x)
+        let id = try XCTUnwrap(ft.settings.a("types").last?.str); XCTAssertEqual(ft.typeMode(id), "sets"); XCTAssertEqual(ft.typeById[id]?.ico, "🪢")
+        XCTAssertFalse(ft.addSports().contains { $0.name == "跳绳" }, "加过的不再列")
     }
 
     /// 爬楼梯：练完、改到别的天、删掉，都重写那天的一条

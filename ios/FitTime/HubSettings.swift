@@ -166,16 +166,21 @@ extension Hub {
             ns.append(NUI.row("", "", seg))
             if parts.count > 1 { ns.append(NUI.line(Array(parts.dropFirst()))) }
         }
-        ns.append(NUI.btnRow(ui.btn("t.add", "＋ 添加运动") { [self] in openTypeDialog(nil) }))
+        ns.append(NUI.btnRow(ui.btn("t.add", "＋ 添加运动") { [self] in openAddSport() }))
         return ns
     }
 
-    func openTypeDialog(_ id: String?) {
+    func openTypeDialog(_ id: String?, name0: String = "") {
         let t = id.flatMap { i in s.a("customTypes").first { $0.s("id") == i } }
-        var name = t?.s("name") ?? "", ico = t?.s("ico").nilIfEmpty ?? Self.TYPE_ICONS[0], mode = t == nil || t!["sets"].bool != false ? "sets" : "cont"
+        var name = t?.s("name") ?? name0, ico = t?.s("ico").nilIfEmpty ?? Self.TYPE_ICONS[0], mode = t == nil || t!["sets"].bool != false ? "sets" : "cont"
         let did = "typeDialog"
         open(did) { [self] in
             var ns: [MNode] = [NUI.row("名字", "", ui.txt("td.name", name, ph: "比如：跳绳", maxLen: 12, input: { name = $0 }) { name = $0 })]
+            // 2.36 告诉你日常记会写成什么（收起键盘时更新：打字时刷新列表会把输入框重建、键盘收起）
+            if ft.rcjWriting(), !name.trimmingCharacters(in: .whitespaces).isEmpty {
+                let own = t.map { ft.sportMap.keys.contains($0.s("id")) } ?? false, to = own ? ft.sportTo(t!.s("id")) : ft.guessCardio(name)
+                ns.append(NUI.p(to != nil ? "练完写进日常记的「\(to!.s("name"))」，自动配好了" : own ? "不写进日常记（在「连接日常记」里改）" : "日常记里没找到像的：第一次练完时选一个，以后都用它", "m"))
+            }
             ns.append(NUI.h("图标"))
             ns.append(NUI.row("", "", ui.seg("td.ico", Self.TYPE_ICONS.map { ($0, $0) }, ico, chips: true) { ico = $0 }))
             ns.append(NUI.h("记法"))
@@ -206,7 +211,8 @@ extension Hub {
                     ft.settings["types"] = .arr((s.a("types").isEmpty ? [.str("strength")] : s.a("types")) + [.str(nid)])
                 }
                 ft.settings["customTypes"] = .arr(list); ft.saveSettings(); ft.applyCustomTypes(); close(did)
-                toast(t != nil ? "已保存「\(nm)」" : "已添加「\(nm)」，在计时页就能选")
+                let to = ft.rcjWriting() ? ft.guessCardio(nm) : nil
+                toast(t != nil ? "已保存「\(nm)」" : to != nil ? "已添加「\(nm)」，练完写进日常记的「\(to!.s("name"))」" : "已添加「\(nm)」，在计时页就能选")
             }]))
             return dialog(did, t != nil ? "编辑运动" : "添加运动", ns)
         }
@@ -537,24 +543,25 @@ extension Hub {
         ns.append(NUI.p(P?.obj != nil ? "训练计划：\(P!.s("name"))（\(Self.RCJ_MODE[P!.s("mode")] ?? "")，\(P!.a("days").count) 天一个循环）" + (today.isEmpty ? "" : " · \(today)") : "日常记里还没有设置训练计划"))
         ns.append(NUI.p(wt?.obj != nil ? "体重：\(Fmt.n(wt!.d("kg"))) kg" + (wt!.s("date").isEmpty ? "（档案里的体重）" : "（\(wt!.s("date")) 记录）") : "日常记里还没有体重记录"))
         if let f = ft.rcjPlan?.n("fetchedAt") { ns.append(NUI.p("同步于 \(Fmt.md(f)) \(Fmt.hm(f))", "m")) }
-        ns.append(NUI.row("保存力量训练、爬楼梯后写入日常记", "力量写动作、每组重量和次数，并把当天计划标记为已练；爬楼梯写分钟数；之后在 FitTime 里修改或删除，日常记也跟着改",
+        ns.append(NUI.row("练完自动写进日常记", "之后在 FitTime 里修改或删除，日常记也跟着改",
                           ui.tog("r.wb", st["writeBack"].bool != false) { [self] v in
             Task {
-                do { let r = try await ft.rcjApi("POST", "/options", ["writeBack": .bool(v)]); ft.rcjState?["writeBack"] = r["writeBack"]; toast(r.b("writeBack") ? "保存训练后会写入日常记" : "已关闭写入日常记") }
+                do { let r = try await ft.rcjApi("POST", "/options", ["writeBack": .bool(v)]); ft.rcjState?["writeBack"] = r["writeBack"]; toast(r.b("writeBack") ? "以后练完会写进日常记" : "已关闭写入日常记") }
                 catch { toast("设置失败：\((error as? APIError)?.message ?? "连不上服务器")") }
                 refresh()
             }
         }))
+        if st["writeBack"].bool != false { ns += sportNodes() }
         if ft.rcjAskN > 0 { ns.append(NUI.btnRow(ui.btn("r.same", "有 \(ft.rcjAskN) 个同名动作等你选", st: "p") { [self] in Task { await askSame() } })) } // 2.35
         ns.append(NUI.btnRow(ui.btn("r.refresh", "立即同步计划和体重") { [self] in rcjRefresh() }))
-        ns.append(NUI.btnRow(ui.btn("r.pushall", "把以前的力量训练写入日常记") { [self] in
+        ns.append(NUI.btnRow(ui.btn("r.pushall", "把以前的训练写入日常记") { [self] in
             Task {
-                let list = ft.workouts.filter { ft.rcjLoggable($0) }
-                if list.isEmpty { toast("还没有带动作记录的力量训练"); return }
-                if ft.rcjState?["writeBack"].bool == false { toast("请先打开「保存力量训练、爬楼梯后写入日常记」"); return }
-                guard await ask("把 \(list.count) 次力量训练写入日常记？", text: "已经写过的会按 FitTime 里的最新内容更新，不会重复。", ok: "写入") != nil else { return }
-                for w in list { ft.queueRcjLog(w.s("id")) }
-                toast("正在写入 \(list.count) 次训练…")
+                if ft.rcjState?["writeBack"].bool == false { toast("请先打开「练完自动写进日常记」"); return }
+                let p = ft.pushAllPlan()
+                if p.ids.isEmpty { toast(p.no.isEmpty ? "还没有可以写的训练" : "\(p.no.joined(separator: "、"))还没选写成什么"); return }
+                guard await ask("把以前的训练写入日常记？", text: p.text, ok: "写入") != nil else { return }
+                for id in p.ids where !ft.rcjQueue.contains(id) { ft.rcjQueue.append(id) }
+                ft.saveRcjQueue(); toast("正在写入…")
                 _ = await ft.flushRcjQueue()
             }
         }))
@@ -571,6 +578,83 @@ extension Hub {
             }
         }))
         return ns
+    }
+
+    // MARK: 2.36 每种运动写成日常记的哪个动作
+
+    /// 平时只占一行，点一下在原地展开
+    private func sportNodes() -> [MNode] {
+        let on = form["r.sports"] == "1", r = ft.sportRows()
+        var ns = [NUI.item("每种运动写成什么 \(on ? "⌃" : "⌄")", r.sum, ico: "under", tap: ui.btn("r.sports", "每种运动写成什么") { [self] in form["r.sports"] = on ? nil : "1"; refresh() })]
+        if !on { return ns }
+        ns.append(NUI.p(r.list.isEmpty ? "在 设置 › 运动类型 里打开别的运动，这里就能选。" : "点一行，选它在日常记里算哪个动作。力量不用选。", "m"))
+        for t in r.list {
+            let to = ft.sportTo(t.id), s = to?.s("name") ?? (!ft.sportUnset(t.id) ? "不写" : t.id == "other" ? "结束时选" : "去选")
+            ns.append(NUI.item(t.name, "\(s) ›", ico: t.ico, tap: ui.btn("r.sp.\(t.id)", t.name) { [self] in
+                openSportPick(t.id, ft.sportTo(t.id), title: "\(t.name)写成什么", why: "选和平时练的最像的。") { [self] v in
+                    ft.setSportTo(t.id, v)
+                    toast(v != nil ? "\(t.name)以后写成「\(v!.s("name"))」" : "\(t.name)以后不写进日常记")
+                }
+            }))
+        }
+        return ns
+    }
+    /// 选日常记的动作：先列「推荐」（现在选的 + 相近的），别的点分类或搜索。选了 nil = 不写
+    func openSportPick(_ type: String, _ cur: JSON?, title: String, why: String, _ done: @escaping (JSON?) -> Void) {
+        var q = "", cat = ""
+        let did = "sportPick", name = cur?.s("name") ?? ""
+        open(did) { [self] in
+            let search = ui.txt("sp.q", q, ph: "搜索，例如 骑行", input: { [self] in q = $0; refresh() }) { [self] in q = $0; refresh() }
+            let all = ft.cardioList(), key = FT.nameKey(q)
+            let row = { [self] (e: JSON) -> MNode in
+                let n = e.s("name")
+                return NUI.item(n, "\(Fmt.n(e.d("met"))) · \(ft.sportKcal(e.d("met"), 30)) 千卡", ico: n == name ? "radio-on" : "radio", tap: ui.btn("sp.e.\(n)", n) { [self] in close(did); done(FT.sportPick(e)); refresh() })
+            }
+            let none = NUI.item("不写进日常记", "", ico: cur == nil ? "radio-on" : "radio", tap: ui.btn("sp.none", "不写进日常记") { [self] in close(did); done(nil); refresh() })
+            var ns: [MNode] = []
+            if !key.isEmpty {
+                let hit = all.filter { FT.nameKey($0.s("name")).contains(key) }
+                if hit.isEmpty { ns.append(NUI.p("日常记里没有「\(q)」。可以先去日常记 设置 → 自定义运动 加一个（记录方式选“有氧”），再回来点「立即同步」", "m")) }
+                else { ns.append(NUI.h("强度 · 练 30 分钟约消耗")); ns += hit.map(row) }
+                return dialog(did, title, ns, search: search)
+            }
+            var cats: [String] = []; for e in all where !cats.contains(e.s("cat")) { cats.append(e.s("cat")) }
+            ns.append(NUI.p("\(why)消耗按\(ft.bodyWeight() > 0 ? "你的体重 \(Fmt.n(ft.bodyWeight())) kg" : " 70 kg（还没填体重）") 估算。", "m"))
+            ns.append(NUI.row("", "", ui.seg("sp.cat", [(id: "", t: "推荐")] + cats.map { (id: $0, t: $0 == "自定义" ? "自己加的" : $0) }, cat, chips: true) { [self] v in cat = v; refresh() }))
+            ns.append(NUI.h("强度 · 练 30 分钟约消耗"))
+            if cat.isEmpty {
+                let l = ft.sportLike(type, name)
+                if l.isEmpty { ns.append(NUI.p("没有名字像的：上面点分类找，或者搜索。", "m")) }
+                ns += l.map(row); ns.append(none)
+            } else { ns += all.filter { $0.s("cat") == cat }.map(row) }
+            return dialog(did, title, ns, search: search)
+        }
+    }
+    /// 添加运动：点一个就把名字、图标、记法、写成什么都配好；列表里没有的才自己写
+    func openAddSport() {
+        var q = "", cat = ""
+        let did = "addSport"
+        open(did) { [self] in
+            let search = ui.txt("as.q", q, ph: "搜索，例如 羽毛球", input: { [self] in q = $0; refresh() }) { [self] in q = $0; refresh() }
+            let all = ft.addSports(), key = FT.nameKey(q)
+            var cats: [String] = []; for x in all where x.cat != "常见" && !cats.contains(x.cat) { cats.append(x.cat) }
+            var ns: [MNode] = []
+            if key.isEmpty && !cats.isEmpty {
+                ns.append(NUI.row("", "", ui.seg("as.cat", [(id: "", t: "常见")] + cats.map { (id: $0, t: $0 == "自定义" ? "自己加的" : $0) }, cat, chips: true) { [self] v in cat = v; refresh() }))
+                ns.append(NUI.h())
+            }
+            let l = !key.isEmpty ? all.filter { FT.nameKey($0.name).contains(key) } : !cat.isEmpty ? all.filter { $0.cat == cat } : cats.isEmpty ? all : FT.SPORT_HOT.compactMap { n in all.first { $0.name == n } }
+            if l.isEmpty { ns.append(NUI.p(key.isEmpty ? "都加上了，可以自己写一个" : "没有「\(q)」，可以自己写一个", "m")) }
+            for x in l {
+                ns.append(NUI.item(x.name, "", ico: x.ico, tap: ui.btn("as.e.\(x.name)", x.name) { [self] in
+                    ft.addSport(x); close(did)
+                    toast("已添加「\(x.name)」\(x.to != nil && ft.rcjWriting() ? "，练完自动写进日常记" : "，在计时页就能选")")
+                    refreshTimer(); refresh()
+                }))
+            }
+            ns.append(NUI.btnRow(ui.btn("as.own", "＋ 自己写一个") { [self] in let n = String(q.trimmingCharacters(in: .whitespaces).prefix(12)); close(did); openTypeDialog(nil, name0: n) }))
+            return dialog(did, "添加运动", ns, search: search)
+        }
     }
 
     private func loadRcjProfiles() async {

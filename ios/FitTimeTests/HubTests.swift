@@ -11,7 +11,7 @@ final class HubTests: XCTestCase {
     private var root: RootController!
     private var win: UIWindow!
 
-    private func seed(active: Bool = false, rcj: Int? = nil, prog: Bool = false) throws {
+    private func seed(active: Bool = false, rcj: Int? = nil, prog: Bool = false, sport: Bool = false) throws {
         let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "core", withExtension: "json"))
         let f = try XCTUnwrap(JSON.parse(try Data(contentsOf: url)))
         for k in Key.all { ft.kv.remove(k) }
@@ -25,7 +25,7 @@ final class HubTests: XCTestCase {
             default: return j
             }
         }
-        for (k, v) in (prog ? f["pgo"]["ls"] : rcj.map { f.a("rcj")[$0]["ls"] } ?? f["ls"]).obj ?? [:] { ft.kv.set(k, mv(v)) }
+        for (k, v) in (sport ? f["sport"]["ls"] : prog ? f["pgo"]["ls"] : rcj.map { f.a("rcj")[$0]["ls"] } ?? f["ls"]).obj ?? [:] { ft.kv.set(k, mv(v)) }
         if active { ft.kv.set(Key.active, mv(f["active"])) }
         ft.reload()
         win?.isHidden = true // 上一个窗口先收掉：开着的窗口越多，云上截图越慢，偶尔会卡死
@@ -421,23 +421,30 @@ final class HubTests: XCTestCase {
         }
     }
 
-    func testSnapshots() throws {
+    // MARK: 截图（一个测试最多 5 分钟，云上一张约 3 秒：再加新的就另开一个 testSnapshots…，别都塞在一起）
+
+    private func snapDir() throws -> String {
         guard let dir = ProcessInfo.processInfo.environment["SNAP_DIR"], !dir.isEmpty else { throw XCTSkip("没设 SNAP_DIR") }
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-        func shot(_ name: String, _ v: AnyView, light: Bool = false) throws {
-            let w = UIWindow(frame: UIScreen.main.bounds)
-            w.overrideUserInterfaceStyle = light ? .light : .dark
-            w.rootViewController = UIHostingController(rootView: v)
-            w.makeKeyAndVisible()
-            RunLoop.main.run(until: Date().addingTimeInterval(0.8))
-            let img = UIGraphicsImageRenderer(bounds: w.bounds).image { _ in _ = w.drawHierarchy(in: w.bounds, afterScreenUpdates: true) }
-            try XCTUnwrap(img.pngData()).write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
-            w.isHidden = true
-        }
-        func sheet(_ name: String, _ id: String, light: Bool = false) throws {
-            _ = dialog(id)
-            try shot(name, AnyView(MirrorSheet(pages: root.pages, id: id, timer: root.model)), light: light)
-        }
+        return dir
+    }
+    private func shot(_ name: String, _ v: AnyView, light: Bool = false) throws {
+        let dir = try snapDir(), w = UIWindow(frame: UIScreen.main.bounds)
+        w.overrideUserInterfaceStyle = light ? .light : .dark
+        w.rootViewController = UIHostingController(rootView: v)
+        w.makeKeyAndVisible()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.8))
+        let img = UIGraphicsImageRenderer(bounds: w.bounds).image { _ in _ = w.drawHierarchy(in: w.bounds, afterScreenUpdates: true) }
+        try XCTUnwrap(img.pngData()).write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
+        w.isHidden = true
+    }
+    private func sheet(_ name: String, _ id: String, light: Bool = false) throws {
+        _ = dialog(id)
+        try shot(name, AnyView(MirrorSheet(pages: root.pages, id: id, timer: root.model)), light: light)
+    }
+
+    func testSnapshots() throws {
+        _ = try snapDir()
         try seed()
         try shot("60-设置", AnyView(SettingsView(pages: root.pages)))
         try shot("61-设置-浅色", AnyView(SettingsView(pages: root.pages)), light: true)
@@ -464,6 +471,11 @@ final class HubTests: XCTestCase {
         try seed()
         try shot("74-计时页-没开始", AnyView(TimerView(m: root.model)))
         try shot("75-计时页-浅色", AnyView(TimerView(m: root.model)), light: true)
+    }
+
+    func testSnapshotsPlans() throws {
+        _ = try snapDir()
+        try seed()
         // 2.32 按动作查记录、签名提示
         root.model.sign = Signing.note(Date().addingTimeInterval(86400), now: Date(), server: "http://host.example:1")
         for l in [false, true] {
@@ -490,6 +502,10 @@ final class HubTests: XCTestCase {
             try sheet("99-练法-动作\(s)", "itemDialog", light: l); hub.close("itemDialog")
             hub.openTplEditor(nil, name: "新计划", items: ft.getPlan()); try sheet("100-练法-编辑计划\(s)", "tplEditDialog", light: l); hub.close("tplEditDialog")
         }
+    }
+
+    func testSnapshotsRecords() throws {
+        _ = try snapDir()
         // 2.35 接着练并成一个记录、爬楼梯一天几次一行、设置里等着选的同名动作
         let real = ft.now; defer { ft.now = real }
         for l in [false, true] {
@@ -503,6 +519,46 @@ final class HubTests: XCTestCase {
             try shot("104-同名-设置\(s)", AnyView(NavigationStack { MirrorForm(nodes: root.pages.settings["rcj"] ?? [], act: { _, _, _ in }) }), light: l)
             ft.rcjState = nil
         }
+        // 2.36 每种运动写成什么（折叠 / 展开）、选动作、添加运动、记录里换一档
+        for l in [false, true] {
+            let s = l ? "-浅色" : ""
+            try seedSport()
+            func rcj() -> AnyView { AnyView(NavigationStack { MirrorForm(nodes: root.pages.settings["rcj"] ?? [], act: { _, _, _ in }) }) }
+            try shot("105-运动-设置折叠\(s)", rcj(), light: l)
+            tap(root.pages.settings["rcj"] ?? [], "每种运动写成什么"); try shot("106-运动-设置展开\(s)", rcj(), light: l)
+            tap(root.pages.settings["rcj"] ?? [], "骑行"); try sheet("107-运动-选动作\(s)", "sportPick", light: l); hub.close("sportPick")
+            hub.openAddSport(); try sheet("108-运动-添加\(s)", "addSport", light: l); hub.close("addSport")
+            hub.openTypeDialog(nil, name0: "晨跑"); try sheet("109-运动-自己写\(s)", "typeDialog", light: l); hub.close("typeDialog")
+            hub.openRecord(.edit, ft.workouts.first { $0.s("id") == "s1" }, view: true); try sheet("110-运动-详情\(s)", "editDialog", light: l)
+            tapIn("editDialog", "编辑"); try sheet("111-运动-编辑\(s)", "editDialog", light: l); hub.close("editDialog")
+            ft.rcjState = nil
+        }
+    }
+
+    private func seedSport() throws { try seed(sport: true); ft.rcjState = ["connected": true]; hub.form["r.sports"] = nil; hub.refreshNow() }
+
+    /// 2.36 设置里每种运动写成什么、添加运动从列表里点、记录里只改这一次
+    func testSports() throws {
+        try seedSport(); defer { ft.rcjState = nil; ft.rcjQueue = [] }
+        var rcj: [MNode] { hub.refreshNow(); return root.pages.settings["rcj"] ?? [] }
+        XCTAssertFalse(rcj.contains { $0.t == "骑行" }, "平时折叠")
+        tap(rcj, "每种运动写成什么"); XCTAssertEqual(rcj.first { $0.t == "骑行" }?.s, "骑行(19–22km/h) ›")
+        tap(rcj, "骑行")
+        let names = { (id: String) in self.all(self.dialog(id)?.nodes ?? []).filter { $0.0.k == "item" }.map { $0.0.t } }
+        XCTAssertEqual(names("sportPick"), ["骑行(19–22km/h)", "骑行(休闲 <16km/h)", "不写进日常记"], "推荐里只有像的")
+        tapOpt("sportPick", "游泳"); XCTAssertEqual(names("sportPick"), ["蛙泳", "自由泳"])
+        tapIn("sportPick", "自由泳"); XCTAssertNil(dialog("sportPick")); XCTAssertEqual(ft.sportTo("cycle")?.s("name"), "自由泳")
+        tap(rcj, "骑行"); tapIn("sportPick", "不写进日常记"); XCTAssertNil(ft.sportTo("cycle")); XCTAssertEqual(rcj.first { $0.t == "骑行" }?.s, "不写 ›")
+        tap(rcj, "每种运动写成什么"); XCTAssertFalse(rcj.contains { $0.t == "骑行" }, "再点一下收起")
+        // 添加运动：点一个就配好
+        hub.openAddSport(); tapIn("addSport", "羽毛球"); XCTAssertNil(dialog("addSport"))
+        let id = try XCTUnwrap(ft.settings.a("types").last?.str); XCTAssertEqual(ft.typeById[id]?.name, "羽毛球"); XCTAssertEqual(ft.sportTo(id)?.s("name"), "羽毛球")
+        hub.openTypeDialog(nil, name0: "晨跑"); XCTAssertTrue(dialog("typeDialog")?.nodes.contains { $0.t == "练完写进日常记的「慢跑」，自动配好了" } ?? false); hub.close("typeDialog")
+        // 记录：只改这一次
+        hub.openRecord(.edit, ft.workouts.first { $0.s("id") == "s1" }, view: true)
+        XCTAssertTrue(dialog("editDialog")?.nodes.contains { $0.t == "写成「慢跑」· 强度 7" } ?? false)
+        tapIn("editDialog", "编辑"); tapIn("editDialog", "慢跑 ›"); tapIn("sportPick", "跑步(10km/h)"); tapIn("editDialog", "保存")
+        XCTAssertEqual(ft.workouts.first { $0.s("id") == "s1" }?["rcjTo"].s("name"), "跑步(10km/h)"); XCTAssertEqual(ft.sportTo("run")?.s("name"), "慢跑", "默认不变")
     }
 
     /// 2.35 晚上 20:00 接着早上 07:30 的推练、今天爬了 3 次楼梯，正停在结束弹窗（时间写死在今天，几点跑都一样）

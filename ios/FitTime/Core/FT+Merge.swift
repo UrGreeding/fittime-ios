@@ -1,7 +1,7 @@
 import Foundation
 
-/// 2.35 同一天接着练同一个训练日算一个记录、爬楼梯按天写回日常记、日常记里有同名的动作问一次
-/// （照 web/app.js 1.37.1 / 1.37.2 的 mergeBase / partsOf / mergeInto / dayRows / climbPayload / askSame，coreparity 对拍）
+/// 2.35 同一天接着练同一个训练日算一个记录、日常记里有同名的动作问一次
+/// （照 web/app.js 1.37.1 / 1.37.2 的 mergeBase / partsOf / mergeInto / dayRows / askSame，coreparity 对拍）
 extension FT {
     // MARK: 接着练
 
@@ -82,27 +82,6 @@ extension FT {
                     let meta = [n > 0 ? "\(n) 组" : "", w.d("rpe") > 0 ? "RPE \(Fmt.n(w.d("rpe")))" : "", w.s("note")].filter { !$0.isEmpty }.joined(separator: " · ")
                     return ["id": w["id"], "t": .str("第 \(i + 1) 次　\(timeRange(w))"), "s": .str(meta), "d": .str(Fmt.clock(w.d("durationSec")))]
                 })]
-    }
-
-    // MARK: 爬楼梯写回日常记
-
-    /// 一天几趟合成一条（队列里是 climb:日期）
-    func queueClimb(_ ts: [Double]) { if rcjWriting() { for d in Set(ts.map { Fmt.dayKey($0) }).sorted() { queueRcjLog("climb:\(d)") } } }
-    /// 只算在爬的时间（组的用时），中间休息不算；那天没有了 = 删掉
-    func climbPayload(_ id: String) -> JSON {
-        let date = String(id.dropFirst(6))
-        var trips: [(at: Double, sec: Double)] = []
-        for w in visible.filter({ $0.s("type") == "stairs" && Fmt.dayKey($0.d("startedAt")) == date }).sorted(by: { $0.d("startedAt") < $1.d("startedAt") }) {
-            let l = w.a("sets").filter { $0.obj != nil && $0.d("d") > 0 }
-            if l.isEmpty { trips.append((w.d("startedAt"), w.d("durationSec"))) }
-            else { for x in l { trips.append((w.d("startedAt") + (x.d("t") - x.d("d")) * 1000, x.d("d"))) } }
-        }
-        if trips.isEmpty { return ["id": .str(id), "date": .str(date), "deleted": true] }
-        let min = max(1, Fmt.round(trips.reduce(0) { $0 + $1.sec } / 60))
-        let note = "FitTime \(trips.count) 趟：" + trips.map { "\(Fmt.hm($0.at)) \(Fmt.clock(Fmt.round($0.sec)))" }.joined(separator: "、")
-        var o: JSON = ["id": .str(id), "date": .str(date), "ask": true, "items": [["type": "c", "name": "爬楼梯", "min": .num(min), "note": .str(note)]]]
-        o["same"] = rcjSame[id]
-        return o
     }
 
     // MARK: 日常记里有同名的动作
