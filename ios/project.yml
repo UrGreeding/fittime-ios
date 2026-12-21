@@ -10,7 +10,7 @@ options:
     iOS: "16.2"
 settings:
   base:
-    MARKETING_VERSION: "2.36"
+    MARKETING_VERSION: "2.37"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"
 targets:
@@ -59,7 +59,7 @@ targets:
         NSLocalNetworkUsageDescription: 连接你自己的 FitTime 服务器
         NSSupportsLiveActivities: true
         # Apple 健康（2.11）：只写体能训练
-        NSHealthUpdateUsageDescription: 练完把这次训练（时间、时长、运动种类）写进「健康」的体能训练
+        NSHealthUpdateUsageDescription: 练完把这次训练（时间、时长、运动种类、做了哪些动作）写进「健康」的体能训练
         NSHealthShareUsageDescription: FitTime 不读你的健康数据，只写体能训练
         # 小组件 / 锁屏按钮打开 App：fittime://action/<动作>
         CFBundleURLTypes:

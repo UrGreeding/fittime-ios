@@ -1,4 +1,5 @@
 import XCTest
+import HealthKit
 @testable import FitTime
 
 final class NativeTests: XCTestCase {
@@ -177,7 +178,7 @@ final class NativeTests: XCTestCase {
         ]))
         XCTAssertEqual(l.map { $0.id }, ["a", "b"])
         XCTAssertEqual(HKItem.activity("strength"), .traditionalStrengthTraining)
-        XCTAssertEqual(HKItem.activity("stairs"), .stairClimbing)
+        XCTAssertEqual(HKItem.activity("stairs"), .stairs, "楼梯，不是踏步机")
         XCTAssertEqual(HKItem.activity("自己加的"), .other)
         // 打开时已经有 a（以前的），b 是之后练的：只自动写 b
         var p = HKPlan.diff(l, done: [:], old: ["a"], backfill: false)
@@ -194,6 +195,27 @@ final class NativeTests: XCTestCase {
         var l3 = l; l3[1].nm = "跑步 · 晨跑"
         p = HKPlan.diff(l3, done: ["a": l[0].sig, "b": l[1].sig], old: [], backfill: false)
         XCTAssertTrue(p.write.isEmpty && p.delete.isEmpty)
+    }
+
+    /// 2.37 写进「健康」：自己加的运动按名字对上苹果的种类、动作写进细则；以前写过的只重写不一样的
+    func testHealthKinds() throws {
+        let want: [(String, HKWorkoutActivityType?)] = [("打羽毛球", .badminton), ("篮球", .basketball), ("乒乓球", .tableTennis), ("跳 绳", .jumpRope), ("爬楼机", .stairClimbing), ("爬楼梯", .stairs), ("椭圆机", .elliptical), ("划船机", .rowing),
+            ("徒步", .hiking), ("动感单车课", .cycling), ("有氧操", .mixedCardio), ("尊巴", .cardioDance), ("搏击操", .kickboxing), ("拳击", .boxing), ("攀岩", .climbing), ("轮滑", .skatingSports), ("普拉提", .pilates), ("拉伸", .flexibility),
+            ("太极", .taiChi), ("泡沫轴放松", .cooldown), ("遛狗", .walking), ("晨跑", .running), ("战绳", nil), ("", nil)]
+        for (n, k) in want { XCTAssertEqual(HKItem.named(n), k, n) }
+        for m in FT.SPORT_MORE { XCTAssertNotNil(HKItem.named(m.n), "「添加运动」列表里的 \(m.n) 要对得上") }
+        func item(_ ty: String, kd: [String] = [], mv: [String] = []) -> HKItem { HKItem(id: "x", ty: ty, at: 1_700_000_000_000, sec: 600, nm: "推", n: 3, vol: 960, kd: kd, mv: mv) }
+        XCTAssertEqual(item("other", kd: ["小区健身", "羽毛球"]).kind, .badminton, "名字对不上，再按日常记里写成的动作")
+        XCTAssertEqual(item("ball").kind, .play); XCTAssertEqual(item("other", kd: ["战绳"]).kind, .other)
+        // 以前写过的：跑步不变，爬楼梯、有动作的、对上种类的重写一次
+        let old = { (ty: String) in "1700000000000|600|\(ty)" }
+        XCTAssertEqual(item("run").sig, old("run")); XCTAssertEqual(item("other", kd: ["战绳"]).sig, old("other"))
+        for x in [item("stairs"), item("strength", mv: ["杠铃卧推 60 kg × 8"]), item("other", kd: ["跳绳"])] { XCTAssertNotEqual(x.sig, old(x.ty)) }
+        XCTAssertNotEqual(item("strength", mv: ["杠铃卧推 60 kg × 8"]).sig, item("strength", mv: ["杠铃卧推 60 kg × 7"]).sig, "改了次数要重写")
+        XCTAssertEqual(HKItem.hash("杠铃卧推 60 kg × 8"), HKItem.hash("杠铃卧推 60 kg × 8"))
+        let m = item("strength", mv: ["杠铃卧推 60 kg × 8/8", "俯卧撑 自重 × 12"]).meta
+        XCTAssertEqual(m["动作 1"] as? String, "杠铃卧推 60 kg × 8/8"); XCTAssertEqual(m["动作 2"] as? String, "俯卧撑 自重 × 12"); XCTAssertEqual(m["FitTime 组数"] as? String, "3")
+        XCTAssertNotNil(item("strength", mv: Array(repeating: "x", count: 10)).meta["动作 01"], "十个以上补零，排起来不乱")
     }
 
     /// 2.26「开始」「做完了」：按现在的状态做；休息时说「做完了」先问，做组时说「开始」绝不会记

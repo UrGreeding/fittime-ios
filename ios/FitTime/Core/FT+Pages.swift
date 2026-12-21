@@ -103,8 +103,13 @@ extension FT {
     }
     func healthList() -> JSON {
         .arr(visible.filter { $0.d("startedAt") > 0 && $0.d("durationSec") > 0 }.map { w in
-            let ss = Self.setsOf(w)
-            return ["id": .str(w.s("id")), "ty": .str(typeById[w.s("type")] != nil && FT.builtinTypes.contains { $0.id == w.s("type") } ? w.s("type") : "other"),
+            let ss = Self.setsOf(w), t = w.s("type"), mine = !FT.builtinTypes.contains { $0.id == t }
+            // 自己加的运动、球类、其他：按名字，再按日常记里写成的动作找苹果的种类（没连日常记时「球类」不猜是哪种球）
+            var kd: [String] = mine ? [typeOf(t).name] : []
+            if mine || t == "ball" || t == "other", rcjWriting() || w["rcjTo"].obj != nil, let to = recTo(w) { kd.append(to.s("name")) }
+            var order: [String] = [], by: [String: [JSON]] = [:]
+            for x in ss { if by[x.s("ex")] == nil { order.append(x.s("ex")) }; by[x.s("ex"), default: []].append(x) }
+            return ["id": .str(w.s("id")), "kd": .arr(kd.map { .str($0) }), "mv": .arr(order.map { .str("\($0) \(setsLine(by[$0]!))") }), "ty": .str(typeById[w.s("type")] != nil && FT.builtinTypes.contains { $0.id == w.s("type") } ? w.s("type") : "other"),
                     "at": w["startedAt"], "sec": w["durationSec"],
                     "nm": .str(recTitle(w)),
                     "n": .num(Double(w.a("sets").count)), "vol": .num(volume(ss))]

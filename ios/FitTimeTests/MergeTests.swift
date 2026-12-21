@@ -1,4 +1,5 @@
 import XCTest
+import HealthKit
 @testable import FitTime
 
 /// 2.35 接着练并成一个记录、一天几次合成一行、爬楼梯按天写回、日常记里同名的动作问一次。
@@ -123,6 +124,20 @@ final class MergeTests: XCTestCase {
         XCTAssertTrue(ft.runAct("start"))
         XCTAssertEqual(ft.active?["split"].s("day"), "push")
         XCTAssertEqual(toasts, ["接着 01:30 那次练，算同一次训练 💪"])
+    }
+
+    /// 2.37 写进「健康」的内容：每个动作一句、自己加的运动带名字和日常记里写成的动作
+    func testHealthList() throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "core", withExtension: "json"))
+        let f = try XCTUnwrap(JSON.parse(try Data(contentsOf: url)))
+        func by(_ ft: FT) -> [String: HKItem] { Dictionary(uniqueKeysWithValues: (HKItem.list(ft.healthList().any) ?? []).map { ($0.id, $0) }) }
+        let a = by(make(f["merge"]["ls"], f.d("T")))
+        XCTAssertEqual(a["m3"]?.mv, ["引体向上 自重 × 8/7", "杠铃划船 50 kg × 10"]); XCTAssertEqual(a["k2"]?.mv, []); XCTAssertEqual(a["k2"]?.kind, .stairs)
+        let b = by(make(f["sport"]["ls"], f.d("T")))
+        XCTAssertEqual(b["t2"]?.kind, .jumpRope); XCTAssertEqual(b["t1"]?.kind, .paddleSports); XCTAssertEqual(b["t5"]?.kind, .paddleSports, "其他：看这次写成什么")
+        XCTAssertEqual(b["t7"]?.kind, .badminton, "球类：日常记里写成羽毛球"); XCTAssertEqual(b["t4"]?.kind, .other); XCTAssertEqual(b["s1"]?.kind, .running)
+        var ls = f["sport"]["ls"]; ls["ft_rcjplan"] = .null
+        XCTAssertEqual(by(make(ls, f.d("T")))["t7"]?.kind, .play, "没连日常记：不猜是哪种球")
     }
 
     // MARK: 写回日常记的队列（假的服务器）

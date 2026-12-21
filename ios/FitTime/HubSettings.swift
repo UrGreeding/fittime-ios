@@ -250,7 +250,7 @@ extension Hub {
     private func healthNodes() -> [MNode] {
         let on = s.b("health"), st = on ? (Self.HK_ST[hk.st] ?? "") : ""
         let hint = on && !st.isEmpty ? [st, hk.last.isEmpty ? "" : "上次写入：\(hk.last)"].filter { !$0.isEmpty }.joined(separator: " · ")
-            : "打开时系统会问一次要不要允许。只写体能训练（时间、时长、运动种类），不读你的健康数据，也不写卡路里"
+            : "打开时系统会问一次要不要允许。只写体能训练（时间、时长、运动种类；做了哪些动作写在那条记录的细则里），不读你的健康数据，也不写卡路里"
         return [NUI.h("Apple 健康"),
                 NUI.row("练完写进「健康」", hint, ui.tog("h.on", on) { [self] v in
                     setS("health", .bool(v)); if v { hk.st = "wait" }
