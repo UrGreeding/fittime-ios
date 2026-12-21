@@ -188,6 +188,33 @@ final class CoreParityTests: XCTestCase {
         XCTAssert(diffs.isEmpty, "和网页不一样的 \(diffs.count) 处： " + diffs.prefix(80).joined(separator: " ¦ "))
     }
 
+    /// 2.34 自己排的计划里设的练法：今天的目标、写法、休息、做满以后那行、默认重量次数、加重建议；编辑窗的阶梯、起始重量（网页 1.37.0 的答案）
+    func testProgGoals() throws {
+        let f = try fixture(), c = f["pgo"], w = c["want"], p = w["pgo"]
+        diffs = []
+        let ft = make(c, active: false, T: f.d("T"))
+        check("pgo", ft, w)
+        cmp("pgo.items", p["items"], .arr(ft.getPlan().map { it -> JSON in
+            let g = ft.localGoal(it), d = ft.setDefaults(it.ex, fresh: true)
+            let gj: JSON = g.map { ["hi": JSON($0.hi), "r": .num($0.r), "why": .str($0.why), "up": .bool($0.up), "kg": JSON($0.kg), "rest": JSON($0.rest)] } ?? .null
+            return ["ex": .str(it.ex), "goal": gj, "row": .str(ft.itemTarget(it, ft.goalOf(it.ex))), "rest": JSON(ft.itemRest(it)), "then": .str(ft.progThen(it)),
+                    "def": ["w": .num(d.w), "r": .num(d.r)], "prog": prog(ft.progression(it.ex, mode: "plan"))]
+        }))
+        let drafts: [(String, String, Int, Int, Double, Int, Int, Int, Double)] = [("杠铃卧推", "range", 8, 12, 60, 0, 0, 0, 2.5), ("引体向上", "range", 6, 10, 0, 0, 0, 0, 2.5),
+            ("哑铃推举", "same", 8, 8, 20, 60, 5, 30, 1), ("哑铃推举", "same", 8, 8, 20, 40, 5, 30, 1), ("杠铃深蹲", "same", 5, 5, 100, 180, 0, 30, 2.5), ("杠铃深蹲", "same", 5, 5, 0, 0, 0, 30, 2.5)]
+        cmp("pgo.ladder", p["ladder"], .arr(drafts.map { d in .arr(ft.progLadder(ex: d.0, k: d.1, reps: d.2, hi: d.3, w: d.4, rest: d.5, dec: d.6, min: d.7, inc: d.8).map {
+            switch $0 { case .arrow(let a): return .str(a); case .box(let a, let b, let on): return .arr([.str(a), .str(b), .bool(on)]) }
+        }) }))
+        cmp("pgo.start", p["start"], .arr([("杠铃卧推", 3, 8, false), ("杠铃卧推", 8, 8, true), ("杠铃卧推", 2, 8, false), ("杠铃深蹲", 5, 5, false), ("引体向上", 3, 8, false), ("新动作", 3, 8, false)]
+            .map { .num(ft.startKg($0.0, $0.1, $0.2, light: $0.3)) }))
+        // 保存计划时不认得的字段原样留着
+        let raw: JSON = ["ex": "杠铃卧推", "sets": 3, "reps": 8, "prog": ["k": "range", "from": "2025-11-01", "hi": 10, "inc": 2.5], "future": ["x": 1]]
+        XCTAssertEqual(PItem(raw).json, raw)
+        XCTAssertTrue(PItem(["ex": "哑铃弯举", "sets": 3, "reps": 12]).prog == Optional<JSON>.none, "没设练法就是没有，不是空值")
+        Fmt.tz = .current
+        XCTAssert(diffs.isEmpty, "和网页不一样的 \(diffs.count) 处： " + diffs.prefix(80).joined(separator: " ¦ "))
+    }
+
     func testBusy() throws {
         let f = try fixture()
         diffs = []

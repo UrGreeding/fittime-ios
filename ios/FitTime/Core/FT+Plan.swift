@@ -1,7 +1,8 @@
 import Foundation
 
 /// 日常记算好的今天的目标：次数上限、这次建议几次、为什么、是不是加了
-struct RcjGoal: Equatable { var hi: Int, r: Double, why: String, up: Bool }
+/// 今天的目标：日常记算好的（只有 hi / r / why / up），或者 2.34 起自己排的计划里设了练法、这边算的（还有 kg / rest）
+struct RcjGoal: Equatable { var hi: Int, r: Double, why: String, up: Bool; var kg: Double? = nil, rest: Int? = nil }
 
 /// 选计划、训练日、今天已做的组、日常记计划映射（照 web/app.js 的 getPlan / suggestedDayId / applyRcjPlan / rcjSuggest…）
 extension FT {
@@ -25,10 +26,9 @@ extension FT {
     }
     /// 2.33 日常记的渐进练法（8×8、次数区间）今天的目标：只有照日常记的计划练才有；在 FitTime 改过的、我存的计划没有（照 web goalOf）
     func goalOf(_ ex: String, _ key: String? = nil) -> RcjGoal? {
-        if key == nil && curTpl() != nil { return nil }
-        let k = key ?? planKey()
-        guard k.hasPrefix("rcj:"), customPlan(k) == nil else { return nil }
-        return rcjGoals[String(k.dropFirst(4))]?[ex]
+        let k = key ?? (curTpl() != nil ? "" : planKey())
+        if k.hasPrefix("rcj:"), customPlan(k) == nil, let g = rcjGoals[String(k.dropFirst(4))]?[ex] { return g }
+        return localGoal((k.isEmpty ? getPlan() : getPlan(k)).first { $0.ex == ex }) // 2.34：自己排的计划里设了练法的
     }
     /// "周期 id:训练日 id" → 我的周期里的那一天（周期下标、天下标）
     func cycleDay(_ key: String) -> (ci: Int, di: Int)? {

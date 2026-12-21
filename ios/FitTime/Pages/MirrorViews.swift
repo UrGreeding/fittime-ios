@@ -113,15 +113,17 @@ struct MirrorItem: View {
     private var row: some View {
         HStack(spacing: 10) {
             // 2.20 单选（radio / radio-on / radio-dis）：选中的圆圈填满、名字蓝色粗体；ico = none 不放图标，别的字（emoji）照写
-            if n.ico == "none" { EmptyView() }
+            if n.ico == "none" || n.ico == "under" { EmptyView() }
             else if !["", "done", "cur", "radio", "radio-on", "radio-dis"].contains(n.ico) { Text(n.ico).font(.title3) }
             else { Image(systemName: n.ico == "done" ? "checkmark.circle.fill" : n.ico == "cur" ? "play.circle.fill" : n.ico == "radio-on" ? "largecircle.fill.circle" : "circle")
                 .foregroundStyle(n.ico == "done" ? Color(.systemGreen) : n.ico == "cur" ? Color(.systemBlue) : n.ico == "radio-on" ? Color.accentColor : Color(.systemGray3))
                 .font(n.ico.hasPrefix("radio") ? .title3 : .body) }
+            if n.ico == "under" { under } else { // 2.34 编辑计划：说明写在名字下面，字完整（以前放右边被截成「…」）
             Text(n.t).fontWeight(n.ico == "cur" || n.ico == "radio-on" ? .semibold : .regular).lineLimit(2)
                 .foregroundStyle(n.ico == "radio-on" ? Color.accentColor : n.ico == "radio-dis" ? Color.secondary : Color.primary)
             Spacer(minLength: 6)
             if !n.s.isEmpty { Text(n.s).font(.subheadline).foregroundStyle(.secondary).monospacedDigit().lineLimit(1) }
+            }
             ForEach(n.parts) { p in
                 Button { act(p.r, "click", nil) } label: {
                     Text(p.t).monospacedDigit().padding(.horizontal, 8).frame(minWidth: 34)
@@ -131,6 +133,17 @@ struct MirrorItem: View {
             }
         }
         .contentShape(Rectangle())
+    }
+    /// 名字下面一行一行写说明；第二行（练法）用蓝字
+    private var under: some View {
+        let ls = n.s.components(separatedBy: "\n")
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(n.t)
+            ForEach(ls.indices, id: \.self) { i in
+                Text(ls[i]).font(.footnote).monospacedDigit().foregroundStyle(i == 0 ? Color.secondary : Color.accentColor).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

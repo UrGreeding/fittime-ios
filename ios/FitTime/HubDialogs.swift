@@ -307,19 +307,42 @@ extension Hub {
         if (it.w ?? 0) <= 0 { it.w = nil }
         if (it.rest ?? 0) <= 0 { it.rest = nil }
         if (it.next ?? 0) <= 0 { it.next = nil }
-        let origW = it.w ?? 0, it0 = it
+        // 2.34 练法（照网页 1.37.0）：固定 / 次数区间 / 多组同重；窗里显示练到的重量和休息，不是当初填的
+        let p0 = item.prog, g0 = ft.localGoal(item), progOk = !ft.isTimed(item.ex) && only == nil
+        var k = p0 != nil && !ft.isTimed(item.ex) ? p0!.s("k") : "fix", hi = Int(p0?.n("hi") ?? Double(item.reps + 4)), dec = Int(p0?.n("dec") ?? 5)
+        var mn = Int(p0?.n("min") ?? 30), inc = p0?.n("inc") ?? ft.increment(item.ex), more = false
+        if !["fix", "same", "range"].contains(k) { k = "fix" }
+        if let w = g0?.kg, w > 0 { it.w = w }
+        if let r = g0?.rest, r > 0 { it.rest = r }
+        it.prog = Optional<JSON>.none
+        let origW = it.w ?? 0, it0 = it, snap0 = (k, hi, dec, mn, inc)
+        let same0 = { it == it0 && k == snap0.0 && hi == snap0.1 && dec == snap0.2 && mn == snap0.3 && inc == snap0.4 }
         let did = "itemDialog"
         let saveItem = { [self] in
-            let nw = (it.w ?? 0) != origW ? (it.w ?? 0) : nil
-            close(did); onSave(it, nw)
+            if same0() && !isNew { close(did); onSave(item, nil); return } // 没改：原样留着（练到哪了不从今天重新算）
+            var out = it
+            if progOk && k == "range" {
+                if hi <= out.reps { toast("最多次数要比最少次数大"); return }
+                out.prog = ["k": "range", "from": .str(Fmt.dayKey(ft.now())), "hi": JSON(hi), "inc": .num(inc)]
+            } else if progOk && k == "same" {
+                out.prog = ["k": "same", "from": .str(Fmt.dayKey(ft.now())), "dec": JSON(dec), "min": JSON(mn), "inc": .num(inc)]
+                if out.rest == nil { out.rest = 60 }
+            } else if only != nil { out.prog = item.prog } // 只改换动作休息：练法原样
+            let nw = (out.w ?? 0) != origW ? (out.w ?? 0) : nil
+            close(did); onSave(out, nw)
+        }
+        let usePreset = { [self] (name: String) in
+            guard let x = FT.PROG_SAME.first(where: { $0.name == name }) else { return }
+            it.sets = x.sets; it.reps = x.reps; it.rest = x.rest; dec = x.dec; mn = x.min
+            let w = ft.startKg(it.ex, x.sets, x.reps, light: name != "5×5"); if w > 0 { it.w = w }
         }
         open(did) { [self] in
-            let st = ft.isTimed(it.ex), inc = ft.increment(it.ex), sug = ft.suggestRest(it.ex, it.reps), bw = ft.isBW(it.ex)
+            let st = ft.isTimed(it.ex), inc0 = ft.increment(it.ex), sug = ft.suggestRest(it.ex, it.reps), bw = ft.isBW(it.ex)
             let ref = [ft.exStats(it.ex).last.map { ft.loadW($0) } ?? 0, ft.progression(it.ex)?.w ?? 0].filter { $0 > 0 }
             let base = it.w ?? ref.first ?? 0
             let autoW = ft.settings.s("fillMode") == "plan" ? ref.first ?? 0 : (ft.progression(it.ex)?.w ?? ref.first ?? 0)
             let r2 = { (x: Double) in (x * 100).rounded() / 100 }
-            let ws: [Double] = base > 0 ? Array(Set((ref + [base - 2 * inc, base - inc, base, base + inc, base + 2 * inc]).filter { $0 > 0 }.map(r2))).sorted()
+            let ws: [Double] = base > 0 ? Array(Set((ref + [base - 2 * inc0, base - inc0, base, base + inc0, base + 2 * inc0]).filter { $0 > 0 }.map(r2))).sorted()
                 : (bw ? [5, 10, 15, 20] : [5, 10, 15, 20, 30, 40, 50, 60])
             var ns: [MNode] = []
             @MainActor func group(_ k: String, _ label: String, _ unit: String, _ v: Double?, ph: String, lo: Double, hi: Double, dec: Bool = false, chips: [(Double, String)], hint: String, set: @escaping (Double?) -> Void) {
@@ -327,10 +350,39 @@ extension Hub {
                 let cur = v ?? 0
                 ns.append(NUI.row("", "", ui.seg("i.\(k).c", chips.map { (id: JSON.fmt($0.0), t: $0.1) }, JSON.fmt(cur), chips: true) { s in set(Double(s).flatMap { $0 > 0 ? $0 : nil }) }))
             }
+            if progOk {
+                ns.append(NUI.row("练法", "", ui.seg("i.kind", FT.PROG_KINDS.map { (id: $0.0, t: $0.1) }, k) { [self] v in
+                    guard v != k else { return }
+                    k = v
+                    if k == "same" { usePreset("8×8") }
+                    else if k == "range" {
+                        if it.sets > 5 { it.sets = 3 }
+                        if it.reps < 5 || it.reps > 20 { it.reps = 8 }
+                        hi = it.reps + 4
+                        if (it.w ?? 0) <= 0 { let w = ft.startKg(it.ex, it.sets, it.reps); it.w = w > 0 ? w : nil }
+                    }
+                    refresh()
+                }))
+                if k == "same" {
+                    let cur = FT.PROG_SAME.first { $0.sets == it.sets && $0.reps == it.reps }?.name ?? ""
+                    ns.append(NUI.row("常用组合", "", ui.seg("i.preset", FT.PROG_SAME.map { (id: $0.name, t: $0.name) }, cur, chips: true) { [self] v in usePreset(v); refresh() }))
+                }
+                if k == "fix" { ns.append(NUI.p("每次都照这里的组数、次数练；加不加量看设置里的「没设练法的动作怎么加量」", "m")) }
+                else {
+                    let lad = ft.progLadder(ex: it.ex, k: k, reps: it.reps, hi: hi, w: it.w ?? 0, rest: it.rest ?? 0, dec: dec, min: mn, inc: inc).map { s -> String in
+                        switch s { case .arrow(let a): return a; case .box(let a, let b, _): return "\(a) \(b)" }
+                    }
+                    ns.append(NUI.p("接下来会这样：" + lad.joined(separator: " "), "m"))
+                }
+            }
             if only == nil {
                 group("sets", "组数", "组", Double(it.sets), ph: "", lo: 1, hi: 20, chips: [1, 2, 3, 4, 5, 6, 8, 10].map { (Double($0), "\($0)") }, hint: "") { v in if let v = v, v >= 1 { it.sets = Int(v.rounded()) } }
-                group("reps", st ? "每组秒数" : "每组次数", st ? "秒" : "次", Double(it.reps), ph: "", lo: 1, hi: 999,
+                group("reps", st ? "每组秒数" : k == "range" && progOk ? "每组最少次数" : "每组次数", st ? "秒" : "次", Double(it.reps), ph: "", lo: 1, hi: 999,
                       chips: (st ? [10, 15, 20, 30, 45, 60, 90, 120, 180] : [1, 3, 5, 6, 8, 10, 12, 15, 20, 25, 30]).map { (Double($0), "\($0)") }, hint: "") { v in if let v = v, v >= 1 { it.reps = Int(v.rounded()) } }
+                if progOk && k == "range" {
+                    group("hi", "最多次数", "次", Double(hi), ph: "", lo: 1, hi: 100, chips: [8, 10, 12, 15, 20].map { (Double($0), "\($0)") },
+                          hint: "每组都做到这么多次，下次加重量、从最少次数重新练起") { v in if let v = v, v >= 1 { hi = Int(v.rounded()) } }
+                }
                 group("w", bw ? "默认负重" : "默认重量", "kg", it.w, ph: autoW > 0 ? Fmt.n(r2(autoW)) : bw ? "自重" : "不设", lo: 0, hi: 999, dec: true,
                       chips: [(0, bw ? "自重" : "不设")] + ws.map { ($0, Fmt.n($0)) },
                       hint: bw ? "自重动作不填就是自重，加负重（负重背心、腰挂片）才填" : "设了就一定按这个重量填（加重建议只提示，点「用这个」才用）；不设就按加重建议 / 上次的重量" + (autoW > 0 ? "（灰色的 \(Fmt.n(r2(autoW))) kg）" : "")) { v in it.w = (v ?? 0) > 0 ? r2(v!) : nil }
@@ -340,6 +392,16 @@ extension Hub {
             group("next", only != nil ? "休息" : "换动作休息", "秒", it.next.map(Double.init), ph: "\(ft.itemRest(it))", lo: 0, hi: 900,
                   chips: [(0, "同组间")] + [60, 90, 120, 150, 180, 240, 300].map { (Double($0), Fmt.rest($0)) },
                   hint: only != nil ? "拆装哑铃、搬器械要久一点就设长些；不设就和组间休息一样（灰色的数字）" : "最后一组做完、换下一个动作前休息多久（拆装哑铃、搬器械）；不设就和组间休息一样（灰色的数字）") { v in it.next = (v ?? 0) > 0 ? max(10, Int(v!.rounded())) : nil }
+            if progOk && k != "fix" { // 做满以后：平时收着
+                ns.append(NUI.btnRow(ui.btn("i.more", "做满以后：\(FT.progMoreText(k: k, dec: dec, min: mn, inc: inc)) \(more ? "⌃" : "›")", st: "l") { [self] in more.toggle(); refresh() }))
+                if more {
+                    if k == "same" {
+                        group("dec", "每次减休息", "秒", Double(dec), ph: "0", lo: 0, hi: 60, chips: [0, 5, 10, 15].map { (Double($0), "\($0)") }, hint: "") { v in dec = Int((v ?? 0).rounded()) }
+                        group("min", "减到", "秒", Double(mn), ph: "", lo: 10, hi: 600, chips: [30, 45, 60, 90].map { (Double($0), "\($0)") }, hint: "") { v in if let v = v { mn = Int(v.rounded()) } }
+                    }
+                    group("inc", "每次加重", "kg", inc, ph: "", lo: 0.25, hi: 50, dec: true, chips: [1, 2, 2.5, 5].map { ($0, Fmt.n($0)) }, hint: "") { v in if let v = v { inc = r2(v) } }
+                }
+            }
             let pn = ft.partnerN()
             ns.append(NUI.p(only != nil ? "做完最后一组，休息 \(Fmt.rest(ft.gapSec(it))) 再换下一个动作" + (pn > 1 ? "（\(pn) 人轮流至少 \(Fmt.rest(ft.partnerWait(it)))）" : "")
                             : "这个动作预计 \(Fmt.est(Double(ft.estSec([it]))))（每组约 \(ft.setWorkSec(it)) 秒 + 组间休息" + (pn > 1 ? "，\(pn) 人轮流至少等 \(Fmt.rest(ft.partnerWait(it)))" : "")
@@ -349,7 +411,7 @@ extension Hub {
             }
             return dialog(did, only != nil ? "「\(it.ex)」做完，换下一个前休息" : it.ex, ns,
                           left: ui.btn("i.cancel", "取消") { [self] in tryClose(did) }, right: ui.btn("i.save", isNew ? "加入计划" : "好", st: "p") { saveItem() }, // 2.21：只改编辑窗里的草稿，所以叫「好」
-                          dirty: { isNew || it != it0 }, save: saveItem)
+                          dirty: { isNew || !same0() }, save: saveItem)
         }
     }
 
@@ -590,14 +652,15 @@ extension Hub {
             ns.append(NUI.h("动作"))
             if list.isEmpty { ns.append(NUI.p("还没有动作，点下面「＋ 加动作」", "m")) }
             for (i, it) in list.enumerated() {
-                ns.append(NUI.item(it.ex, "\(ft.itemTarget(it)) · 休息 \(Fmt.rest(ft.itemRest(it)))\(it.rest == nil ? "（建议）" : "")",
-                                   ico: "none",
+                let then = ft.progThen(it) // 2.34 练法：做满以后怎么办
+                ns.append(NUI.item(it.ex, "\(ft.itemSum(it)) · 休息 \(Fmt.rest(ft.itemRest(it)))\(ft.planRest(it) > 0 ? "" : "（建议）")" + (then.isEmpty ? "" : "\n\(then)"),
+                                   ico: "under",
                                    tap: ui.btn("te.e.\(i)", it.ex) { [self] in
                                        openItemDialog(list[i], onSave: { [self] n, _ in list[i] = n; refresh() }, onDelete: { [self] in list.remove(at: i); refresh() }) },
                                    parts: [ui.btn("te.up.\(i)", "↑", dis: i == 0) { [self] in list.swapAt(i - 1, i); refresh() },
                                            ui.btn("te.del.\(i)", "删除", st: "d") { [self] in list.remove(at: i); refresh() }]))
             }
-            if !list.isEmpty { ns.append(NUI.p("点动作修改组数、次数、重量和组间休息 · \(ft.planEstText(list))", "m")) }
+            if !list.isEmpty { ns.append(NUI.p("点动作修改练法、组数、次数、重量和组间休息 · \(ft.planEstText(list))", "m")) }
             ns.append(NUI.btnRow(ui.btn("te.add", "＋ 加动作") { [self] in
                 openExSearch(title: "往计划里加动作", plan: list.map { $0.ex }) { [self] ex in
                     if list.contains(where: { $0.ex == ex }) { toast("计划里已经有这个动作"); return }
@@ -606,6 +669,24 @@ extension Hub {
                     refresh()
                 }
             }))
+            if list.contains(where: { !ft.isTimed($0.ex) }) { // 2.34 整个计划一次设练法（照网页 progAll）
+                ns.append(NUI.btnRow(ui.btn("te.prog", "练法…") { [self] in
+                    Task {
+                        guard let v = await ask("这个计划的动作都用哪种练法？", text: "计时的动作（平板支撑这类）不变。改完还能点开单个动作再调。",
+                                                choices: [("range", "次数区间（最多次数 = 现在的 + 4）"), ("same", "做满就加重（组数、次数不变）"), ("fix", "都改回固定")]) else { return }
+                        let from = JSON.str(Fmt.dayKey(ft.now()))
+                        list = list.map { it in
+                            if ft.isTimed(it.ex) { return it }
+                            var o = it
+                            o.prog = Optional<JSON>.none // 都改回固定
+                            if v == "range" { o.prog = ["k": "range", "from": from, "hi": JSON(min(100, it.reps + 4)), "inc": .num(ft.increment(it.ex))] }
+                            if v == "same" { o.prog = ["k": "same", "from": from, "dec": 0, "min": 30, "inc": .num(ft.increment(it.ex))] }
+                            return o
+                        }
+                        refresh(); toast("已改好 \(list.filter { !ft.isTimed($0.ex) }.count) 个动作，点「保存」才算")
+                    }
+                }))
+            }
             if let r = reset { // 只改草稿，点「保存」才算
                 ns.append(NUI.btnRow(ui.btn("te.reset", r.title, st: "l") { [self] in list = r.items; toast("已换回默认的动作，点「保存」才算"); refresh() }))
             }

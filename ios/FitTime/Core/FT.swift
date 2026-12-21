@@ -4,19 +4,28 @@ import Foundation
 struct PItem: Equatable {
     var ex: String, sets: Int, reps: Int
     var w: Double? = nil, rest: Int? = nil, next: Int? = nil, isStatic: Bool? = nil
-    init(ex: String, sets: Int, reps: Int, w: Double? = nil, rest: Int? = nil, next: Int? = nil, isStatic: Bool? = nil) {
-        self.ex = ex; self.sets = sets; self.reps = reps; self.w = w; self.rest = rest; self.next = next; self.isStatic = isStatic
+    /// 2.34 练法（日常记同一份格式）：{ k: same, from, dec, min, inc } / { k: range, from, hi, inc }；没设是 nil（固定）
+    var prog: JSON? = nil
+    /// 这版不认得的字段（以后的新版本、网页、日常记加的）：原样存回去，不弄丢
+    var extra: [String: JSON] = [:]
+    static let KNOWN: Set<String> = ["ex", "sets", "reps", "w", "rest", "next", "static", "prog"]
+    init(ex: String, sets: Int, reps: Int, w: Double? = nil, rest: Int? = nil, next: Int? = nil, isStatic: Bool? = nil, prog: JSON? = nil) {
+        self.ex = ex; self.sets = sets; self.reps = reps; self.w = w; self.rest = rest; self.next = next; self.isStatic = isStatic; self.prog = prog
     }
     init(_ j: JSON) {
         ex = j.s("ex"); sets = Int(j.d("sets")); reps = Int(j.d("reps"))
         w = j.n("w"); rest = j.n("rest").map { Int($0) }; next = j.n("next").map { Int($0) }; isStatic = j["static"].bool
+        if j["prog"].obj != nil { prog = j["prog"] } // 不写成 ? : nil：JSON 自己也认 nil，会变成「有、但是空值」
+        extra = (j.obj ?? [:]).filter { !Self.KNOWN.contains($0.key) }
     }
     var json: JSON {
-        var o: JSON = ["ex": .str(ex), "sets": JSON(sets), "reps": JSON(reps)]
+        var o: JSON = .obj(extra)
+        o["ex"] = .str(ex); o["sets"] = JSON(sets); o["reps"] = JSON(reps)
         if let w = w { o["w"] = .num(w) }
         if let r = rest { o["rest"] = JSON(r) }
         if let n = next { o["next"] = JSON(n) }
         if let s = isStatic { o["static"] = .bool(s) }
+        if let p = prog { o["prog"] = p }
         return o
     }
 }
@@ -112,6 +121,7 @@ final class FT: ObservableObject {
     var cycleSplits: [Strength.Split] = []
     var rcjItems: [String: [PItem]] = [:] { didSet { ver += 1 } }
     var rcjGoals: [String: [String: RcjGoal]] = [:] { didSet { ver += 1 } } // 训练日 id → 动作 → 今天的目标
+    var progMemo = ProgMemo() // 2.34 练法：力量记录按天整理好的、算过的目标（记录变了才重算）
     var types: [SportType] = FT.builtinTypes { didSet { ver += 1 } }
     var typeById: [String: SportType] = [:] { didSet { ver += 1 } }
 

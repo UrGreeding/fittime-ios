@@ -119,7 +119,7 @@ extension Hub {
                 setS("bodyWeight", .num(Swift.min(300, Swift.max(0, v ?? 0)))) }),
             NUI.row("默认组间休息", "动作没单独设休息时用；0 = 关闭休息提醒", ui.num("s.rest", s.d("restSec"), unit: "秒", min: 0, max: 600) { [self] v in
                 setS("restSec", .num(Swift.max(0, v ?? 0))) }),
-            NUI.row("每次怎么加量", Self.FILL_HINT[fill] ?? "", ui.seg("s.fill", [("plan", "保持"), ("reps", "加次数"), ("progress", "加重量")], fill) { [self] f in
+            NUI.row("没设练法的动作怎么加量", Self.FILL_HINT[fill] ?? "", ui.seg("s.fill", [("plan", "保持"), ("reps", "加次数"), ("progress", "加重量")], fill) { [self] f in
                 setS("fillMode", .str(f)) }),
             NUI.row("在哪练", "统计页的建议只推荐做得了的动作。家里：哑铃和自重，不推荐杠铃、器械和卧推凳", ui.seg("s.place", [("gym", "健身房"), ("home", "家里")], ft.atHome ? "home" : "gym") { [self] v in
                 setS("place", .str(v)) }),

@@ -11,7 +11,7 @@ final class HubTests: XCTestCase {
     private var root: RootController!
     private var win: UIWindow!
 
-    private func seed(active: Bool = false, rcj: Int? = nil) throws {
+    private func seed(active: Bool = false, rcj: Int? = nil, prog: Bool = false) throws {
         let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "core", withExtension: "json"))
         let f = try XCTUnwrap(JSON.parse(try Data(contentsOf: url)))
         for k in Key.all { ft.kv.remove(k) }
@@ -25,7 +25,7 @@ final class HubTests: XCTestCase {
             default: return j
             }
         }
-        for (k, v) in (rcj.map { f.a("rcj")[$0]["ls"] } ?? f["ls"]).obj ?? [:] { ft.kv.set(k, mv(v)) }
+        for (k, v) in (prog ? f["pgo"]["ls"] : rcj.map { f.a("rcj")[$0]["ls"] } ?? f["ls"]).obj ?? [:] { ft.kv.set(k, mv(v)) }
         if active { ft.kv.set(Key.active, mv(f["active"])) }
         ft.reload()
         win?.isHidden = true // 上一个窗口先收掉：开着的窗口越多，云上截图越慢，偶尔会卡死
@@ -49,6 +49,14 @@ final class HubTests: XCTestCase {
         hub.refreshNow()
     }
 
+    /// 弹窗里点分段 / 小块里的一项（「多组同重」「5×5」）
+    private func tapOpt(_ id: String, _ t: String, file: StaticString = #filePath, line: UInt = #line) {
+        guard let o = (dialog(id)?.nodes ?? []).flatMap({ n in ([n.c] + n.parts.map { Optional($0) }).compactMap { $0?.opts }.flatMap { $0 } }).first(where: { $0.t == t }) else {
+            XCTFail("没找到「\(t)」", file: file, line: line); return
+        }
+        hub.mirror(o.r, "click", nil); hub.refreshNow()
+    }
+
     /// 弹窗里点：先看顶上左右两个（取消 / 保存），再找内容里的
     private func tapIn(_ id: String, _ t: String, file: StaticString = #filePath, line: UInt = #line) {
         guard let d = dialog(id) else { XCTFail("弹窗 \(id) 没开", file: file, line: line); return }
@@ -68,7 +76,7 @@ final class HubTests: XCTestCase {
         hub.mirror(rest.r, "set", "120")
         XCTAssertEqual(ft.settings.d("restSec"), 120)
         hub.refreshNow()
-        let fill = try XCTUnwrap(root.pages.settings["main"]?.first { $0.t == "每次怎么加量" }?.c)
+        let fill = try XCTUnwrap(root.pages.settings["main"]?.first { $0.t == "没设练法的动作怎么加量" }?.c)
         hub.mirror(try XCTUnwrap(fill.opts.first { $0.t == "加次数" }).r, "click", nil)
         XCTAssertEqual(ft.settings.s("fillMode"), "reps")
         // 2.30 在哪练：选家里才有「家里空间」
@@ -473,6 +481,15 @@ final class HubTests: XCTestCase {
             try seed(rcj: 1)
             try shot("97-渐进-训练中\(s)", AnyView(TimerView(m: root.model)), light: l)
         }
+        // 2.34 自己排的计划设练法：计划面板、动作设置（多组同重 8×8）、编辑计划
+        for l in [false, true] {
+            let s = l ? "-浅色" : ""
+            try seed(prog: true)
+            try shot("98-练法-计划\(s)", AnyView(NavigationStack { MirrorForm(nodes: hub.panelNodes() ?? [], act: { _, _, _ in }) }), light: l)
+            hub.openItemDialog(ft.getPlan()[1], onSave: { _, _ in }); tapIn("itemDialog", "做满以后：减 5 秒，到 30 秒再加 1 kg ›")
+            try sheet("99-练法-动作\(s)", "itemDialog", light: l); hub.close("itemDialog")
+            hub.openTplEditor(nil, name: "新计划", items: ft.getPlan()); try sheet("100-练法-编辑计划\(s)", "tplEditDialog", light: l); hub.close("tplEditDialog")
+        }
     }
 
     /// 2.33 日常记的次数区间：「今天的计划」里写 8～12，建议那行用日常记的原因；在 FitTime 改过的照旧
@@ -486,6 +503,35 @@ final class HubTests: XCTestCase {
         XCTAssertEqual(root.model.info.pg?.short, "上次休息 60 秒全做满了，减 5 秒")
         try seed(rcj: 2)
         XCTAssertFalse(all(hub.panelNodes() ?? []).contains { $0.0.s.contains("～") }, "在 FitTime 改过的")
+    }
+
+    /// 2.34 自己排的计划设练法：计划里写 8～10 和推到的重量；动作设置换练法、常用组合、没改原样留着；整个计划一次设
+    func testProgDialog() throws {
+        try seed(prog: true)
+        XCTAssertTrue(all(hub.panelNodes() ?? []).contains { $0.0.s.contains("3×8～10 · 62.5kg") }, "计划面板")
+        var saved: PItem?
+        let plan = ft.getPlan()
+        hub.openItemDialog(plan[1], onSave: { it, _ in saved = it })
+        tapIn("itemDialog", "好")
+        XCTAssertEqual(saved, plan[1], "没改：原样（from 不变）")
+        hub.openItemDialog(plan[6], onSave: { it, _ in saved = it })
+        tapOpt("itemDialog", "多组同重")
+        XCTAssertTrue(all(dialog("itemDialog")?.nodes ?? []).contains { $0.0.t.hasPrefix("接下来会这样") }, "阶梯")
+        tapOpt("itemDialog", "5×5"); tapIn("itemDialog", "好")
+        XCTAssertEqual(saved?.sets, 5); XCTAssertEqual(saved?.reps, 5); XCTAssertEqual(saved?.rest, 180)
+        XCTAssertEqual(saved?.prog?.s("k"), "same"); XCTAssertEqual(saved?.prog?.d("dec"), 0); XCTAssertEqual(saved?.prog?.s("from"), Fmt.dayKey(ft.now()))
+        hub.openItemDialog(plan[0], onSave: { it, _ in saved = it })
+        tapOpt("itemDialog", "固定"); tapIn("itemDialog", "好")
+        XCTAssertNil(saved?.prog); XCTAssertEqual(saved?.w, 62.5, "改回固定：按练到的重量")
+        hub.openItemDialog(plan[5], onSave: { it, _ in saved = it })
+        XCTAssertFalse(all(dialog("itemDialog")?.nodes ?? []).contains { $0.0.t == "练法" }, "计时的没有练法")
+        hub.close("itemDialog")
+        hub.openTplEditor(nil, name: "新计划", items: plan)
+        XCTAssertTrue(all(dialog("tplEditDialog")?.nodes ?? []).contains { $0.0.s.contains("次数区间：都到 10 次加 2.5 kg") }, "练法那行")
+        hub.close("tplEditDialog")
+        try seed()
+        let fill = try XCTUnwrap(root.pages.settings["main"]?.first { $0.t == "没设练法的动作怎么加量" }, "设置改名")
+        XCTAssertNotNil(fill.c)
     }
 
     /// 2.25 记录没变：点来点去不重算记录页 / 统计页；记录、日期一变马上重算，和从头算的一样

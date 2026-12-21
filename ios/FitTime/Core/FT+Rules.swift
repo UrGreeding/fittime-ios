@@ -25,11 +25,11 @@ extension FT {
     }
     func setWorkSec(_ it: PItem) -> Int { isTimed(it.ex) ? it.reps : min(75, max(20, it.reps * 4)) }
     func partnerWait(_ it: PItem) -> Int { Int((Double((partnerN() - 1) * (setWorkSec(it) + Self.SWAP_SEC)) / 5).rounded(.up)) * 5 }
-    func itemRest(_ it: PItem) -> Int { max((it.rest ?? 0) > 0 ? it.rest! : suggestRest(it.ex, it.reps), partnerWait(it)) }
+    func itemRest(_ it: PItem) -> Int { max(planRest(it) > 0 ? planRest(it) : suggestRest(it.ex, it.reps), partnerWait(it)) }
     func gapSec(_ it: PItem) -> Int { max((it.next ?? 0) > 0 ? it.next! : itemRest(it), partnerWait(it)) }
     func restInfo(_ ex: String) -> (sec: Int, auto: Bool, partners: Bool) {
         let it = getPlan().first { $0.ex == ex }
-        let r = (it?.rest ?? 0) > 0 ? (sec: it!.rest!, auto: false) : (sec: suggestRest(ex, it?.reps), auto: true)
+        let pr = planRest(it), r = pr > 0 ? (sec: pr, auto: false) : (sec: suggestRest(ex, it?.reps), auto: true) // 2.34 设了练法的按练到哪了
         let wait = it.map(partnerWait) ?? 0
         return wait > r.sec ? (wait, r.auto, true) : (r.sec, r.auto, false)
     }
@@ -45,9 +45,9 @@ extension FT {
     func planEstText(_ items: [PItem]) -> String {
         items.isEmpty ? "" : "\(items.count) 个动作 · \(items.reduce(0) { $0 + $1.sets }) 组 · 预计 \(Fmt.est(Double(estSec(items))))"
     }
-    /// g：日常记的次数区间写成 3×8～12
+    /// g：日常记的次数区间写成 3×8～12；2.34 练法推到的重量（g.kg）代替计划里的
     func itemTarget(_ it: PItem, _ g: RcjGoal? = nil) -> String {
-        let hi = g.map { $0.hi > it.reps ? "～\($0.hi)" : "" } ?? "", w = it.w ?? 0
+        let hi = g.map { $0.hi > it.reps ? "～\($0.hi)" : "" } ?? "", w = (g?.kg ?? 0) != 0 ? g!.kg! : it.w ?? 0
         return "\(it.sets)×\(it.reps)\(hi)\(isTimed(it.ex) ? "秒" : "")" + (w > 0 ? " · \(Fmt.n(w))kg" : "")
     }
     /// 做完这一组后该休息多久：做完这个动作最后一组、又设了换动作休息就用它
@@ -147,7 +147,7 @@ extension FT {
     /// fresh：不管今天改过、做过的，只看计划
     func setDefaults(_ ex: String, fresh: Bool = false) -> (w: Double, r: Double) {
         let target = getPlan().first { $0.ex == ex }, g = goalOf(ex)
-        let goal = { (g: RcjGoal) -> (w: Double, r: Double) in (w: (target?.w ?? 0) != 0 ? target!.w! : self.exStats(ex).last.map(self.loadW) ?? 0, r: g.r) }
+        let goal = { (g: RcjGoal) -> (w: Double, r: Double) in (w: (g.kg ?? 0) != 0 ? g.kg! : (target?.w ?? 0) != 0 ? target!.w! : self.exStats(ex).last.map(self.loadW) ?? 0, r: g.r) }
         if fresh, let g = g { return goal(g) }
         let mine = active?.a("laps").last { $0.s("ex") == ex }
         let typed = typedToday()["ex"][ex]; if !typed.isNull { return (typed.d("w"), typed.d("r")) }
