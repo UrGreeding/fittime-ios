@@ -3,6 +3,12 @@
 2.19 起 App 全部原生：不再内嵌网页，只和服务器的接口交换数据；改规则要网页、iPhone（ios/FitTime/Core）、安卓一起改，tests/e2e/coreparity.mjs 生成 core.json 和网页对拍。这里记 App 的版本（ios/project.yml 的 MARKETING_VERSION）。
 编译发布只在用户要求时：bash scripts/ios-release.sh
 
+## [2.40] - 2026-12-21
+
+### 修改
+
+- **提示条颜色跟着深浅色走**：浅色时是浅蓝底黑字，深色时是深蓝底白字，和网页 1.37.5 一样。提示条上的「撤销」是一个有底色的按钮，点整条也算。
+
 ## [2.39] - 2026-12-21
 
 ### 新增

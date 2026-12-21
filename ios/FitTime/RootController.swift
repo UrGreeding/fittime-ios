@@ -12,7 +12,7 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
     private let host: UIHostingController<TimerView>
     private let pagesHost: UIHostingController<PagesRoot>
     private let bar = UITabBar()
-    private let toastLabel = PaddedLabel()
+    private let toastBar = ToastBar()
     private(set) var tabIndex = 0
     let nativeTabs = true
     /// 现在弹着的网页弹窗（翻译成原生的），按打开顺序
@@ -79,20 +79,14 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
         NSLayoutConstraint.activate(cs)
 
         // 网页的小提示（toast）：原生页上也看得到
-        toastLabel.translatesAutoresizingMaskIntoConstraints = false
-        toastLabel.font = .preferredFont(forTextStyle: .subheadline)
-        toastLabel.textColor = .label
-        toastLabel.numberOfLines = 0
-        toastLabel.textAlignment = .center
-        toastLabel.backgroundColor = .secondarySystemBackground
-        toastLabel.layer.cornerRadius = 14
-        toastLabel.layer.masksToBounds = true
-        toastLabel.alpha = 0
-        view.addSubview(toastLabel)
+        toastBar.translatesAutoresizingMaskIntoConstraints = false
+        toastBar.alpha = 0
+        toastBar.addTarget(self, action: #selector(toastTapped), for: .touchUpInside)
+        view.addSubview(toastBar)
         NSLayoutConstraint.activate([
-            toastLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            toastLabel.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -48),
-            toastLabel.bottomAnchor.constraint(equalTo: bar.topAnchor, constant: -16),
+            toastBar.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            toastBar.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -48),
+            toastBar.bottomAnchor.constraint(equalTo: bar.topAnchor, constant: -16),
         ])
         refresh()
     }
@@ -290,24 +284,22 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
     private var toastAct: (() -> Void)?
     /// 2.20：带一个动作的提示条（「已跳过『拉』… 撤销」）：点提示条就做，5 秒后消失
     func toast(_ s: String, action: (t: String, run: () -> Void)?) {
-        toast(action.map { "\(s)　\($0.t) ›" } ?? s, keep: action == nil ? 2.4 : 5)
+        toast(s, act: action?.t, keep: action == nil ? 2.4 : 5)
         toastAct = action?.run
-        toastLabel.isUserInteractionEnabled = action != nil
     }
     @objc private func toastTapped() {
         guard let a = toastAct else { return }
-        toastAct = nil; toastLabel.isUserInteractionEnabled = false; toastLabel.alpha = 0; a()
+        toastAct = nil; toastBar.isUserInteractionEnabled = false; toastBar.alpha = 0; a()
     }
-    func toast(_ s: String) { toast(s, keep: 2.4) }
-    private func toast(_ s: String, keep: Double) {
+    func toast(_ s: String) { toast(s, act: nil, keep: 2.4) }
+    private func toast(_ s: String, act: String?, keep: Double) {
         guard covering, !s.isEmpty else { return }
-        toastAct = nil; toastLabel.isUserInteractionEnabled = false
-        if toastLabel.gestureRecognizers?.isEmpty ?? true { toastLabel.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(toastTapped))) }
-        toastLabel.text = s
-        view.bringSubviewToFront(toastLabel)
-        UIView.animate(withDuration: 0.2) { self.toastLabel.alpha = 1 }
+        toastAct = nil
+        toastBar.set(s, act: act)
+        view.bringSubviewToFront(toastBar)
+        UIView.animate(withDuration: 0.2) { self.toastBar.alpha = 1 }
         toastHide?.cancel()
-        let w = DispatchWorkItem { [weak self] in UIView.animate(withDuration: 0.3) { self?.toastLabel.alpha = 0 } }
+        let w = DispatchWorkItem { [weak self] in UIView.animate(withDuration: 0.3) { self?.toastBar.alpha = 0 } }
         toastHide = w
         DispatchQueue.main.asyncAfter(deadline: .now() + keep, execute: w)
     }
@@ -325,7 +317,51 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
     }
 }
 
-/// 有内边距的标签（小提示用）
+/// 小提示条：深浅跟背景一致（浅色时浅蓝底黑字，深色时深蓝底白字，和网页 1.37.5 一样）；带动作的右边一个有底色的按钮，点整条都算
+final class ToastBar: UIControl {
+    static let tint = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0x10 / 255, green: 0x29 / 255, blue: 0x4A / 255, alpha: 1) : UIColor(red: 0xE1 / 255, green: 0xEF / 255, blue: 1, alpha: 1) }
+    static let actColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0x40 / 255, green: 0x9C / 255, blue: 1, alpha: 1) : UIColor(red: 0, green: 0x62 / 255, blue: 0xCC / 255, alpha: 1) }
+    static let actBack = UIColor { $0.userInterfaceStyle == .dark ? .secondarySystemBackground : .systemBackground }
+    let label = UILabel(), act = PaddedLabel()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = Self.tint
+        layer.cornerRadius = 14
+        layer.shadowColor = UIColor.black.cgColor; layer.shadowOpacity = 0.18; layer.shadowRadius = 12; layer.shadowOffset = CGSize(width: 0, height: 6)
+        label.font = .preferredFont(forTextStyle: .subheadline)
+        label.textColor = .label
+        label.numberOfLines = 0
+        label.textAlignment = .center
+        act.inset = UIEdgeInsets(top: 5, left: 12, bottom: 5, right: 12)
+        act.font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .systemFont(ofSize: 15, weight: .semibold))
+        act.textColor = Self.actColor
+        act.backgroundColor = Self.actBack
+        act.layer.cornerRadius = 8; act.layer.masksToBounds = true
+        act.setContentCompressionResistancePriority(.required, for: .horizontal)
+        act.setContentHuggingPriority(.required, for: .horizontal)
+        let row = UIStackView(arrangedSubviews: [label, act])
+        row.spacing = 12; row.alignment = .center; row.isUserInteractionEnabled = false
+        row.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(row)
+        NSLayoutConstraint.activate([
+            row.topAnchor.constraint(equalTo: topAnchor, constant: 8), row.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8),
+            row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16), row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
+            heightAnchor.constraint(greaterThanOrEqualToConstant: 38),
+        ])
+        isAccessibilityElement = true
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    func set(_ s: String, act t: String?) {
+        label.text = s; act.text = t; act.isHidden = t == nil
+        isUserInteractionEnabled = t != nil
+        accessibilityLabel = t.map { "\(s)，\($0)" } ?? s
+        accessibilityTraits = t == nil ? .staticText : .button
+    }
+}
+
+/// 有内边距的标签（小提示的按钮用）
 final class PaddedLabel: UILabel {
     var inset = UIEdgeInsets(top: 10, left: 16, bottom: 10, right: 16)
     override func drawText(in rect: CGRect) { super.drawText(in: rect.inset(by: inset)) }
