@@ -20,16 +20,16 @@ extension FT {
         }.joined(separator: "，")
     }
 
-    /// 一个动作以前每次练的（新的在前）和最好成绩：有重量看最重（一样重看次数），没有看次数 / 秒数最多；头一次做到的那次标「最佳」
+    /// 一个动作以前每次练的（新的在前）和最佳的那次：先比最重的重量，再比这个重量一共做了几次（秒），都一样算最近那次（2.38，和网页 1.37.6 一样）
     func exLogData(_ ex: String) -> JSON {
         let list = visible.map { (w: $0, sets: Self.setsOf($0).filter { $0.s("ex") == ex }) }.filter { !$0.sets.isEmpty }.sorted { $0.w.d("startedAt") < $1.w.d("startedAt") }
         var best: (w: Double, r: Double, id: String)?
-        for x in list { for s in x.sets {
-            let w = loadW(s), r = s.d("r")
-            if best == nil || w > best!.w || (w == best!.w && r > best!.r) { best = (w, r, x.w.s("id")) }
-        } }
-        let unit = isTimed(ex) ? " 秒" : "", year = { Fmt.cal.component(.year, from: Fmt.date($0)) }, y = year(now())
-        return ["best": .str(best.map { $0.w != 0 ? "\(Fmt.n($0.w)) kg × \(Fmt.n($0.r))\(unit)" : "\(Fmt.n($0.r))\(unit.isEmpty ? " 次" : unit)" } ?? "—"),
+        for x in list {
+            let w = x.sets.map { loadW($0) }.max()!, r = x.sets.reduce(0.0) { $0 + (loadW($1) == w ? $1.d("r") : 0) }
+            if best == nil || w > best!.w || (w == best!.w && r >= best!.r) { best = (w, r, x.w.s("id")) }
+        }
+        let unit = isTimed(ex) ? "秒" : "次", year = { Fmt.cal.component(.year, from: Fmt.date($0)) }, y = year(now())
+        return ["best": .str(best.map { ($0.w != 0 ? "\(Fmt.n($0.w)) kg，" : "") + "共 \(Fmt.n($0.r)) \(unit)" } ?? "—"),
                 "n": .str("\(list.count) 次"), "last": .str(list.last.map { Fmt.relDay($0.w.d("startedAt"), now: now()) } ?? "—"),
                 "list": .arr(list.reversed().map { x in
                     let at = x.w.d("startedAt")

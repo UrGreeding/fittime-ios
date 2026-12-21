@@ -332,11 +332,11 @@ struct StatsView: View {
         }
     }
 
-    // MARK: 每周趋势：力量看组数 / 时长，有氧看分钟（按目标的算法）和目标线
+    // MARK: 每周趋势：力量看组数 / 时长，有氧看分钟（强度高的算两倍）和建议的 150 分钟
     private var trendCard: some View {
         box {
             HStack {
-                Text(cardio ? "每周\(side.name)（分钟）" : "每周趋势").font(.headline)
+                Text(cardio ? (side.G > 0 ? "每周有氧（强度高的算两倍）" : "每周\(side.name)（分钟）") : "每周趋势").font(.headline)
                 Spacer()
                 if !cardio {
                     Picker("看什么", selection: $byMin) { Text("组数").tag(false); Text("时长").tag(true) }.pickerStyle(.segmented).frame(width: 130)
@@ -358,7 +358,7 @@ struct StatsView: View {
                 RuleMark(y: .value("目标", side.G))
                     .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
                     .foregroundStyle(Color.green)
-                    .annotation(position: .top, alignment: .trailing) { Text("目标 \(side.G)").font(.caption2).foregroundStyle(.secondary) }
+                    .annotation(position: .top, alignment: .trailing) { Text("建议 \(side.G)").font(.caption2).foregroundStyle(.secondary) }
             }
             if let p = pickBar, let b = bars.first(where: { $0.l == p }) {
                 RuleMark(x: .value("周", b.l))

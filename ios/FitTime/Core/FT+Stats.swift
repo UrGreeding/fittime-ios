@@ -4,7 +4,7 @@ import Foundation
 ///  · 保持：只看有没有练到（每个部位每周 1 次）、重量有没有掉，建议偏「换换样」
 ///  · 加次数：同样重量能多做几次，离次数上限多远
 ///  · 加重量：重量涨了没有，破的纪录，最大重量的 80% 是多少
-///  · 有氧：分钟数和每周目标，练得吃力（RPE ≥ 7）的按两倍算
+///  · 有氧：分钟数和世卫建议的每周 150 分钟，强度高的按两倍算；力量不算，设置里的总时长目标也不拿来要求有氧（2.38）
 /// 数字看近 7 天，和「平时」（再往前 4 周的每周平均）比：周几练都不影响
 extension FT {
     /// 一个动作一次训练：w = 最重那档，r = 那档里做得最少的一组，e = 估算最大重量
@@ -20,7 +20,16 @@ extension FT {
     private struct Mus { var m: String, t: String, n: Int, times: Int }
     private struct ExRow { var ex: String, v: String, c: String, st: String, pts: [Double], n: Double, cap: Double, u: String, len: Int, at: Double }
 
-    static let cardioTypes: Set<String> = ["run", "cycle", "swim", "stairs", "hiit", "walk", "ball"]
+    static let cardioTypes: Set<String> = ["run", "cycle", "swim", "stairs", "hiit", "walk", "ball"], cardioWeek = 150.0
+    /// 强度跟着日常记的动作（选了「不写」的看自带的）：3 以上中等、6 以上高；自己觉得吃力（RPE ≥ 7）也算高
+    func recMet(_ w: JSON) -> Double { (recTo(w) ?? Self.SPORT_DEF.first { $0.id == w.s("type") }?.e)?.d("met") ?? 0 }
+    func isHard(_ w: JSON) -> Bool { recMet(w) >= 6 || w.d("rpe") >= 7 }
+    /// 自己加的运动：写成日常记里有氧、游泳、球类的（跳绳、椭圆机……）也算有氧
+    func isCardio(_ w: JSON) -> Bool {
+        if Self.cardioTypes.contains(w.s("type")) { return true }
+        guard w.s("type").hasPrefix("c_"), let to = recTo(w) else { return false }
+        return ["有氧", "游泳", "球类", "自定义"].contains(to.s("cat")) && recMet(w) >= 3
+    }
     static let homeEx: Set<String> = ["俯卧撑", "单臂哑铃划船", "坐姿哑铃推举", "哑铃侧平举", "反向飞鸟", "阿诺德推举", "哑铃弯举", "锤式弯举", "过头臂屈伸", "凳上臂屈伸", "箭步蹲", "提踵", "靠墙静蹲", "保加利亚分腿蹲", "臀桥", "平板支撑", "侧平板支撑", "卷腹", "俄罗斯转体"]
     private static let homeWords = ["哑铃", "自重", "徒手", "弹力带", "俯卧撑"], benchWords = ["卧推", "上斜", "下斜", "凳", "牧师"]
     private static let wideWords = ["箭步", "弓步", "分腿蹲", "行走", "跳", "波比"], barWords = ["杠铃", "硬拉"]
@@ -32,7 +41,7 @@ extension FT {
         "freq": ("美国运动医学会（ACSM）2026 年的建议：主要肌群每周至少练 2 次。", "https://acsm.org/resistance-training-guidelines-update-2026/"),
         "stuck": ("最近 3 次都没超过以前的最好成绩就算卡住。这是经验值，不是研究结论。", ""),
         "cap": ("上限按计划的次数算（上重量 1.5 倍、自重 1.75 倍、计时 2 倍）。这是经验值，不是研究结论。", ""),
-        "who": ("世界卫生组织：成年人每周 150–300 分钟中等强度，或者 75–150 分钟高强度。这里把「吃力」（7 分以上）当高强度，按两倍算。", "https://www.who.int/europe/news-room/fact-sheets/item/physical-activity"),
+        "who": ("世界卫生组织：成年人每周 150–300 分钟中等强度有氧，或者 75–150 分钟高强度；力量另外算，每周至少 2 天。日常记里强度 6 以上的（跑步、爬楼梯……）和你自己打 7 分以上的算高强度，1 分钟顶 2 分钟。", "https://www.who.int/europe/news-room/fact-sheets/item/physical-activity"),
     ]
 
     private func r1(_ v: Double) -> Double { Fmt.round(v * 10) / 10 }
@@ -242,9 +251,9 @@ extension FT {
                 "bars": .arr(statWeeks().map { w in let x = loadOf(V, w.a, w.b); return ["l": .str(w.l), "r": .str(w.r), "sets": .num(x.sets), "m": .num(Fmt.round(x.min)), "n": .num(x.n)] })]
     }
     private func cardioStats() -> JSON {
-        let today = Fmt.dayStart(now()), from7 = Fmt.addDays(today, -6), g0 = settings.d("goalMin"), G = max(1, g0 != 0 ? g0 : 150)
-        let C = visible.filter { $0.s("type") != "strength" }, A = C.filter { Self.cardioTypes.contains($0.s("type")) }, real = A.contains { $0.d("startedAt") >= Fmt.addDays(today, -89) }
-        let mins = { (w: JSON) in w.d("durationSec") / 60 }, hard = { (w: JSON) in w.d("rpe") >= 7 }
+        let today = Fmt.dayStart(now()), from7 = Fmt.addDays(today, -6), G = Self.cardioWeek
+        let C = visible.filter { $0.s("type") != "strength" }, A = C.filter { isCardio($0) }, real = A.contains { $0.d("startedAt") >= Fmt.addDays(today, -89) }
+        let mins = { (w: JSON) in w.d("durationSec") / 60 }, hard = { (w: JSON) in self.isHard(w) }
         let eff = { (l: [JSON]) in Fmt.round(l.reduce(0) { $0 + mins($1) * (hard($1) ? 2 : 1) }) }, avg = { (l: [JSON]) in Fmt.round(l.reduce(0) { $0 + mins($1) } / Double(l.count)) }
         let cur = loadOf(C, from7), days = usualDays(C, from7), old = loadOf(C, Fmt.addDays(from7, -days), from7), wk = Double(days) / 7
         let s = { (v: String) -> JSON in .str(days > 0 ? "平时 \(v)" : "") }
@@ -259,22 +268,25 @@ extension FT {
             return ["t": .str("\(ty.ico) \(ty.name)"), "s": .str("\(l.count) 次 · 最长 \(n0(l.map(mins).max()!)) 分钟"), "v": .str("平均 \(Fmt.n(avg(l))) 分钟"), "c": .str(c), "st": .str(st)]
         }
         let a7 = A.filter { $0.d("startedAt") >= from7 }, e = eff(a7), h = Fmt.round(a7.filter(hard).reduce(0) { $0 + mins($1) }), a4 = A.filter { $0.d("startedAt") >= f4 }
-        let head = "目标 \(Fmt.n(G)) 分钟，已算 \(Fmt.n(e)) 分钟，"
+        let head = "建议每周 \(Fmt.n(G)) 分钟，已有 \(Fmt.n(e)) 分钟，"
+        var names: [String] = []; for w in a7 where hard(w) { let n = typeOf(w.s("type")).name; if !names.contains(n) { names.append(n) } }
+        let lift = visible.contains { $0.s("type") == "strength" && $0.d("startedAt") >= from7 }
+        let how = [h > 0 ? "\(names.joined(separator: "、"))强度高，\(Fmt.n(h)) 分钟算 \(Fmt.n(h * 2)) 分钟" : "", lift ? "力量另外看" : ""].filter { !$0.isEmpty }.joined(separator: "；")
         var goal: JSON = .null
-        if real { goal = ["p": .num(min(1, e / G)), "ok": .bool(e >= G), "t": .str(head + (e >= G ? "够了" : "还差 \(Fmt.n(G - e)) 分钟")), "s": .str(h > 0 ? "吃力的 \(Fmt.n(h)) 分钟按两倍算" : "")] }
-        let one = a4.isEmpty ? 0 : max(1, avg(a4))
+        if real { goal = ["p": .num(min(1, e / G)), "ok": .bool(e >= G), "t": .str(head + (e >= G ? "够了" : "还差 \(Fmt.n(G - e)) 分钟")), "s": .str(how)] }
+        let one = a4.isEmpty ? 0 : max(1, avg(a4)), each = a4.isEmpty ? 1 : max(1, eff(a4) / Double(a4.count))
         var tips: [JSON] = []
         if real && e >= G { tips = [tip("g", "✓", "近 7 天有氧够了", "照这样练就行", "who")] }
         else if real {
-            let more = one > 0 ? "照平时一次 \(Fmt.n(one)) 分钟，再练 \(Fmt.n(((G - e) / one).rounded(.up))) 次就够" : "快走、骑车都算"
+            let more = one > 0 ? "照平时那样（一次 \(Fmt.n(one)) 分钟），再练 \(Fmt.n(((G - e) / each).rounded(.up))) 次就够" : "快走、骑车都算"
             tips = [tip("a", "+", "有氧还差 \(Fmt.n(G - e)) 分钟", more, "who")]
         }
-        let other = keys.filter { !Self.cardioTypes.contains($0) }.map { typeOf($0).name }
+        let other = keys.filter { !by[$0]!.contains { isCardio($0) } }.map { typeOf($0).name }
         return ["name": .str(real ? "有氧" : "其他运动"), "sum": sum, "goal": goal, "tips": .arr(tips), "sport": .arr(sport),
-                "sportNote": .str(sport.isEmpty ? "近 4 周没有练" : real && !other.isEmpty ? "\(other.joined(separator: "、"))不算进有氧目标" : ""), "G": .num(real ? G : 0),
+                "sportNote": .str(sport.isEmpty ? "近 4 周没有练" : real && !other.isEmpty ? "\(other.joined(separator: "、"))不算有氧" : ""), "G": .num(real ? G : 0),
                 "bars": .arr(statWeeks().map { w in
                     let l = C.filter { $0.d("startedAt") >= w.a && $0.d("startedAt") < w.b }
-                    return ["l": .str(w.l), "r": .str(w.r), "m": .num(real ? eff(l.filter { Self.cardioTypes.contains($0.s("type")) }) : eff(l)), "n": JSON(l.count)]
+                    return ["l": .str(w.l), "r": .str(w.r), "m": .num(real ? eff(l.filter { isCardio($0) }) : eff(l)), "n": JSON(l.count)]
                 })]
     }
 
@@ -304,7 +316,7 @@ extension FT {
         for w in visible { for x in Self.setsOf(w) {
             let k = loadW(x), ex = x.s("ex"); if k <= 0 { continue }
             if best[ex] == nil { keys.append(ex) }
-            if best[ex] == nil || k > best[ex]!.w { best[ex] = (k, x.d("r"), w.d("startedAt")) }
+            if best[ex] == nil || k > best[ex]!.w || (k == best[ex]!.w && x.d("r") > best[ex]!.r) { best[ex] = (k, x.d("r"), w.d("startedAt")) }
         } }
         return .arr(sorted(keys) { best[$1]!.at - best[$0]!.at }.prefix(8).map { ex in let b = best[ex]!; return ["ex": .str(ex), "t": .str("\(Fmt.n(b.w)) kg × \(Fmt.n(b.r))"), "d": .str(Fmt.md(b.at))] })
     }

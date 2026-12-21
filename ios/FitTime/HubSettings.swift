@@ -113,7 +113,7 @@ extension Hub {
             + "。各用各的手机时，在计时页「一起练」开房间，人数自动按房间算"
         return [
             NUI.h("训练"),
-            NUI.row("每周目标", "WHO 建议每周至少 150 分钟", ui.num("s.goal", s.d("goalMin"), unit: "分钟", min: 10, max: 3000) { [self] v in
+            NUI.row("每周总时长目标", "所有训练加起来，力量也算", ui.num("s.goal", s.d("goalMin"), unit: "分钟", min: 10, max: 3000) { [self] v in
                 ft.setGoal(Swift.max(10, v ?? 150)) }),
             NUI.row("体重", wkg > 0 ? "已从日常记同步" : "自重动作按这个体重算训练容量", ui.num("s.bw", bw > 0 ? bw : nil, unit: "kg", min: 0, max: 300, dec: true, dis: wkg > 0) { [self] v in
                 setS("bodyWeight", .num(Swift.min(300, Swift.max(0, v ?? 0)))) }),

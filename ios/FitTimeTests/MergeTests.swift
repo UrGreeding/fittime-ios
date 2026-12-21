@@ -108,6 +108,7 @@ final class MergeTests: XCTestCase {
             let r = ft.sportRows(); same("\(k).rows", w["rows"], [.str(r.sum), .arr(r.list.map { .str($0.name) })])
             for (t, v) in w["like"].obj ?? [:] { let cur = ft.sportTo(t)?.s("name") ?? ""; same("\(k).like.\(t)", v, .arr(ft.sportLike(t, cur).map { x -> JSON in [x["name"], .str("\(ft.sportKcal(x.d("met"), 30)) 千卡")] })) }
             same("\(k).add", w["add"], .arr(ft.addSports().map { x -> JSON in [.str(x.name), .str(x.cat), nm(x.to), .str(x.ico), .bool(x.sets)] }))
+            same("\(k).stats", w["stats"], ft.statsModel("", "top")["c"])
             same("\(k).push", w["push"], .str(ft.pushAllPlan().text))
         }
     }

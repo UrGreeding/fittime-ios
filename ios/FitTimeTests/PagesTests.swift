@@ -47,14 +47,14 @@ final class PagesTests: XCTestCase {
         XCTAssertEqual(m.stats.kinds, ["s", "c"])
         let s = try XCTUnwrap(m.stats.s), c = try XCTUnwrap(m.stats.c)
         XCTAssertEqual(s.tiles.map(\.u), ["次", "组", "分钟"]); XCTAssertEqual(s.mode, "progress"); XCTAssertFalse(s.tips.isEmpty)
-        XCTAssertEqual(s.bars.last?.l, "本周"); XCTAssertNil(s.goal); XCTAssertNotNil(c.goal, "有氧有每周目标")
+        XCTAssertEqual(s.bars.last?.l, "本周"); XCTAssertNil(s.goal); XCTAssertNotNil(c.goal, "有氧有建议的 150 分钟")
         XCTAssertEqual(m.stats.curve.ex, "杠铃卧推"); XCTAssertEqual(m.stats.curve.metric, "top"); XCTAssertEqual(m.stats.curve.pts.count, 3)
         for k in ["plan", "reps", "progress", "c"] { XCTAssertEqual(Array(StatsView.order[k]?.prefix(2) ?? []), ["sum", "tips"], k) }
         // 设置：一级分段、要点进去的几项
         let secs = MirrorForm.sections(m.settings["main"] ?? [])
         XCTAssertEqual(secs.map(\.title).filter { !$0.isEmpty }, ["训练", "休息提醒", "外观", "Apple 健康"])
         XCTAssertEqual((m.settings["main"] ?? []).filter { $0.k == "nav" }.map(\.to), ["cycles", "exkind", "types", "sync", "acct", "rcj", "data", "hkold"])
-        let goal = try XCTUnwrap(m.settings["main"]?.first { $0.t == "每周目标" }?.c)
+        let goal = try XCTUnwrap(m.settings["main"]?.first { $0.t == "每周总时长目标" }?.c)
         XCTAssertEqual([goal.c, goal.u], ["num", "分钟"])
         XCTAssertEqual(m.titles["sync"], "云端同步")
         // 弹窗
