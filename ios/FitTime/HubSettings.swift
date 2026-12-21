@@ -537,20 +537,21 @@ extension Hub {
         ns.append(NUI.p(P?.obj != nil ? "训练计划：\(P!.s("name"))（\(Self.RCJ_MODE[P!.s("mode")] ?? "")，\(P!.a("days").count) 天一个循环）" + (today.isEmpty ? "" : " · \(today)") : "日常记里还没有设置训练计划"))
         ns.append(NUI.p(wt?.obj != nil ? "体重：\(Fmt.n(wt!.d("kg"))) kg" + (wt!.s("date").isEmpty ? "（档案里的体重）" : "（\(wt!.s("date")) 记录）") : "日常记里还没有体重记录"))
         if let f = ft.rcjPlan?.n("fetchedAt") { ns.append(NUI.p("同步于 \(Fmt.md(f)) \(Fmt.hm(f))", "m")) }
-        ns.append(NUI.row("保存力量训练后写入日常记", "动作、每组重量和次数，并把当天计划标记为已练；之后在 FitTime 里修改或删除，日常记也跟着改",
+        ns.append(NUI.row("保存力量训练、爬楼梯后写入日常记", "力量写动作、每组重量和次数，并把当天计划标记为已练；爬楼梯写分钟数；之后在 FitTime 里修改或删除，日常记也跟着改",
                           ui.tog("r.wb", st["writeBack"].bool != false) { [self] v in
             Task {
-                do { let r = try await ft.rcjApi("POST", "/options", ["writeBack": .bool(v)]); ft.rcjState?["writeBack"] = r["writeBack"]; toast(r.b("writeBack") ? "保存力量训练后会写入日常记" : "已关闭写入日常记") }
+                do { let r = try await ft.rcjApi("POST", "/options", ["writeBack": .bool(v)]); ft.rcjState?["writeBack"] = r["writeBack"]; toast(r.b("writeBack") ? "保存训练后会写入日常记" : "已关闭写入日常记") }
                 catch { toast("设置失败：\((error as? APIError)?.message ?? "连不上服务器")") }
                 refresh()
             }
         }))
+        if ft.rcjAskN > 0 { ns.append(NUI.btnRow(ui.btn("r.same", "有 \(ft.rcjAskN) 个同名动作等你选", st: "p") { [self] in Task { await askSame() } })) } // 2.35
         ns.append(NUI.btnRow(ui.btn("r.refresh", "立即同步计划和体重") { [self] in rcjRefresh() }))
         ns.append(NUI.btnRow(ui.btn("r.pushall", "把以前的力量训练写入日常记") { [self] in
             Task {
                 let list = ft.workouts.filter { ft.rcjLoggable($0) }
                 if list.isEmpty { toast("还没有带动作记录的力量训练"); return }
-                if ft.rcjState?["writeBack"].bool == false { toast("请先打开「保存力量训练后写入日常记」"); return }
+                if ft.rcjState?["writeBack"].bool == false { toast("请先打开「保存力量训练、爬楼梯后写入日常记」"); return }
                 guard await ask("把 \(list.count) 次力量训练写入日常记？", text: "已经写过的会按 FitTime 里的最新内容更新，不会重复。", ok: "写入") != nil else { return }
                 for w in list { ft.queueRcjLog(w.s("id")) }
                 toast("正在写入 \(list.count) 次训练…")

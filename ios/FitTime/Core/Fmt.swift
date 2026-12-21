@@ -25,6 +25,12 @@ enum Fmt {
         let c = cal.dateComponents([.year, .month, .day], from: date(ms))
         return "\(c.year!)-\(pad(c.month!))-\(pad(c.day!))"
     }
+    /// 「2026-12-21」那天中午
+    static func keyNoon(_ k: String) -> Double {
+        let p = k.split(separator: "-").compactMap { Int($0) }
+        guard p.count == 3, let d = cal.date(from: DateComponents(year: p[0], month: p[1], day: p[2], hour: 12)) else { return 0 }
+        return Self.ms(d)
+    }
     static func monthKey(_ ms: Double) -> String {
         let c = cal.dateComponents([.year, .month], from: date(ms))
         return "\(c.year!)-\(pad(c.month!))"

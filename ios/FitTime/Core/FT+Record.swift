@@ -14,6 +14,7 @@ struct RecordDraft: Equatable {
     var origSplit: JSON = .null  // 选了我存的计划时，记录里的 split 照原来的
     var rpe = 6
     var note = ""
+    var preNote = ""             // 2.35 接着今天那次练：先填上的那次的备注
     var sets: [JSON] = []        // 编辑 / 补录：逐组（副本）；结束训练：就是这次的组
 }
 
@@ -35,7 +36,11 @@ extension FT {
         let tplName = mode == .edit ? w!.s("tplName") : ""
         let tpl = mode == .finish ? curTpl() : !tplName.isEmpty ? visibleTpls.first { $0.s("name") == tplName } : nil
         let v = tpl != nil ? "tpl:\(tpl!.s("id"))" : !tplName.isEmpty ? "tpln:\(tplName)" : mode == .edit && type == "strength" && w!["split"].obj == nil ? "free:" : "\(sch):\(day)"
+        // 2.35 接着今天那次练的：强度、备注先填那次的
+        let into = mode == .finish && type == "strength" ? mergeBase(sp, tpl?.s("name") ?? "", start) : nil
+        if let b = into { rpe = Int(b.n("rpe") ?? 6); note = b.s("note") }
         var d = RecordDraft(mode: mode, id: w?.s("id"), type: type, start: start, durMin: initDur, initDur: initDur, initStart: start, split: v, rpe: rpe, note: note)
+        d.preNote = into?.s("note") ?? ""
         d.origSplit = mode == .new ? .null : sp
         d.sets = mode == .finish ? active!.a("laps") : mode == .edit ? w!.a("sets") : []
         return d
@@ -109,28 +114,47 @@ extension FT {
         case .finish:
             guard let a = active else { return "" }
             let exact = Fmt.round(activeMs() / 1000), durationSec = d.durMin == d.initDur ? exact : Double(d.durMin * 60)
-            var w: JSON = ["id": .str(Self.uid())]; put(&w)
-            if !(d.type == "strength") { w["split"] = nil; w["dayName"] = nil }
-            w["durationSec"] = .num(durationSec); w["endedAt"] = a["pausedAt"]
-            w["sets"] = .arr(a.a("laps").map { l in
+            let sets: [JSON] = a.a("laps").map { l in
                 var o = l; o["at"] = nil; o["id"] = nil
                 return !o.s("ex").isEmpty || o.has("d") ? o : o["t"]
-            })
-            w["createdAt"] = .num(t)
-            workouts.append(w)
+            }
+            var w: JSON, into = ""
+            if let b = draftMergeBase(d), let i = workouts.firstIndex(where: { $0.s("id") == b.s("id") }) { // 2.35 同一天接着练同一个训练日：并进那次
+                w = workouts[i]
+                mergeInto(&w, start: d.start, end: a.n("pausedAt") ?? t, sec: durationSec, sets: sets)
+                w["rpe"] = base["rpe"]; w["note"] = base["note"]; w["updatedAt"] = base["updatedAt"]
+                workouts[i] = w; into = Fmt.hm(b.d("startedAt"))
+            } else {
+                if !d.preNote.isEmpty && base.s("note") == d.preNote { base["note"] = "" } // 改成别的计划、不合了：那次的备注不带过来
+                w = ["id": .str(Self.uid())]; put(&w)
+                if !(d.type == "strength") { w["split"] = nil; w["dayName"] = nil }
+                w["durationSec"] = .num(durationSec); w["endedAt"] = a["pausedAt"]
+                w["sets"] = .arr(sets)
+                w["createdAt"] = .num(t)
+                workouts.append(w)
+            }
             if rcjWriting() && rcjLoggable(w) { queueRcjLog(w.s("id")) }
+            if d.type == "stairs" { queueClimb([d.start]) }
             active = nil; saveActive()
-            msg = "已保存：\(Fmt.min(durationSec))，今日累计 \(Int(Fmt.round(sumMin(Fmt.dayStart(t))))) 分钟"
+            msg = "\(into.isEmpty ? "已保存" : "已并进 \(into) 那次")：\(Fmt.min(durationSec))，今日累计 \(Int(Fmt.round(sumMin(Fmt.dayStart(t))))) 分钟"
         case .edit:
             guard let i = workouts.firstIndex(where: { $0.s("id") == d.id }) else { return "" }
             var w = workouts[i]; let wasStrength = w.s("type") == "strength"
+            var climbAt: [Double] = w.s("type") == "stairs" ? [w.d("startedAt")] : []
+            let parts = partsOf(w), move = d.start - w.d("startedAt")
             let endedAt = d.durMin == d.initDur ? endOf(w) + (d.start - w.d("startedAt")) : d.start + Double(d.durMin) * 60_000
+            // 分几段练的：开始时间改了一起平移；时长改了就不分段了
+            if let l = parts, d.durMin == d.initDur {
+                w["parts"] = .arr(l.map { x in var o = x; o["s"] = .num(x.d("s") + move); o["e"] = .num(x.d("e") + move); return o })
+            } else { w["parts"] = .null }
             if d.durMin != d.initDur { w["durationSec"] = .num(Double(d.durMin * 60)) }
             put(&w); w["endedAt"] = .num(endedAt)
             if d.type != "strength" { w["split"] = nil; w["dayName"] = nil }
             if d.type == "strength" { w["sets"] = .arr(d.sets) }
             workouts[i] = w
             if rcjWriting() && (wasStrength || rcjLoggable(w)) { queueRcjLog(w.s("id")) }
+            if d.type == "stairs" { climbAt.append(d.start) }
+            queueClimb(climbAt)
         case .new:
             let sets = d.type == "strength" ? Self.setsOf(["sets": .arr(d.sets)]) : []
             var w: JSON = ["id": .str(Self.uid())]; put(&w)
@@ -138,6 +162,7 @@ extension FT {
             w["durationSec"] = .num(Double(d.durMin * 60)); w["endedAt"] = .num(d.start + Double(d.durMin) * 60_000); w["sets"] = .arr(sets); w["createdAt"] = .num(t)
             workouts.append(w)
             if rcjWriting() && rcjLoggable(w) { queueRcjLog(w.s("id")) }
+            if d.type == "stairs" { queueClimb([d.start]) }
             msg = sets.isEmpty ? "已补录" : "已补录（\(sets.count) 组）"
         }
         persistWorkouts()
@@ -168,6 +193,7 @@ extension FT {
         guard let i = workouts.firstIndex(where: { $0.s("id") == id }) else { return }
         workouts[i]["deleted"] = true; workouts[i]["updatedAt"] = .num(now()); persistWorkouts()
         if rcjWriting() && workouts[i].s("type") == "strength" { queueRcjLog(id) }
+        if workouts[i].s("type") == "stairs" { queueClimb([workouts[i].d("startedAt")]) }
     }
 
     /// 1.35.51 练完更新日常记的计划：这次每组都超过计划的动作

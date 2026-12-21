@@ -490,6 +490,92 @@ final class HubTests: XCTestCase {
             try sheet("99-练法-动作\(s)", "itemDialog", light: l); hub.close("itemDialog")
             hub.openTplEditor(nil, name: "新计划", items: ft.getPlan()); try sheet("100-练法-编辑计划\(s)", "tplEditDialog", light: l); hub.close("tplEditDialog")
         }
+        // 2.35 接着练并成一个记录、爬楼梯一天几次一行、设置里等着选的同名动作
+        let real = ft.now; defer { ft.now = real }
+        for l in [false, true] {
+            let s = l ? "-浅色" : ""
+            try seedMerge()
+            hub.openRecord(.finish); try sheet("101-合并-结束\(s)", "editDialog", light: l); tapIn("editDialog", "保存"); hub.refreshPages()
+            root.pages.openRows = [try XCTUnwrap(root.pages.history.first?.multi.first).k]
+            try shot("102-合并-记录\(s)", AnyView(HistoryView(pages: root.pages)), light: l)
+            try shot("103-合并-详情\(s)", AnyView(NavigationStack { RecordView(pages: root.pages, id: "am") }), light: l)
+            ft.rcjState = ["connected": true]; ft.rcjAsk = ["am": ["at": 0, "list": [["name": "杠铃卧推", "type": "s", "own": [], "ft": []]]]]; hub.refreshNow()
+            try shot("104-同名-设置\(s)", AnyView(NavigationStack { MirrorForm(nodes: root.pages.settings["rcj"] ?? [], act: { _, _, _ in }) }), light: l)
+            ft.rcjState = nil
+        }
+    }
+
+    /// 2.35 晚上 20:00 接着早上 07:30 的推练、今天爬了 3 次楼梯，正停在结束弹窗（时间写死在今天，几点跑都一样）
+    private func seedMerge() throws {
+        try seed()
+        let d0 = Fmt.dayStart(ft.now()), h = { (x: Int, m: Int) in d0 + Double(x * 60 + m) * 60_000 }
+        ft.now = { h(20, 31) }
+        func w(_ id: String, _ type: String, _ at: Double, _ sec: Double, _ x: JSON) -> JSON {
+            var o: JSON = ["id": .str(id), "type": .str(type), "startedAt": .num(at), "durationSec": .num(sec), "endedAt": .num(at + sec * 1000), "rpe": 5, "note": "", "updatedAt": .num(at)]
+            for (k, v) in x.obj ?? [:] { o[k] = v }
+            return o
+        }
+        let s: (String, Double) -> JSON = { ["ex": .str($0), "w": 60, "r": 8, "t": .num($1), "rest": 90] }
+        ft.workouts = ft.workouts.filter { Fmt.dayKey($0.d("startedAt")) != Fmt.dayKey(d0) } + [
+            w("am", "strength", h(7, 30), 1200, ["split": ["scheme": "ppl", "day": "push"], "rpe": 7, "note": "肩有点紧", "sets": [s("杠铃卧推", 100), s("杠铃卧推", 400), s("杠铃卧推", 700)]]),
+            w("c1", "stairs", h(8, 10), 480, ["sets": [["d": 470, "t": 475]]]), w("c2", "stairs", h(12, 30), 420, [:]), w("c3", "stairs", h(18, 20), 540, ["rpe": 7, "note": "有点喘"])]
+        ft.active = ["type": "strength", "startedAt": .num(h(20, 0)), "pausedMs": 0, "pausedAt": .num(h(20, 30)), "finishHold": true, "split": ["scheme": "ppl", "day": "push"],
+                     "laps": [s("杠铃卧推", 90), s("杠铃卧推", 300)]]
+        hub.refreshTimer(); hub.refreshPages(); hub.refreshNow()
+    }
+
+    /// 2.35 接着今天那次练：结束弹窗最上面说合成一个、丢掉只丢这一段；记录页一行，点开看每次
+    func testMerge() throws {
+        let real = ft.now; defer { ft.now = real }
+        try seedMerge()
+        hub.openRecord(.finish)
+        let d = try XCTUnwrap(dialog("editDialog"))
+        XCTAssertEqual(d.nodes.first?.t, "🔗 和今天 07:30 那次合成一个记录"); XCTAssertEqual(d.nodes.first?.s, "分 2 段练，一共 50 分钟 · 5 组；中间歇的时间不算")
+        tapOpt("editDialog", "拉"); XCTAssertNotEqual(dialog("editDialog")?.nodes.first?.t, "🔗 和今天 07:30 那次合成一个记录", "换一天就不合")
+        tapOpt("editDialog", "推")
+        tapIn("editDialog", "保存")
+        XCTAssertNil(ft.active); XCTAssertEqual(ft.workouts.first { $0.s("id") == "am" }?.a("parts").count, 2)
+        hub.refreshPages()
+        let g = try XCTUnwrap(root.pages.history.first)
+        XCTAssertEqual(g.rows([]).count, 2, "力量一行、爬楼梯一行")
+        XCTAssertEqual(g.rows([try XCTUnwrap(g.multi.first).k]).count, 5)
+        XCTAssertEqual(root.pages.item("am")?.parts.map(\.v), ["20 分钟 · 3 组", "30 分钟 · 2 组"])
+    }
+
+    /// 2.35 日常记里有同名的动作：正填着记录先等着，关了再问；设置里也能点开选
+    func testAskSame() async throws {
+        try seed()
+        ft.rcjState = ["connected": true]
+        ft.rcjAsk = ["m1": ["at": .num(ft.now()), "list": [["name": "杠铃卧推", "type": "s", "own": [["reps": 8, "kg": 40], ["reps": 8, "kg": 40]], "ft": [["reps": 8, "kg": 60], ["reps": 8, "kg": 60], ["reps": 7, "kg": 60]]],
+                                                              ["name": "爬楼梯", "type": "c", "own": [], "ft": [], "min": [20, 23]]]]]
+        hub.refreshNow()
+        XCTAssertTrue(all(root.pages.settings["rcj"] ?? []).contains { $0.1?.t == "有 2 个同名动作等你选" })
+        hub.openRecord(.new)
+        let t = Task { await hub.askSame() }
+        try await Task.sleep(nanoseconds: 700_000_000)
+        XCTAssertFalse(hub.stack.contains { $0.id.hasPrefix("ask") }, "正在补录：先不问")
+        hub.close("editDialog")
+        for _ in 0..<100 where !hub.stack.contains(where: { $0.id.hasPrefix("ask") }) { try await Task.sleep(nanoseconds: 50_000_000) }
+        let id = try XCTUnwrap(hub.stack.last?.id), d = try XCTUnwrap(dialog(id))
+        XCTAssertEqual(d.t, "日常记里已经有这 2 个动作")
+        XCTAssertEqual(d.nodes.first?.t, "杠铃卧推\n日常记：40 kg × 8/8\nFitTime：60 kg × 8/8/7\n\n爬楼梯\n日常记：20 分钟\nFitTime：23 分钟")
+        XCTAssertEqual(all(d.nodes).compactMap { $0.1?.t }.filter { !$0.isEmpty }, ["用 FitTime 的", "两份都留", "日常记的不动", "以后再说"])
+        if let dir = ProcessInfo.processInfo.environment["SNAP_DIR"], !dir.isEmpty {
+            try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            // 补录窗口收完，提示框才弹出来：等它真的在最上面
+            func top() -> UIViewController? { var v: UIViewController? = root; while let n = v?.presentedViewController { v = n }; return v }
+            for _ in 0..<100 where !((top() as? UIAlertController).map { !$0.isBeingPresented } ?? false) { try await Task.sleep(nanoseconds: 50_000_000) }
+            XCTAssertEqual((top() as? UIAlertController)?.title, d.t)
+            for light in [false, true] {
+                win.overrideUserInterfaceStyle = light ? .light : .dark
+                try await Task.sleep(nanoseconds: 1_200_000_000)
+                let img = UIGraphicsImageRenderer(bounds: win.bounds).image { _ in _ = win.drawHierarchy(in: win.bounds, afterScreenUpdates: true) }
+                try XCTUnwrap(img.pngData()).write(to: URL(fileURLWithPath: dir).appendingPathComponent("105-同名询问-\(light ? "浅" : "深").png"))
+            }
+        }
+        tapIn(id, "两份都留"); await t.value
+        XCTAssertEqual(ft.rcjSame.s("m1"), "both"); XCTAssertEqual(ft.rcjQueue, ["m1"], "排进队列重新发")
+        ft.rcjState = nil
     }
 
     /// 2.33 日常记的次数区间：「今天的计划」里写 8～12，建议那行用日常记的原因；在 FitTime 改过的照旧

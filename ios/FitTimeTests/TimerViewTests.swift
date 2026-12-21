@@ -58,7 +58,7 @@ final class TimerViewTests: XCTestCase {
             Shot(name: "07-暂停", s: st[230], now: at(260), info: push),
             Shot(name: "08-计划做完", s: st[720], now: at(760), info: TimerInfo(title: "推（胸、肩）", ico: "🏋️")),
             Shot(name: "09-连续-跑步", s: run[240], now: at(410), info: TimerInfo(title: "跑步", ico: "🏃")),
-            Shot(name: "10-分组-爬楼休息", s: stairs[90], now: at(130), info: TimerInfo(title: "爬楼", ico: "🪜")),
+            Shot(name: "10-分组-爬楼休息", s: stairs[90], now: at(130), info: TimerInfo(title: "爬楼梯", ico: "🪜")),
             Shot(name: "11-浅色-组间休息", s: st[60], now: at(100), info: TimerInfo(title: "推（胸、肩）", ico: "🏋️", est: 1800, ws: 2.5), light: true),
         ]
     }

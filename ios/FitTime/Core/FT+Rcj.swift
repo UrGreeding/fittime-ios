@@ -65,7 +65,8 @@ extension FT {
             if let r = p?.rest, r > 0 { return Double(r) }
             return Double(suggestRest(x.s("ex"), p?.reps ?? Int(x.d("r"))))
         }
-        let pause = max(0, Fmt.round((endOf(w) - w.d("startedAt")) / 1000 - w.d("durationSec")))
+        let span = partsOf(w).map { $0.reduce(0) { $0 + $1.d("e") - $1.d("s") } } ?? endOf(w) - w.d("startedAt") // 分几段练的：两段中间歇的不算暂停
+        let pause = max(0, Fmt.round(span / 1000 - w.d("durationSec")))
         return ["start": .str(Fmt.hm(w.d("startedAt"))), "end": .str(Fmt.hm(endOf(w))), "dur": .num(Fmt.round(w.d("durationSec"))), "pause": .num(pause),
                 "sets": .arr(sets.map { x in
                     var o: JSON = ["ex": x["ex"], "t": .num(Fmt.round(x.d("t"))), "r": .num(x.d("r"))]
@@ -75,31 +76,46 @@ extension FT {
     }
     func rcjLoggable(_ w: JSON) -> Bool { !w.b("deleted") && w.s("type") == "strength" && !Self.setsOf(w).isEmpty }
     func rcjWriting() -> Bool { (rcjState?.b("connected") == true || rcjPlan != nil) && rcjState?["writeBack"].bool != false }
+    func saveRcjQueue() { kv.set(Key.rcjQueue, .arr(rcjQueue.map { .str($0) })) }
     func queueRcjLog(_ id: String) {
-        if !rcjQueue.contains(id) { rcjQueue.append(id); kv.set(Key.rcjQueue, .arr(rcjQueue.map { .str($0) })) }
+        if !rcjQueue.contains(id) { rcjQueue.append(id); saveRcjQueue() }
         Task { await flushRcjQueue() }
     }
     /// 把排队的训练写进日常记；返回要给用户看的提示（没有就空）
     @discardableResult
     func flushRcjQueue() async -> [String] {
         guard !rcjQueue.isEmpty, !rcjFlushing, !serverBase().isEmpty else { return [] }
-        rcjFlushing = true; defer { rcjFlushing = false }
-        var wrote = 0, acts = 0, marked = 0, removed = 0, failed = 0, lastErr = ""
+        rcjFlushing = true
+        var wrote = 0, acts = 0, marked = 0, removed = 0, failed = 0, lastErr = "", clash = false, off = false
         for id in rcjQueue {
-            if let w = workouts.first(where: { $0.s("id") == id }) {
+            let w = workouts.first { $0.s("id") == id }
+            rcjQueue.removeAll { $0 == id }; saveRcjQueue() // 先拿出来再发：发的时候又改了会重新排进来，不会漏
+            if w != nil || id.hasPrefix("climb:") {
                 do {
-                    let r = try await rcjApi("POST", "/log", rcjLoggable(w) ? rcjLogPayload(w) : ["id": w["id"], "date": .str(Fmt.dayKey(w.d("startedAt"))), "deleted": true])
+                    var body: JSON
+                    if let w = w {
+                        if rcjLoggable(w) { body = rcjLogPayload(w); body["ask"] = true; body["same"] = rcjSame[id] }
+                        else { body = ["id": w["id"], "date": .str(Fmt.dayKey(w.d("startedAt"))), "deleted": true] }
+                    } else { body = climbPayload(id) }
+                    let r = try await rcjApi("POST", "/log", body)
+                    rcjAsk[id] = .null; rcjSame[id] = .null
+                    let list = r.a("conflicts")
+                    if !list.isEmpty {
+                        let at = w?.d("startedAt") ?? Fmt.keyNoon(String(id.dropFirst(6)))
+                        rcjAsk[id] = ["at": .num(at), "list": .arr(list)]; clash = true
+                    }
+                    saveRcjAsk()
                     if r.d("written") > 0 { wrote += 1; acts += Int(r.d("written")) }
                     if r.b("planMarked") { marked += 1 }
                     removed += Int(r.d("removed"))
                 } catch {
                     let m = (error as? APIError)?.message ?? ""
-                    if m.contains("连不上") { break }
+                    if m.contains("连不上") { if !rcjQueue.contains(id) { rcjQueue.insert(id, at: 0) }; saveRcjQueue(); off = true; break } // 没网：放回去，下次同步再发
                     if !m.contains("还没有连接") { failed += 1; lastErr = m }
                 }
             }
-            rcjQueue.removeAll { $0 == id }; kv.set(Key.rcjQueue, .arr(rcjQueue.map { .str($0) }))
         }
+        rcjFlushing = false
         var parts: [String] = [], out: [String] = []
         if wrote > 0 { parts.append(wrote > 1 ? "\(wrote) 次训练（\(acts) 个动作）" : "\(acts) 个动作") }
         if marked > 0 { parts.append(marked > 1 ? "\(marked) 天计划标记为已练" : "计划标记为已练") }
@@ -107,6 +123,8 @@ extension FT {
         if !parts.isEmpty { out.append("已同步到日常记：\(parts.joined(separator: "，"))") }
         if failed > 0 { out.append("写入日常记失败\(failed > 1 ? " \(failed) 次" : "")：\(lastErr)") }
         for m in out { onToast?(m) }
+        if !off && !rcjQueue.isEmpty { let more = await flushRcjQueue(); out += more } // 刚才发的时候又排进来的
+        if clash { changed(sync: false); onRcjClash?() }
         return out
     }
 }

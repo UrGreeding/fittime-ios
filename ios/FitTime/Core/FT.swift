@@ -71,6 +71,10 @@ final class FT: ObservableObject {
     var prefs: [JSON] = [] { didSet { ver += 1 } }
     var rcjPlan: JSON? = nil { didSet { ver += 1 } }
     var rcjQueue: [String] = []
+    /// 2.35 日常记里有同名、组数重量又不一样的：等着选的 { id: { at, list } }、选好还没发的 { id: ft / both / keep }
+    var rcjAsk: JSON = [:]
+    var rcjSame: JSON = [:]
+    var onRcjClash: (() -> Void)?
     /// 日常记连接状态（服务器说的）
     var rcjState: JSON? = nil
     var rcjFlushing = false
@@ -126,7 +130,7 @@ final class FT: ObservableObject {
     var typeById: [String: SportType] = [:] { didSet { ver += 1 } }
 
     static let builtinTypes: [SportType] = [
-        SportType(id: "strength", name: "力量", ico: "🏋️", sets: true), SportType(id: "stairs", name: "爬楼", ico: "🪜", sets: true),
+        SportType(id: "strength", name: "力量", ico: "🏋️", sets: true), SportType(id: "stairs", name: "爬楼梯", ico: "🪜", sets: true),
         SportType(id: "run", name: "跑步", ico: "🏃", sets: false), SportType(id: "cycle", name: "骑行", ico: "🚴", sets: false),
         SportType(id: "swim", name: "游泳", ico: "🏊", sets: false), SportType(id: "hiit", name: "HIIT", ico: "🔥", sets: true),
         SportType(id: "yoga", name: "瑜伽", ico: "🧘", sets: false), SportType(id: "walk", name: "健走", ico: "🚶", sets: false),
@@ -164,6 +168,7 @@ final class FT: ObservableObject {
         }
         rcjPlan = kv.get(Key.rcjPlan).flatMap { $0.obj == nil ? nil : $0 }
         rcjQueue = (kv.load(Key.rcjQueue, []).arr ?? []).compactMap { $0.str }
+        rcjAsk = kv.load(Key.rcjAsk, [:]); rcjSame = kv.load(Key.rcjSame, [:])
         exLib = kv.get(Key.exLib).flatMap { $0.obj == nil ? nil : $0 }
         devId = kv.get(Key.devId)?.str ?? { let id = UUID().uuidString.lowercased(); kv.set(Key.devId, .str(id)); return id }()
         exercises = Strength.builtin; staticEx = Strength.staticBuiltin; exLibAdded = 0

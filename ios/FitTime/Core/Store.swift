@@ -47,9 +47,10 @@ final class KV {
 enum Key {
     static let workouts = "ft_workouts", active = "ft_active", settings = "ft_settings", sync = "ft_sync", lastType = "ft_last_type",
                exLib = "ft_exlib", templates = "ft_templates", plans = "ft_plans", rcjPlan = "ft_rcjplan", pick = "ft_pick",
-               rcjQueue = "ft_rcjqueue", typed = "ft_typed", devId = "ft_devid", cycles = "ft_cycles", prefs = "ft_prefs"
+               rcjQueue = "ft_rcjqueue", typed = "ft_typed", devId = "ft_devid", cycles = "ft_cycles", prefs = "ft_prefs",
+               rcjAsk = "ft_rcj_ask", rcjSame = "ft_rcj_same"
     /// 从网页搬过来的全部键
-    static let all = [workouts, active, settings, sync, lastType, exLib, templates, plans, rcjPlan, pick, rcjQueue, typed, devId, cycles, prefs]
+    static let all = [workouts, active, settings, sync, lastType, exLib, templates, plans, rcjPlan, pick, rcjQueue, typed, devId, cycles, prefs, rcjAsk, rcjSame]
     /// 换账号时清掉的（app.js USER_KEYS）
-    static let user = [workouts, active, sync, templates, plans, cycles, prefs, rcjPlan, pick, rcjQueue]
+    static let user = [workouts, active, sync, templates, plans, cycles, prefs, rcjPlan, pick, rcjQueue, rcjAsk, rcjSame]
 }

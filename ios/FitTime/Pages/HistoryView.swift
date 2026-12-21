@@ -35,9 +35,17 @@ struct HistoryView: View {
     /// 一天：小标题（今天 / 12月14日 周日 · 当天总时长）+ 当天的每条记录
     private func day(_ g: HGroup) -> some View {
         Section {
-            ForEach(g.items) { it in
-                NavigationLink(value: it.id) { HistoryRow(it: it) }
-                    .swipeActions { Button("删除", role: .destructive) { askDel = it } }
+            ForEach(g.rows(pages.openRows)) { r in
+                switch r {
+                case .item(let it):
+                    NavigationLink(value: it.id) { HistoryRow(it: it) }
+                        .swipeActions { Button("删除", role: .destructive) { askDel = it } }
+                case .multi(let m, let open):
+                    MultiRow(m: m, open: open) { pages.toggleRow(m.k) }
+                case .sub(let s):
+                    NavigationLink(value: s.id) { SubRow(s: s) }
+                        .swipeActions { Button("删除", role: .destructive) { askDel = pages.item(s.id) } }
+                }
             }
         } header: {
             HStack { Text(g.t); Spacer(); Text(g.sum).monospacedDigit() }
@@ -120,6 +128,48 @@ struct HistoryRow: View {
     }
 }
 
+/// 2.35 同一天做了几次的运动：「爬楼梯 · 3 次」，点一下展开 / 收起每次
+struct MultiRow: View {
+    let m: HMulti
+    let open: Bool
+    let tap: () -> Void
+    var body: some View {
+        Button { withAnimation(.snappy(duration: 0.25)) { tap() } } label: {
+            HStack(spacing: 12) {
+                Text(m.ico).font(.title2)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(m.t).font(.headline)
+                    Text(m.s).font(.footnote).monospacedDigit().foregroundStyle(.secondary).lineLimit(2)
+                }
+                Spacer(minLength: 6)
+                Text(m.d).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(open ? 180 : 0))
+            }
+            .padding(.vertical, 2)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(open ? "收起每次" : "展开每次")
+    }
+}
+
+/// 展开后的每次：「第 1 次　08:10–08:18」+ 组数、RPE、备注，往里缩一点
+struct SubRow: View {
+    let s: HMulti.Sub
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(s.t).font(.body).monospacedDigit()
+                if !s.s.isEmpty { Text(s.s).font(.footnote).foregroundStyle(.secondary).lineLimit(2) }
+            }
+            Spacer(minLength: 6)
+            Text(s.d).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+        }
+        .padding(.leading, 40).padding(.vertical, 2)
+    }
+}
+
 /// 一次训练的详情：标题、日期时间、时长 / 组数 / 容量 / RPE、每个动作的各组、备注；右上「编辑」打开网页的编辑表单
 struct RecordView: View {
     @ObservedObject var pages: PagesModel
@@ -151,6 +201,13 @@ struct RecordView: View {
                         }
                     }
                     .padding(.vertical, 4)
+                }
+                if !it.parts.isEmpty {
+                    Section("分 \(it.parts.count) 段练") {
+                        ForEach(it.parts, id: \.self) { p in
+                            HStack { Text(p.k).monospacedDigit(); Spacer(); Text(p.v).font(.subheadline).foregroundStyle(.secondary) }
+                        }
+                    }
                 }
                 if !it.ex.isEmpty {
                     Section("动作") {

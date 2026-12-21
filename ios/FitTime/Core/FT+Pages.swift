@@ -11,18 +11,19 @@ extension FT {
         let t = typeOf(w.s("type")), ss = Self.setsOf(w), title = recTitle(w) // 2.21：类型 · 计划 · 细节
         var names: [String] = []; for x in ss where !names.contains(x.s("ex")) { names.append(x.s("ex")) }
         let vol = volume(ss), n = w.a("sets").count
-        let meta = [timeRange(w), names.isEmpty ? "" : names.prefix(3).joined(separator: "、") + (names.count > 3 ? " 等" : ""),
+        let meta = [timeText(w), names.isEmpty ? "" : names.prefix(3).joined(separator: "、") + (names.count > 3 ? " 等" : ""),
                     n > 0 ? "\(n) 组" : "", !ss.isEmpty && vol > 0 ? "\(Fmt.vol(vol)) kg" : "", w.d("rpe") > 0 ? "RPE \(Fmt.n(w.d("rpe")))" : "", w.s("note")]
             .filter { !$0.isEmpty }.joined(separator: " · ")
         let rpe = Int(w.d("rpe"))
-        let x: JSON = [
+        var x: JSON = [
             "title": .str(title),
-            "sub": .str("\(Fmt.md(w.d("startedAt"))) 周\(Fmt.WD[Fmt.weekday(w.d("startedAt"))]) · \(timeRange(w))"),
+            "sub": .str("\(Fmt.md(w.d("startedAt"))) 周\(Fmt.WD[Fmt.weekday(w.d("startedAt"))]) · \(timeText(w))"),
             "stats": [["时长", .str(Fmt.clock(w.d("durationSec"))), ""], ["组数", .str(n > 0 ? "\(n) 组" : "—"), ""],
                       ["容量", .str(vol > 0 ? "\(Fmt.vol(vol)) kg" : "—"), ""],
                       ["RPE", .str(rpe > 0 ? String(rpe) : "—"), .str(rpe > 0 && rpe < Self.RPE_LABEL.count ? Self.RPE_LABEL[rpe] : "")]],
             "ex": .arr(names.map { nm in ["n": .str(nm), "sets": .arr(ss.filter { $0.s("ex") == nm }.map { .str(fmtSet($0)) })] }),
             "note": .str(w.s("note"))]
+        let parts = partRows(w); if !parts.isEmpty { x["parts"] = .arr(parts) }
         return ["id": w["id"], "ico": .str(t.ico), "t": .str(title),
                 "s": .str(meta), "d": .str(Fmt.clock(w.d("durationSec"))), "at": w["startedAt"], "x": x]
     }
@@ -38,7 +39,7 @@ extension FT {
     func monthOpen(_ k: String) -> Bool { monthOpenDefault(k) != net.histFlip.contains(k) }
     func toggleMonth(_ k: String) { if net.histFlip.contains(k) { net.histFlip.remove(k) } else { net.histFlip.insert(k) } }
     func historyData() -> JSON {
-        let list = visible.sorted { $0.d("startedAt") > $1.d("startedAt") }
+        let list = visible.sorted { lastStart($0) > lastStart($1) } // 接着练的按最后一段排
         var months: [(k: String, n: Int, sec: Double, days: [(String, [JSON])])] = []
         for w in list {
             let mk = Fmt.monthKey(w.d("startedAt")), dk = Fmt.dayKey(w.d("startedAt"))
@@ -51,8 +52,10 @@ extension FT {
         var hist: [JSON] = []
         for m in months where monthOpen(m.k) || net.needMonths.contains(m.k) {
             for (k, ws) in m.days {
-                hist.append(["key": .str(k), "t": .str(dayLabel(ws[0].d("startedAt"))), "sum": .str(Fmt.min(ws.reduce(0) { $0 + $1.d("durationSec") })),
-                             "items": .arr(ws.map(historyRow)), "m": .str(m.k)])
+                var row: JSON = ["key": .str(k), "t": .str(dayLabel(ws[0].d("startedAt"))), "sum": .str(Fmt.min(ws.reduce(0) { $0 + $1.d("durationSec") })),
+                             "items": .arr(ws.map(historyRow)), "m": .str(m.k)]
+                let g = dayGroups(ws); if !g.isEmpty { row["g"] = .arr(g.map(groupRow)) }
+                hist.append(row)
             }
         }
         return ["months": .arr(months.map { ["key": .str($0.k), "t": .str(monthLabel($0.k)), "sum": .str("\($0.n) 次 · \(Fmt.min($0.sec))"), "open": .bool(monthOpen($0.k))] }),

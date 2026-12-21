@@ -488,14 +488,18 @@ struct StatsView: View {
             }
             if let d = day {
                 Divider()
-                let items = pages.history.first { $0.key == d.k }?.items ?? []
+                let grp = pages.history.first { $0.key == d.k }, items = grp?.items ?? []
                 HStack { Text(d.t).font(.subheadline.weight(.semibold)); Spacer(); if !items.isEmpty { Text("\(d.m) 分钟 · \(items.count) 次").font(.footnote).foregroundStyle(.secondary) } }
                 if items.isEmpty && d.m > 0 {
                     // 2.14：这天在收起的月份里，网页没发它的记录：先要那个月的数据
                     ProgressView().frame(maxWidth: .infinity).task(id: d.k) { pages.page("needday", d.k) }
                 } else if items.isEmpty { Text("这天没有训练").font(.footnote).foregroundStyle(.secondary) }
-                ForEach(items) { it in
-                    NavigationLink(value: it.id) { HistoryRow(it: it) }.buttonStyle(.plain)
+                ForEach(grp?.rows(pages.openRows) ?? []) { r in
+                    switch r {
+                    case .item(let it): NavigationLink(value: it.id) { HistoryRow(it: it) }.buttonStyle(.plain)
+                    case .multi(let m, let open): MultiRow(m: m, open: open) { pages.toggleRow(m.k) }
+                    case .sub(let s): NavigationLink(value: s.id) { SubRow(s: s) }.buttonStyle(.plain)
+                    }
                 }
             } else {
                 Text("点日历上的某一天，看那天的训练记录").font(.footnote).foregroundStyle(.secondary)

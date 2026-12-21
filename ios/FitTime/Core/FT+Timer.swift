@@ -33,6 +33,7 @@ extension FT {
             if selectedType == "strength" && restMode() { onToast?("日常记今天休息。想练的话点「换」选一天"); return false }
             syncCurEx()
             let split: JSON = ["scheme": .str(scheme), "day": .str(currentDayId())], tplId = curTpl()?.s("id")
+            let base = selectedType == "strength" ? mergeBase(split, curTpl()?.s("name") ?? "", t) : nil
             var a: JSON = ["type": .str(selectedType), "startedAt": .num(t), "pausedMs": 0, "pausedAt": .null, "laps": []]
             a["pausedAt"] = .null
             if selectedType == "strength" {
@@ -43,7 +44,9 @@ extension FT {
             }
             active = a
             if selectedType == "strength" { savePick() }
-            saveActive(); roomStatus("rest"); return true
+            saveActive(); roomStatus("rest")
+            if let b = base { onToast?("接着 \(Fmt.hm(b.d("startedAt"))) 那次练，算同一次训练 💪") }
+            return true
         }
         guard var a = active else { return false }
         switch act {

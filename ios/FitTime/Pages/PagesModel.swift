@@ -97,6 +97,8 @@ struct HItem: Equatable, Identifiable {
     var title = "", sub = "", note = ""
     var stats: [Stat] = []
     var ex: [Ex] = []
+    /// 2.35 分几段练的：每段的时间、多久 · 几组
+    var parts: [Stat] = []
     init(_ j: J) {
         id = j.s("id"); ico = j.s("ico"); t = j.s("t"); s = j.s("s"); d = j.s("d"); at = j.n("at") ?? 0
         let x = j.o("x")
@@ -106,6 +108,30 @@ struct HItem: Equatable, Identifiable {
             return Stat(k: s.first ?? "", v: s.count > 1 ? s[1] : "", s: s.count > 2 ? s[2] : "")
         }
         ex = x.a("ex").map { Ex(n: $0.s("n"), sets: $0.strs("sets")) }
+        parts = x.a("parts").map { Stat(k: $0.s("t"), v: $0.s("s"), s: "") }
+    }
+}
+
+/// 2.35 同一天做了几次的运动（爬楼梯、跑步）合成的一行，点开看每次
+struct HMulti: Equatable, Identifiable {
+    struct Sub: Equatable, Identifiable { var id = "", t = "", s = "", d = "" }
+    var k = "", ico = "", t = "", s = "", d = ""
+    var subs: [Sub] = []
+    var id: String { k }
+    init(_ j: J) {
+        k = j.s("k"); ico = j.s("ico"); t = j.s("t"); s = j.s("s"); d = j.s("d")
+        subs = j.a("subs").map { Sub(id: $0.s("id"), t: $0.s("t"), s: $0.s("s"), d: $0.s("d")) }
+    }
+}
+/// 一天里的一行：一条记录 / 合成的一行 / 点开后的每次
+enum HRow: Equatable, Identifiable {
+    case item(HItem), multi(HMulti, open: Bool), sub(HMulti.Sub)
+    var id: String {
+        switch self {
+        case .item(let i): return i.id
+        case .multi(let m, _): return m.k
+        case .sub(let s): return "s|" + s.id
+        }
     }
 }
 
@@ -114,8 +140,21 @@ struct HGroup: Equatable, Identifiable {
     /// 属于哪个月（2026-12）：App 2.13 起记录按月收起
     var m = ""
     var items: [HItem] = []
+    var multi: [HMulti] = []
     var id: String { key }
-    init(_ j: J) { key = j.s("key"); t = j.s("t"); sum = j.s("sum"); m = j.s("m"); items = j.a("items").map(HItem.init) }
+    init(_ j: J) { key = j.s("key"); t = j.s("t"); sum = j.s("sum"); m = j.s("m"); items = j.a("items").map(HItem.init); multi = j.a("g").map(HMulti.init) }
+    /// 这天要画的行：几次的合成一行（放在最近那次的位置），open 里有的把每次也列出来
+    func rows(_ open: Set<String>) -> [HRow] {
+        var out: [HRow] = [], seen: Set<String> = []
+        for i in items {
+            guard let m = multi.first(where: { m in m.subs.contains { $0.id == i.id } }) else { out.append(.item(i)); continue }
+            if !seen.insert(m.k).inserted { continue }
+            let on = open.contains(m.k)
+            out.append(.multi(m, open: on))
+            if on { out += m.subs.map { .sub($0) } }
+        }
+        return out
+    }
 }
 
 /// 记录页的一个月：「12月 · 18 次 · 14 小时」，open = 展开（本月、上个月默认展开）
@@ -203,6 +242,9 @@ final class PagesModel: ObservableObject {
     /// 网页支持原生页（发来过数据）：记录 / 统计 / 设置用原生的
     @Published var ready = false
     @Published var history: [HGroup] = []
+    /// 2.35 点开了哪几个「爬楼梯 · 3 次」（记录页、统计日历共用；关掉 App 就忘了）
+    @Published var openRows: Set<String> = []
+    func toggleRow(_ k: String) { if openRows.contains(k) { openRows.remove(k) } else { openRows.insert(k) } }
     /// 网页给了月份（网页 1.35.58 起）：按月收起；没给就照旧按天平铺
     @Published var months: [HMonth] = []
     @Published var stats = Stats()

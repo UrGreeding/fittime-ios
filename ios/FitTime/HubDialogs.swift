@@ -31,7 +31,9 @@ extension Hub {
             refreshTimer(); refreshPages()
             if mode == .finish { ups = [] }
             if let x = extra {
+                extraAsking = true
                 Task { [self] in
+                    defer { extraAsking = false }
                     try? await Task.sleep(nanoseconds: 500_000_000)
                     guard await ask("把\(x.names.map { "「\($0)」" }.joined())加进「\(x.target)」吗？", text: "这次多练了计划外的动作。加进去以后，按这个计划练时就有它们",
                                     choices: [(v: "add", t: "加进去"), (v: "once", t: "只这次")]) == "add" else { return }
@@ -56,6 +58,7 @@ extension Hub {
                 // 2.20：只是看，往下拉就关（不放「关闭」）；右上「编辑」
                 return dialog(did, "训练详情", ns, right: ui.btn("f.edit", "编辑", st: "p") { d.sets = box.sets; d0 = d; sets0 = box.sets; viewing = false })
             }
+            if let m = ft.mergeNote(d) { ns.append(MNode(k: "tip", t: "🔗 " + m.title, s: m.text)) } // 2.35 接着今天那次练的
             let en = ft.enabledTypes()
             if !(en.count < 2 && en.contains { $0.id == d.type }) {
                 var opts = en.map { (v: $0.id, t: "\($0.ico) \($0.name)") }
@@ -111,7 +114,7 @@ extension Hub {
             case .finish:
                 ns.append(NUI.btnRow(ui.btn("f.del", "不保存，丢掉这次", st: "d") { [self] in
                     Task {
-                        guard await ask("丢掉这次训练？", text: "计时和记的组都不会保存。", ok: "丢掉", danger: true) != nil else { return }
+                        guard await ask("丢掉这次训练？", text: ft.draftMergeBase(d) != nil ? "只丢掉这一段，今天早些时候练的不受影响。" : "计时和记的组都不会保存。", ok: "丢掉", danger: true) != nil else { return }
                         saved = true; ft.discardActive(); close(did); refreshTimer()
                     }
                 }))
@@ -129,6 +132,17 @@ extension Hub {
             return dialog(did, title, ns, left: left, right: ui.btn("f.save", "保存", st: "p") { saveNow() },
                           dirty: mode == .finish ? nil : dirty, save: mode == .finish ? nil : saveNow)
         }
+    }
+
+    /// 2.35 日常记那天手动加过同名的动作、组数重量又不一样：问一次怎么办（几个动作、几次训练一起定）
+    func askSame() async {
+        if askingSame { return }
+        askingSame = true; defer { askingSame = false }
+        while extraAsking || stack.contains(where: { $0.id == "editDialog" || $0.id.hasPrefix("ask") }) { try? await Task.sleep(nanoseconds: 300_000_000) } // 正在填记录、正在问别的：等它
+        guard let q = ft.rcjClash(),
+              let how = await ask(q.title, text: q.text, cancel: "以后再说", buttons: [(v: "ft", t: "用 FitTime 的", st: "p"), (v: "both", t: "两份都留", st: ""), (v: "keep", t: "日常记的不动", st: "")])
+        else { return }
+        ft.answerRcjClash(how)
     }
 
     private func exSummary(_ ss: [JSON]) -> [MNode] {

@@ -4722,7 +4722,7 @@
    "init": {
     "id": 0,
     "type": "stairs",
-    "name": "爬楼",
+    "name": "爬楼梯",
     "strength": false,
     "startedAt": 0,
     "pausedMs": 0,
@@ -4754,7 +4754,7 @@
      "s": {
       "id": 1765000000000,
       "type": "stairs",
-      "name": "爬楼",
+      "name": "爬楼梯",
       "strength": false,
       "startedAt": 1765000000000,
       "pausedMs": 0,
@@ -4775,7 +4775,7 @@
       "done": []
      },
      "live": {
-      "ex": "爬楼",
+      "ex": "爬楼梯",
       "phase": "ready",
       "setNo": 1,
       "setOf": 0,
@@ -4800,7 +4800,7 @@
      "s": {
       "id": 1765000000000,
       "type": "stairs",
-      "name": "爬楼",
+      "name": "爬楼梯",
       "strength": false,
       "startedAt": 1765000000000,
       "pausedMs": 0,
@@ -4821,7 +4821,7 @@
       "done": []
      },
      "live": {
-      "ex": "爬楼",
+      "ex": "爬楼梯",
       "phase": "set",
       "setNo": 1,
       "setOf": 0,
@@ -4846,7 +4846,7 @@
      "s": {
       "id": 1765000000000,
       "type": "stairs",
-      "name": "爬楼",
+      "name": "爬楼梯",
       "strength": false,
       "startedAt": 1765000000000,
       "pausedMs": 0,
@@ -4873,7 +4873,7 @@
       ]
      },
      "live": {
-      "ex": "爬楼",
+      "ex": "爬楼梯",
       "phase": "rest",
       "setNo": 2,
       "setOf": 0,
@@ -4899,7 +4899,7 @@
      "s": {
       "id": 1765000000000,
       "type": "stairs",
-      "name": "爬楼",
+      "name": "爬楼梯",
       "strength": false,
       "startedAt": 1765000000000,
       "pausedMs": 0,
@@ -4927,7 +4927,7 @@
       ]
      },
      "live": {
-      "ex": "爬楼",
+      "ex": "爬楼梯",
       "phase": "rest",
       "setNo": 2,
       "setOf": 0,
@@ -4952,7 +4952,7 @@
      "s": {
       "id": 1765000000000,
       "type": "stairs",
-      "name": "爬楼",
+      "name": "爬楼梯",
       "strength": false,
       "startedAt": 1765000000000,
       "pausedMs": 0,
@@ -4980,7 +4980,7 @@
       ]
      },
      "live": {
-      "ex": "爬楼",
+      "ex": "爬楼梯",
       "phase": "set",
       "setNo": 2,
       "setOf": 0,
@@ -5005,7 +5005,7 @@
      "s": {
       "id": 1765000000000,
       "type": "stairs",
-      "name": "爬楼",
+      "name": "爬楼梯",
       "strength": false,
       "startedAt": 1765000000000,
       "pausedMs": 0,
@@ -5039,7 +5039,7 @@
       ]
      },
      "live": {
-      "ex": "爬楼",
+      "ex": "爬楼梯",
       "phase": "rest",
       "setNo": 3,
       "setOf": 0,
@@ -5064,7 +5064,7 @@
      "s": {
       "id": 1765000000000,
       "type": "stairs",
-      "name": "爬楼",
+      "name": "爬楼梯",
       "strength": false,
       "startedAt": 1765000000000,
       "pausedMs": 0,
@@ -5098,7 +5098,7 @@
       ]
      },
      "live": {
-      "ex": "爬楼",
+      "ex": "爬楼梯",
       "phase": "set",
       "setNo": 3,
       "setOf": 0,
@@ -5123,7 +5123,7 @@
      "s": {
       "id": 1765000000000,
       "type": "stairs",
-      "name": "爬楼",
+      "name": "爬楼梯",
       "strength": false,
       "startedAt": 1765000000000,
       "pausedMs": 0,
@@ -5157,7 +5157,7 @@
       ]
      },
      "live": {
-      "ex": "爬楼",
+      "ex": "爬楼梯",
       "phase": "rest",
       "setNo": 3,
       "setOf": 0,
@@ -5182,7 +5182,7 @@
      "s": {
       "id": 1765000000000,
       "type": "stairs",
-      "name": "爬楼",
+      "name": "爬楼梯",
       "strength": false,
       "startedAt": 1765000000000,
       "pausedMs": 0,
@@ -5220,7 +5220,7 @@
       ]
      },
      "live": {
-      "ex": "爬楼",
+      "ex": "爬楼梯",
       "phase": "rest",
       "setNo": 4,
       "setOf": 0,

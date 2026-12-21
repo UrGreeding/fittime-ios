@@ -49,6 +49,7 @@ final class Hub: NSObject {
         guard !started else { return }
         started = true
         ft.onToast = { [weak self] s in self?.toast(s) }
+        ft.onRcjClash = { [weak self] in Task { @MainActor in await self?.askSame() } }
         ft.onPlanDone = { [weak self] in self?.planDone = true }
         ft.onMyTurn = { [weak self] prev in self?.myTurn(prev) }
         ft.onLiveChanged = { [weak self] m in if let m = m { self?.toast(m) }; self?.refresh() }
@@ -329,6 +330,7 @@ final class Hub: NSObject {
     }
 
     private var askSeq = 0
+    var extraAsking = false, askingSame = false // 「加进计划吗」还没答完；同名动作正在问
     /// 系统提示框：确认（返回 "ok"）、输入一句话（返回文字）、几个选一个（返回选中的值）；取消 / 关掉 = nil
     func ask(_ title: String, text: String = "", ok: String = "确定", cancel: String = "取消", danger: Bool = false,
              input: (value: String, ph: String)? = nil, choices: [(v: String, t: String)]? = nil,

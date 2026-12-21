@@ -172,7 +172,7 @@ final class NativeTests: XCTestCase {
         let l = try XCTUnwrap(HKItem.list([
             ["id": "a", "ty": "strength", "at": 1_700_000_000_000, "sec": 3000, "nm": "力量 · 推日", "n": 20, "vol": 6240],
             ["id": "b", "ty": "run", "at": 1_700_100_000_000, "sec": 1800, "nm": "跑步", "n": 0, "vol": 0],
-            ["id": "c", "ty": "stairs", "at": 1_700_200_000_000, "sec": 0, "nm": "爬楼"], // 0 秒：不写
+            ["id": "c", "ty": "stairs", "at": 1_700_200_000_000, "sec": 0, "nm": "爬楼梯"], // 0 秒：不写
             ["ty": "run", "at": 1, "sec": 1],                                                  // 没有 id：不要
         ]))
         XCTAssertEqual(l.map { $0.id }, ["a", "b"])
