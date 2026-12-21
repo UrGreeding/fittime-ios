@@ -224,18 +224,19 @@ extension Hub {
         let snd = Self.SOUNDS.contains { $0.0 == s.s("sound") } ? s.s("sound") : "beep"
         return [
             NUI.h("休息提醒"),
-            NUI.p("FitTime 开着、屏幕亮着时：用下面选的提示音（侧边静音开关打开时听不到，除非打开「静音模式下也响」）。锁屏或切到别的 App：休息到点 App 弹系统通知、响一声", "m"),
+            NUI.p("FitTime 开着、屏幕亮着时：用下面选的提示音（侧边静音开关打开时听不到，除非打开「静音模式下也响」）。锁屏或切到别的 App：休息到点弹通知，声音看下面「锁屏时也由 App 放提示音」", "m"),
             NUI.row("到点播放提示音", "", ui.tog("a.on", s.b("soundOn")) { [self] v in setS("soundOn", .bool(v)) }),
             NUI.row("提示音", "", ui.sel("a.sound", snd, Self.SOUNDS.map { ($0.0, $0.1) }) { [self] v in setS("sound", .str(v)); play("done", test: true) }),
             NUI.row("到点响几遍", "响得越久越不容易错过", ui.sel("a.rep", "\(Int(s.d("soundRepeat")))", [("1", "1 遍"), ("2", "2 遍"), ("3", "3 遍")]) { [self] v in
                 setS("soundRepeat", .num(Double(v) ?? 2)); play("done", test: true) }),
             NUI.row("静音模式下也响", "侧边静音开关打开时也放提示音；响的时候会把正在放的音乐调小", ui.tog("a.loud", s.b("loudSilent")) { [self] v in setS("loudSilent", .bool(v)) }),
+            NUI.row("锁屏时也由 App 放提示音", "锁屏或切到别的 App 时也听得到，手机静音也响，会把音乐调小；训练时多耗一点电。关了就只靠系统通知响", ui.tog("a.lock", s.b("lockSound")) { [self] v in setS("lockSound", .bool(v)) }),
             NUI.row("音量", "超过 100% 是加响：更响，声音会更「冲」一点", ui.rng("a.vol", s.d("volume"), min: 10, max: 200, step: 10, unit: "%") { [self] v in
                 setS("volume", .num(v)); play("done", test: true) }),
-            NUI.row("还剩 10 秒先提醒", "响两遍、震一下", ui.tog("a.pre", s.b("preWarn")) { [self] v in setS("preWarn", .bool(v)); app.syncAlerts() }),
+            NUI.row("还剩 10 秒先提醒", "FitTime 开着时响两遍、震一下；锁屏或切到别的 App 时只提醒「休息够了」", ui.tog("a.pre", s.b("preWarn")) { [self] v in setS("preWarn", .bool(v)) }),
             NUI.row("忘了开始或忘了记时提醒", "休息够了 2 分钟没开始、一组做了很久没记，各提醒一次", ui.tog("a.late", s.b("lateWarn")) { [self] v in setS("lateWarn", .bool(v)); app.syncAlerts() }),
             NUI.line([ui.btn("a.test", "🔔 试听到点") { [self] in play("done", test: true) }, ui.btn("a.testpre", "试听预告") { [self] in play("pre", test: true) }]),
-            NUI.p("锁屏提醒：已开启。锁屏或切到别的 App 时，休息到点 App 弹通知，用上面选的提示音（第一次要允许通知）。手机静音时通知不出声，这是系统的规定", "m"),
+            NUI.p("锁屏提醒：已开启。锁屏或切到别的 App 时，休息到点 App 弹通知，第一次要允许通知", "m"),
         ]
     }
 

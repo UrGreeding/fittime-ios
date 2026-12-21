@@ -29,10 +29,11 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
         return true
     }
 
-    // 2.28 App 开着时也在顶上弹横幅（以前只响一声，常常没注意到）
+    // App 开着时弹不弹横幅：2.39 起只弹「忘了开始 / 忘了记」
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        completionHandler(AppState.showing(notification.request.identifier, sound: FT.shared.settings.b("soundOn"), quiet: AppState.shared.session?.rm == true))
+        completionHandler(AppState.showing(notification.request.identifier, sound: FT.shared.settings.b("soundOn"), quiet: AppState.shared.session?.rm == true,
+                                             active: UIApplication.shared.applicationState == .active))
     }
 
 

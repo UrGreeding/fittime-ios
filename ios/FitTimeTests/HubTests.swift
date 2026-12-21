@@ -370,14 +370,50 @@ final class HubTests: XCTestCase {
         hub.timer(.act(.setstart)); let t2 = Date().addingTimeInterval(30)
         if app.session?.setAt == nil { XCTAssertTrue(app.tap(.setstart, now: t2)) }
         XCTAssertFalse(app.tap(.lap, now: Date()) && app.tap(.setstart, now: Date()), "连点不会又开始下一组")
-        XCTAssertEqual(AppState.showing("fittime-rest-done", sound: true), [.banner]); XCTAssertEqual(AppState.showing("fittime-rest-long", sound: true), [.banner, .sound])
-        XCTAssertEqual(AppState.showing("fittime-rest-late", sound: false), [.banner]); XCTAssertEqual(AppState.showing("x", sound: true), []); XCTAssertEqual(AppState.showing("fittime-rest-done", sound: true, quiet: true), [])
+        XCTAssertEqual(AppState.showing("fittime-rest-done", sound: true), [], "2.39 App 开着：休息到点不弹横幅"); XCTAssertEqual(AppState.showing("fittime-rest-pre", sound: true), []); XCTAssertEqual(AppState.showing("fittime-rest-long", sound: true), [.banner, .sound])
+        XCTAssertEqual(AppState.showing("fittime-rest-late", sound: false), [.banner]); XCTAssertEqual(AppState.showing("x", sound: true), []); XCTAssertEqual(AppState.showing("fittime-rest-late", sound: true, quiet: true), [])
+        XCTAssertEqual(AppState.showing("fittime-rest-done", sound: true, active: false), [.banner, .sound], "2.39 正在锁屏：App 自己不响，让系统响")
+        XCTAssertEqual(AppState.showing("fittime-rest-done", sound: true, quiet: true, active: false), [])
+        let one = AlertPlan.Item(key: .done, at: t, title: "", body: "")
+        XCTAssertEqual(AppState.stale(AppState.alertIds, [one]), ["fittime-rest-pre", "fittime-rest-late", "fittime-rest-long"], "马上要重排的不先删：不然新排的可能一起被删")
         // 内容没变：不重存、不刷小组件
         hub.refreshTimer(); let n = app.saves; hub.refreshTimer(); hub.refreshTimer(); XCTAssertEqual(app.saves, n)
         // 链接 / 通知进来的「开始」只打开 App
         if app.session?.setAt != nil { _ = app.tap(.unset); hub.flushPending() }
         hub.perform("setstart"); await Task.yield(); XCTAssertNil(app.session?.setAt)
         XCTAssertTrue(LiveActivity.tells(.active)); XCTAssertFalse(LiveActivity.tells(.background) || LiveActivity.tells(.inactive), "在后台没开起来：先不说")
+    }
+
+    /// 2.39 灵动岛上「开始第 N 组」点一下就开始；刚记完一组手快多点的不算
+    func testIslandStart() async throws {
+        try seed(active: true); let app = hub.app, t = Date().addingTimeInterval(60)
+        if app.session?.setAt != nil { XCTAssertTrue(app.tap(.lap, now: Date().addingTimeInterval(-30))); hub.refreshNow() }
+        var ok = await app.press("setstart1", now: t); XCTAssertTrue(ok); XCTAssertNotNil(app.session?.setAt); XCTAssertNil(app.widget.live?.arm)
+        ok = await app.press("lap", now: t.addingTimeInterval(5)); XCTAssertTrue(ok); XCTAssertNil(app.session?.setAt)
+        ok = await app.press("setstart1", now: t.addingTimeInterval(5.4)); XCTAssertFalse(ok); XCTAssertNil(app.session?.setAt, "1 秒内多点的一下不会开始下一组")
+    }
+
+    /// 2.39「直接记一组」：先问；取消不记，点「记一组」才记；问的时候在锁屏上开始了一组，也不记
+    func testDirectAsk() async throws {
+        try seed(active: true); let app = hub.app
+        if app.session?.setAt != nil { XCTAssertTrue(app.tap(.lap, now: Date().addingTimeInterval(-30))); hub.refreshNow() }
+        XCTAssertEqual(app.session?.can(.lap), true); let laps = try XCTUnwrap(app.session?.laps), text = TimerFace.directText(try XCTUnwrap(app.session))
+        func top() -> String? { hub.stack.last.flatMap { $0.id.hasPrefix("ask") ? $0.id : nil } }
+        func until(_ what: String, _ ok: () -> Bool) async throws {
+            for _ in 0..<200 { if ok() { return }; try await Task.sleep(nanoseconds: 50_000_000) }
+            XCTFail("等不到：\(what)")
+        }
+        func answer(_ t: String) async throws {
+            hub.timer(.direct); try await until("弹出确认框") { top() != nil }
+            XCTAssertEqual(app.session?.laps, laps, "没确认之前不记")
+            let id = try XCTUnwrap(top()); XCTAssertTrue(dialog(id)?.nodes.contains { $0.t == text } ?? false, text)
+            if t == "锁屏开始" { XCTAssertTrue(app.tap(.setstart, now: Date().addingTimeInterval(-10))) }
+            tapIn(id, t == "取消" ? "取消" : "记一组"); try await until("确认框关掉") { top() == nil }
+            for _ in 0..<20 { await Task.yield() }
+        }
+        try await answer("取消"); XCTAssertEqual(app.session?.laps, laps)
+        try await answer("锁屏开始"); XCTAssertEqual(app.session?.laps, laps, "问的时候训练变了：不记"); XCTAssertTrue(app.tap(.unset))
+        try await answer("记一组"); try await until("记上了") { app.session?.laps == laps + 1 }
     }
 
     /// 2.31 刚结束 / 刚开始训练：离开 App 时再叫小组件刷新一次，只补一次；训练状态没换就不补（省电）

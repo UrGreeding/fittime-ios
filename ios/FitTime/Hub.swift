@@ -194,6 +194,8 @@ final class Hub: NSObject {
                 if case .lap = a { UIImpactFeedbackGenerator(style: .medium).impactOccurred() } else { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
                 root?.model.undoUntil = a == .setstart ? Date().addingTimeInterval(TimerModel.undoSec) : nil // 5 秒内能撤销
             }
+        case .direct:
+            askDirect()
         case .bump(let weight, let up):
             if let a = app.session?.bump(weight: weight, up: up, ws: root?.model.info.ws ?? 2.5), app.tap(a) { UISelectionFeedbackGenerator().selectionChanged() }
         case .type:
@@ -248,6 +250,16 @@ final class Hub: NSObject {
     }
 
     /// 点了重量次数的数字：直接输入（老写法，兜底）
+    /// 2.39「直接记一组」先问一句（容易误点）。问的时候训练变了（锁屏上记了一组、结束了）就不记
+    private func askDirect() {
+        guard let s = app.session, s.can(.lap) else { return }
+        let key = { (s: OfflineSession?) in s.map { "\($0.id)|\($0.laps)|\($0.setAt ?? -1)|\($0.paused)" } }, was = key(s)
+        Task { @MainActor in
+            guard await ask("直接记一组？", text: TimerFace.directText(s), ok: "记一组") != nil, key(app.session) == was else { return }
+            timer(.act(.lap))
+        }
+    }
+
     private func askWeight() {
         guard let h = app.session?.head else { return }
         let st = h.k == "s"
@@ -432,12 +444,14 @@ final class Hub: NSObject {
         ft.net.foreground = false
         ft.kv.later = false // 要离开了：没写完的写完，之后当场写
         app.syncAlerts()
+        LockSound.shared.sync(active: false)
         refreshTimer()
     }
 
     @objc private func didEnterBackground() { app.left() }
 
     @objc private func didBecomeActive() {
+        LockSound.shared.sync(active: true)
         ft.kv.later = true
         UNUserNotificationCenter.current().removeAllDeliveredNotifications()
         Signing.schedule() // 2.32 签名快到期：首页提示，到期前一天通知

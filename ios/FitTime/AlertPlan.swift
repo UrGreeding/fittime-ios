@@ -1,8 +1,10 @@
 import Foundation
 
 /// 2.28 这一刻起要出哪几条通知（纯逻辑，单元测试直接测）。训练状态一变就重算、重排：
-/// App 里点、锁屏 / 小组件点、Siri 说的都走这里，以前在锁屏上记一组时漏了「还剩 10 秒」那条
+/// App 里点、锁屏 / 小组件点、Siri 说的都走这里。
+/// 2.39 每次休息只排「休息够了」一条：「还剩 10 秒」不再发通知（一组接一组一直弹，太烦），App 开着时照样响、震
 enum AlertPlan {
+    /// pre 2.39 起不再排；留着是为了换成新版时能清掉旧版排好的那条
     enum Key: String, CaseIterable { case pre, done, late, long }
     struct Item: Equatable {
         var key: Key, at: Date, title: String, body: String
@@ -11,13 +13,12 @@ enum AlertPlan {
     }
     static let lateSec = 120.0, longMin = 180.0
 
-    /// pre = 还剩 10 秒先提醒；remind = 忘了开始 / 忘了记时再提醒一次
-    static func make(_ s: OfflineSession?, pre: Bool, remind: Bool, now: Date = Date()) -> [Item] {
+    /// remind = 忘了开始 / 忘了记时再提醒一次
+    static func make(_ s: OfflineSession?, remind: Bool, now: Date = Date()) -> [Item] {
         guard let s = s, s.started, !s.paused, s.ro != true, !s.isCont, let l = s.live(now) else { return [] }
         let n = "第 \(l.setNo) 组", what = l.ex.isEmpty || !s.strength ? n : "\(l.ex) \(n)"
         var out: [Item] = []
-        if l.phase == "rest", let a = l.restAt, let e = l.restEnd {
-            if pre, e.timeIntervalSince(a) >= 20 { out.append(Item(key: .pre, at: e.addingTimeInterval(-10), title: "休息还剩 10 秒", body: "准备：\(what)")) }
+        if l.phase == "rest", let e = l.restEnd {
             out.append(Item(key: .done, at: e, title: "休息够了", body: "开始\(what)" + (l.tgt.map { " \($0)" } ?? "")))
             // 一起练要等别人做完，不催
             if remind, s.rm != true { out.append(Item(key: .late, at: e.addingTimeInterval(lateSec), title: "还没开始\(n)", body: "已经多休息了 2 分钟")) }

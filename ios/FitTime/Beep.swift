@@ -18,6 +18,7 @@ enum Beep {
         p.play()
         let w = DispatchWorkItem {
             player = nil
+            if LockSound.shared.on { return } // 响到一半锁了屏：LockSound 已经接手，别把它关了
             // 放完：不再压低别的声音，交还给别的 App（音乐恢复音量 / 接着放）
             try? s.setCategory(.ambient, options: [.mixWithOthers])
             try? s.setActive(false, options: .notifyOthersOnDeactivation)

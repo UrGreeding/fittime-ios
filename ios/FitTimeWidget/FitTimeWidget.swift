@@ -131,21 +131,20 @@ struct ActionPill: View {
     let tint: Color
     var offline = false
     var filled = true
-    var armed = false // 「开始第 N 组」点过一下
+    // 只有灵动岛用：要长按展开才看得到按钮，不容易误碰，「开始第 N 组」点一下就开始（2.39；锁屏上还是点两下）
     var body: some View {
         if #available(iOS 17.0, *), offline {
-            TapButton(intent: TrainingActionIntent(act)) { label($0) }
+            TapButton(intent: TrainingActionIntent(act == "setstart" ? "setstart1" : act)) { label($0) }
         } else {
             Link(destination: url(act)) { label(false) }
         }
     }
     private func label(_ busy: Bool) -> some View {
-        let ask = armed || (busy && act == "setstart"), wait = busy && (armed || act != "setstart")
-        return Text(wait ? SessionAct.busyText(act) : ask ? "再点一下开始" : title).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
+        return Text(busy ? SessionAct.busyText(act) : title).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
             .frame(maxWidth: .infinity).padding(.vertical, 7)
-            .background(ask ? armOrange : filled ? Color.white : Color.white.opacity(0.22), in: Capsule())
-            .foregroundColor(ask ? .black : filled ? tint : .white)
-            .opacity(wait ? 0.6 : 1)
+            .background(filled ? Color.white : Color.white.opacity(0.22), in: Capsule())
+            .foregroundColor(filled ? tint : .white)
+            .opacity(busy ? 0.6 : 1)
     }
 }
 
@@ -159,7 +158,7 @@ struct ButtonsRow: View {
         if !list.isEmpty {
             HStack(spacing: 8) {
                 ForEach(Array(list.enumerated()), id: \.offset) { i, b in
-                    ActionPill(title: b.title, act: b.act, tint: tint, offline: s.offline(b.act), filled: i == 0, armed: b.act == "setstart" && s.armed())
+                    ActionPill(title: b.title, act: b.act, tint: tint, offline: s.offline(b.act), filled: i == 0)
                 }
             }
         }

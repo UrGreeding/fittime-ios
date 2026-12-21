@@ -109,6 +109,10 @@ final class AppState {
 
     /// 2.28 锁屏、灵动岛、小组件、控制中心上的按钮（Siri 不走这里）：「开始第 N 组」点两下才算，不小心碰到不会开始
     func press(_ act: String, now: Date = Date()) async -> Bool {
+        if act == "setstart1" { // 2.39 灵动岛：点一下就开始；刚记完一组 1 秒内多点的那一下不算
+            guard abs(now.timeIntervalSince(lastMain)) >= Self.tapGap, await run("setstart") else { return false }
+            lastMain = now; return true
+        }
         let a = act == "next" ? session?.nextAct : SessionAct(act)
         // 小组件上的「开始训练」（start）自己会问第二下（ArmStartIntent），控制中心的（next）在这里问
         if a == .setstart || (a == .start && act == "next"), !widget.armed(now) { return await arm(now) }
@@ -167,48 +171,57 @@ final class AppState {
     }
 
     /// 2.24：通知用的提示音提前做好（打开 App、改提示音时），锁屏 / 小组件上记一组时不用现做
-    static func prepareSounds() { _ = alertSound(pre: false); _ = alertSound(pre: true) }
+    static func prepareSounds() { _ = alertSound() }
 
     /// 2.23：通知也用设置里选的提示音（系统只认放在 Library/Sounds 里的文件）。提示音关了、写不成：系统默认那一声
-    static func alertSound(pre: Bool) -> UNNotificationSound {
+    static func alertSound() -> UNNotificationSound {
         let ft = FT.shared, s = ft.settings, fm = FileManager.default
         guard s.b("soundOn"), let lib = fm.urls(for: .libraryDirectory, in: .userDomainMask).first else { return .default }
-        let dir = lib.appendingPathComponent("Sounds", isDirectory: true), kind = pre ? "ft-pre2-" : "ft-done-" // pre2：2.28 起响两遍
+        let dir = lib.appendingPathComponent("Sounds", isDirectory: true), kind = "ft-done-"
         let name = kind + "\(s.s("sound"))-\(Int(s.d("volume")))-\(Int(s.d("soundRepeat"))).wav", file = dir.appendingPathComponent(name)
         if !fm.fileExists(atPath: file.path) {
             try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
-            for old in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? [] where old.hasPrefix(kind) || (pre && old.hasPrefix("ft-pre-")) { try? fm.removeItem(at: dir.appendingPathComponent(old)) }
-            do { try ft.soundData(pre: pre).write(to: file, options: .atomic) } catch { return .default }
+            for old in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? [] where old.hasPrefix(kind) || old.hasPrefix("ft-pre") { try? fm.removeItem(at: dir.appendingPathComponent(old)) }
+            do { try ft.soundData().write(to: file, options: .atomic) } catch { return .default }
         }
         return UNNotificationSound(named: UNNotificationSoundName(name))
     }
 
-    /// 2.28 照现在的训练状态排好通知；和上次排的一样就不动。App 开着也排着：开着时系统只弹横幅，声音由 App 自己放。
+    /// 2.28 照现在的训练状态排好通知；和上次排的一样就不动。App 开着也排着，到时候按 showing 决定弹不弹。
     /// 换了阶段（开始下一组、记了一组、暂停）：通知栏里旧的「休息够了」也清掉
     func syncAlerts(now: Date = Date()) {
-        let set = FT.shared.settings, items = AlertPlan.make(session, pre: set.b("preWarn"), remind: set.b("lateWarn"), now: now)
+        defer { if UIApplication.shared.applicationState != .active { LockSound.shared.sync(active: false) } }
+        let set = FT.shared.settings, items = AlertPlan.make(session, remind: set.b("lateWarn"), now: now)
         let stage = session.map { "\($0.id)|\($0.laps)|\($0.setAt ?? -1)|\($0.paused)" } ?? ""
         let moved = stage != alertStage
         if !moved, let old = planned, AlertPlan.same(old, items, now: now) { return }
         alertStage = stage; planned = items
         let c = UNUserNotificationCenter.current(), ids = Self.alertIds + Self.oldIds
-        c.removePendingNotificationRequests(withIdentifiers: ids)
+        // 2.39 只删这次不再要的：删除是系统在后台慢慢做的，删了马上用同一个编号重排，新排的可能被一起删掉（锁屏时有时无）。同编号的直接盖掉旧的
+        c.removePendingNotificationRequests(withIdentifiers: Self.stale(ids, items))
         if moved { c.removeDeliveredNotifications(withIdentifiers: ids) }
-        for i in items {
-            let ct = UNMutableNotificationContent()
-            ct.title = i.title; ct.body = i.body; ct.threadIdentifier = "fittime-rest"
-            ct.sound = Self.alertSound(pre: i.key == .pre)
-            c.add(UNNotificationRequest(identifier: "fittime-rest-\(i.key.rawValue)", content: ct,
-                                        trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(0.5, i.at.timeIntervalSince(now)), repeats: false)))
-        }
+        for i in items { Self.post(i, now: now) }
+    }
+    /// 排一条通知（同编号的直接盖掉）。silent：App 自己放声音（LockSound），通知只弹不响
+    static func post(_ i: AlertPlan.Item, silent: Bool = false, now: Date = Date()) {
+        let ct = UNMutableNotificationContent()
+        ct.title = i.title; ct.body = i.body; ct.threadIdentifier = "fittime-rest"
+        if !silent { ct.sound = alertSound() }
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "fittime-rest-\(i.key.rawValue)", content: ct,
+            trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(0.5, i.at.timeIntervalSince(now)), repeats: false)))
+    }
+    static func stale(_ ids: [String], _ items: [AlertPlan.Item]) -> [String] {
+        let keep = Set(items.map { "fittime-rest-\($0.key.rawValue)" })
+        return ids.filter { !keep.contains($0) }
     }
     private var alertStage: String?
     private(set) var planned: [AlertPlan.Item]?
 
-    /// App 开着时通知怎么出：都只弹横幅、不进通知栏；休息到点和预告的声音 App 自己放，「忘了」那两条让系统响
-    static func showing(_ id: String, sound: Bool, quiet: Bool = false) -> UNNotificationPresentationOptions {
-        guard !quiet, let k = AlertPlan.Key.allCases.first(where: { id == "fittime-rest-\($0.rawValue)" }) else { return [] }
-        return sound && (k == .late || k == .long) ? [.banner, .sound] : [.banner]
+    /// App 开着时通知怎么出：2.39 休息到点不弹（屏幕上就有倒计时，声音 App 自己放），只有「忘了」那两条弹横幅、让系统响。
+    /// active = 正在前台用。正在锁屏、拉着通知中心时 App 自己不放声音（Hub.tick），这时要让系统弹、系统响，不然一点动静都没有
+    static func showing(_ id: String, sound: Bool, quiet: Bool = false, active: Bool = true) -> UNNotificationPresentationOptions {
+        guard !quiet, (active ? [AlertPlan.Key.late, .long] : AlertPlan.Key.allCases).contains(where: { id == "fittime-rest-\($0.rawValue)" }) else { return [] }
+        return sound ? [.banner, .sound] : [.banner]
     }
 
     // MARK: 存给小组件：写进和小组件共用的文件夹（2.23 起小组件直接读，不再经服务器中转）

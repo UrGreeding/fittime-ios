@@ -581,22 +581,34 @@ final class NativeTests: XCTestCase {
 
     func testAlertPlan() throws {
         var s = try resting()
-        func keys(_ t: Double, pre: Bool = true, remind: Bool = true) -> [String] { AlertPlan.make(s, pre: pre, remind: remind, now: at(t)).map { "\($0.key.rawValue)@\(Int($0.at.timeIntervalSince1970) - 1_700_000_000)" } }
-        XCTAssertEqual(keys(101), ["pre@210", "done@220", "late@340"], "还剩 10 秒、到点、2 分钟还没开始")
-        XCTAssertEqual(keys(101, pre: false), ["done@220", "late@340"]); XCTAssertEqual(keys(101, remind: false), ["pre@210", "done@220"])
+        func keys(_ t: Double, remind: Bool = true) -> [String] { AlertPlan.make(s, remind: remind, now: at(t)).map { "\($0.key.rawValue)@\(Int($0.at.timeIntervalSince1970) - 1_700_000_000)" } }
+        XCTAssertEqual(keys(101), ["done@220", "late@340"], "2.39 休息只排到点一条（没有还剩 10 秒），再就是 2 分钟还没开始")
+        XCTAssertEqual(keys(101, remind: false), ["done@220"])
         XCTAssertEqual(keys(215), ["done@220", "late@340"], "过了的不再出"); XCTAssertEqual(keys(230), ["late@340"]); XCTAssertEqual(keys(341), [])
-        let i = AlertPlan.make(s, pre: true, remind: true, now: at(101))
-        XCTAssertEqual(i.map { $0.title }, ["休息还剩 10 秒", "休息够了", "还没开始第 2 组"]); XCTAssertEqual(i[1].body, "开始杠铃卧推 第 2 组 60×8")
-        XCTAssertTrue(AlertPlan.same(i, AlertPlan.make(s, pre: true, remind: true, now: at(215)), now: at(215)), "响过的不算变了：不重排")
-        XCTAssertFalse(AlertPlan.same(i, AlertPlan.make(s, pre: false, remind: true, now: at(101)), now: at(101)))
+        let i = AlertPlan.make(s, remind: true, now: at(101))
+        XCTAssertEqual(i.map { $0.title }, ["休息够了", "还没开始第 2 组"]); XCTAssertEqual(i[0].body, "开始杠铃卧推 第 2 组 60×8")
+        XCTAssertTrue(AlertPlan.same(i, AlertPlan.make(s, remind: true, now: at(225)), now: at(225)), "响过的不算变了：不重排")
+        XCTAssertFalse(AlertPlan.same(i, AlertPlan.make(s, remind: false, now: at(101)), now: at(101)))
         // 做组中：上一组 90 秒 → 4.5 分钟往上取整 5 分钟；上一组很短：最少 3 分钟
         XCTAssertNotNil(s.apply(.setstart, now: at(230))); XCTAssertEqual(keys(231), ["long@530"]); XCTAssertEqual(keys(231, remind: false), [])
-        XCTAssertEqual(AlertPlan.make(s, pre: true, remind: true, now: at(231)).first?.title, "第 2 组已经 5 分钟了")
+        XCTAssertEqual(AlertPlan.make(s, remind: true, now: at(231)).first?.title, "第 2 组已经 5 分钟了")
         s.done?[0].d = 20; XCTAssertEqual(keys(231), ["long@410"])
         XCTAssertNotNil(s.apply(.pause, now: at(240))); XCTAssertEqual(keys(241), [], "暂停：都不提醒")
-        XCTAssertEqual(AlertPlan.make(try resting(",\"ro\":true"), pre: true, remind: true, now: at(101)), [], "只在看别的设备")
-        XCTAssertEqual(AlertPlan.make(try resting(",\"rm\":true"), pre: true, remind: true, now: at(101)).map { $0.key }, [.pre, .done], "一起练：要等别人，不催")
-        XCTAssertEqual(AlertPlan.make(nil, pre: true, remind: true), [])
+        XCTAssertEqual(AlertPlan.make(try resting(",\"ro\":true"), remind: true, now: at(101)), [], "只在看别的设备")
+        XCTAssertEqual(AlertPlan.make(try resting(",\"rm\":true"), remind: true, now: at(101)).map { $0.key }, [.done], "一起练：要等别人，不催")
+        XCTAssertEqual(AlertPlan.make(nil, remind: true), [])
+    }
+
+    /// 2.39 锁屏时 App 自己放提示音：什么时候开着、下一条响哪个
+    func testLockSound() throws {
+        var s = try resting()
+        func w(_ s: OfflineSession?, lock: Bool = true, sound: Bool = true, active: Bool = false) -> Bool { LockSound.wants(s, lock: lock, sound: sound, active: active) }
+        XCTAssertTrue(w(s)); XCTAssertFalse(w(nil)); XCTAssertFalse(w(s, lock: false)); XCTAssertFalse(w(s, sound: false)); XCTAssertFalse(w(s, active: true), "App 开着：Beep 放")
+        XCTAssertFalse(w(try resting(",\"ro\":true")), "只在看别的设备")
+        let i = AlertPlan.make(s, remind: true, now: at(101))
+        XCTAssertEqual(LockSound.next(i, now: at(101))?.key, .done); XCTAssertEqual(LockSound.next(i, now: at(220))?.key, .late); XCTAssertNil(LockSound.next(i, now: at(340)))
+        XCTAssertNotNil(s.apply(.pause, now: at(110))); XCTAssertFalse(w(s), "暂停：不开着")
+        XCTAssertEqual((Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String]) ?? [], ["audio"], "没有这个，锁屏后系统会停掉 App")
     }
 
     func testUndoStart() throws {

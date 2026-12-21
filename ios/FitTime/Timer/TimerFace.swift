@@ -67,6 +67,7 @@ struct TimerInfo: Equatable {
 /// 计时页上点了什么
 enum TimerCommand: Equatable {
     case act(SessionAct)
+    case direct             // 2.39「直接记一组」：先问一句再记
     case finish             // 结束：交给网页的结束面板
     case webStart           // 原生状态机开始不了（少见）：叫网页开始（App 2.6 起不再打开网页的计时页）
     case bump(weight: Bool, up: Bool) // 重量 / 次数 ＋ −（按住连续）：按点的那一刻的值算
@@ -156,6 +157,12 @@ struct TimerFace: Equatable {
         return m >= 60 ? "\(m / 60) 小时" + (m % 60 > 0 ? " \(m % 60) 分" : "") : "\(m) 分钟"
     }
 
+    /// 2.39「直接记一组」确认框里写的：动作、第几组、重量次数（和网页 askDirect 一样）
+    static func directText(_ s: OfflineSession) -> String {
+        let h = s.strength ? s.head : nil, no = "第 \(h?.setNo ?? s.laps + 1) 组"
+        let what = h.map { "\($0.ex) \(no) · " + ($0.w > 0 ? "\(num($0.w)) kg × " : "") + "\(num($0.r)) \($0.k == "s" ? "秒" : "次")" } ?? no
+        return what + "\n没点「开始」，这组不记用时"
+    }
     static func num(_ v: Double) -> String { v == v.rounded() && abs(v) < 1e9 ? String(Int(v)) : String(v) }
 
     static func make(_ s: OfflineSession?, info: TimerInfo, plan: [PlanItem], now: Date) -> TimerFace {
@@ -327,7 +334,7 @@ struct TimerFace: Equatable {
         } else {
             f.main = s.can(.setstart) ? Button(title: "开始第 \(setNo) 组", cmd: .act(.setstart), tint: .blue) : (s.head == nil && info.all ? Button(title: "先选一个动作", cmd: .openPanel, tint: .blue) : Button(title: "填好次数再开始", cmd: s.head != nil ? .type : .openPanel, tint: .gray))
             f.row = [pause, finish]
-            if s.can(.lap) { f.link = Button(title: "忘了点开始？直接记一组", cmd: .act(.lap), tint: .blue) }
+            if s.can(.lap) { f.link = Button(title: "忘了点开始？直接记一组", cmd: .direct, tint: .blue) }
         }
         f.adds = phase == "rest" && s.lastRest > 0 && !s.paused && info.rm?.tog != true
 
