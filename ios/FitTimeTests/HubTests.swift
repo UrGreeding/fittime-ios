@@ -64,6 +64,12 @@ final class HubTests: XCTestCase {
         tap(d.nodes, t, file: file, line: line)
     }
 
+    /// 2.43 Siri 别名只留「小铁」：「飞特」和苹果「健身」（Fitness）读音太像，会和健康、健身弄混
+    func testSiriAltNames() throws {
+        let alts = (Bundle.main.object(forInfoDictionaryKey: "INAlternativeAppNames") as? [[String: Any]] ?? []).compactMap { $0["INAlternativeAppName"] as? String }
+        XCTAssertEqual(alts, ["小铁"])
+    }
+
     func testSettings() throws {
         try seed()
         let main = try XCTUnwrap(root.pages.settings["main"])

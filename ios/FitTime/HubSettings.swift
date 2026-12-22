@@ -94,7 +94,7 @@ extension Hub {
 
     /// 2.26：Siri 能听懂的全部口令
     private func siriNodes() -> [MNode] {
-        var ns = [NUI.h("怎么说"), MNode(k: "tip", t: "嘿 Siri，小铁，做完了", s: "先叫 Siri，再说 App 名，再说下面的话。App 名说「小铁」「飞特」「FitTime」都行（FitTime 容易被听成 FaceTime）")]
+        var ns = [NUI.h("怎么说"), MNode(k: "tip", t: "嘿 Siri，小铁，做完了", s: "先叫 Siri，再说 App 名，再说下面的话。App 名说「小铁」最稳；说「FitTime」也行，但容易被听成 FaceTime、健身")]
         for g in SiriText.guide { ns.append(NUI.h(g.title)); ns += g.rows.map { MNode(k: "tip", t: $0.say, s: $0.what) } }
         ns += [NUI.h(), NUI.p("手机锁着也能说。一起练、只看别的设备时，Siri 只报状态，不操作。", "m")]
         return ns

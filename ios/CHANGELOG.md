@@ -3,6 +3,12 @@
 2.19 起 App 全部原生：不再内嵌网页，只和服务器的接口交换数据；改规则要网页、iPhone（ios/FitTime/Core）、安卓一起改，tests/e2e/coreparity.mjs 生成 core.json 和网页对拍。这里记 App 的版本（ios/project.yml 的 MARKETING_VERSION）。
 编译发布只在用户要求时：bash scripts/ios-release.sh
 
+## [2.43] - 2026-12-22
+
+### 修改
+
+- **Siri 不再认「飞特」**：「飞特」和苹果自带的「健身」（Fitness）读音太像，说「飞特 做完了」Siri 会和健康、健身弄混。叫 App 用「小铁」（最稳），说「FitTime」也行。
+
 ## [2.42] - 2026-12-22
 
 ### 修改

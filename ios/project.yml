@@ -10,7 +10,7 @@ options:
     iOS: "16.2"
 settings:
   base:
-    MARKETING_VERSION: "2.42"
+    MARKETING_VERSION: "2.43"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"
 targets:
@@ -38,7 +38,6 @@ targets:
         # 2.23：叫 Siri 用的别名（FitTime 老被听成 FaceTime）；桌面上的名字不变
         INAlternativeAppNames:
           - INAlternativeAppName: 小铁
-          - INAlternativeAppName: 飞特
         CFBundleIdentifier: $(PRODUCT_BUNDLE_IDENTIFIER)
         CFBundleExecutable: $(EXECUTABLE_NAME)
         CFBundlePackageType: APPL
