@@ -48,7 +48,7 @@ enum Signing {
     static func schedule(_ exp: Date? = current, now: Date = Date()) {
         let c = UNUserNotificationCenter.current()
         c.removePendingNotificationRequests(withIdentifiers: [id])
-        if note(exp, now: now, server: "") == nil { c.removeDeliveredNotifications(withIdentifiers: [id]) }
+        if note(exp, now: now, site: nil) == nil { c.removeDeliveredNotifications(withIdentifiers: [id]) }
         guard let a = alert(exp, now: now) else { return }
         let ct = UNMutableNotificationContent()
         ct.title = a.title; ct.body = "打开 App 看一下续上没有，没续上会打不开。"; ct.sound = .default
