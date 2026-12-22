@@ -1,0 +1,7 @@
+# XcodeGen 生成的，不进 git
+FitTime.xcodeproj/
+FitTime/Info.plist
+build/
+Payload/
+*.ipa
+FitTimeWidget/Info.plist
