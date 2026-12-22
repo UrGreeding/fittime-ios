@@ -513,7 +513,7 @@ final class HubTests: XCTestCase {
         _ = try snapDir()
         try seed()
         // 2.32 按动作查记录、签名提示
-        root.model.sign = Signing.note(Date().addingTimeInterval(86400), now: Date(), server: "http://host.example:1")
+        root.model.sign = Signing.note(Date().addingTimeInterval(86400), now: Date(), site: "http://host.example:1")
         for l in [false, true] {
             let s = l ? "-浅色" : ""
             try shot("92-签名提示\(s)", AnyView(TimerView(m: root.model)), light: l)

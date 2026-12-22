@@ -11,13 +11,17 @@ final class NativeTests: XCTestCase {
         let plist = try PropertyListSerialization.data(fromPropertyList: ["Name": "x", "ExpirationDate": exp], format: .xml, options: 0)
         XCTAssertEqual(Signing.expiry(Data([0x30, 0x82, 0, 0xff]) + plist + Data([0, 0xa0, 1])), exp)
         XCTAssertNil(Signing.expiry(Data("没有".utf8)))
-        let srv = "https://host.example:3034"
-        XCTAssertNil(Signing.note(nil, now: exp, server: srv)); XCTAssertNil(Signing.note(exp, now: at("2026-12-24T13:00:00Z"), server: srv), "还有 2 天多")
-        let n = try XCTUnwrap(Signing.note(exp, now: at("2026-12-25T01:00:00Z"), server: srv))
+        let site = "http://host.example:4321"
+        XCTAssertNil(Signing.note(nil, now: exp, site: site)); XCTAssertNil(Signing.note(exp, now: at("2026-12-24T13:00:00Z"), site: site), "还有 2 天多")
+        let n = try XCTUnwrap(Signing.note(exp, now: at("2026-12-25T01:00:00Z"), site: site))
         XCTAssertEqual(n.title, "App 签名还有 1 天到期"); XCTAssertTrue(n.text.hasPrefix("12月26日 13:30 后"), n.text)
-        XCTAssertEqual(n.url?.absoluteString, "http://host.example:3027")
-        XCTAssertEqual(Signing.note(exp, now: at("2026-12-26T08:00:00Z"), server: "")?.title, "App 签名今天到期")
-        XCTAssertNil(Signing.note(exp, now: exp, server: "")?.url, "没填服务器不放按钮")
+        // 2.42 地址用安装包里写的（签名时写进去的端口），不再拼 FitTime 服务器 + 固定端口
+        XCTAssertEqual(n.url?.absoluteString, "http://host.example:4321")
+        XCTAssertEqual(Signing.manage(" https://h.example:9/ ")?.absoluteString, "https://h.example:9/")
+        XCTAssertEqual(Signing.note(exp, now: at("2026-12-26T08:00:00Z"), site: nil)?.title, "App 签名今天到期")
+        XCTAssertNil(Signing.note(exp, now: exp, site: nil)?.url, "包里没写地址不放按钮")
+        XCTAssertNil(Signing.manage(""), "空的不放按钮"); XCTAssertNil(Signing.manage("host.example:4321"), "没写 http 的不认")
+        XCTAssertNil(Signing.manage("ftp://host.example"), "只认网页地址")
         let now = at("2026-12-20T00:00:00Z")
         XCTAssertEqual(Signing.alert(exp, now: now)?.at, at("2026-12-25T13:30:00Z")); XCTAssertEqual(Signing.alert(exp, now: now)?.title, "FitTime 签名明天到期")
         XCTAssertEqual(Signing.alert(at("2026-12-26T03:00:00Z"), now: now)?.at, at("2026-12-24T20:00:00Z"), "半夜的提前到前一晚")

@@ -18,17 +18,19 @@ enum Signing {
     private static func days(_ from: Date, _ to: Date) -> Int { Fmt.cal.dateComponents([.day], from: Fmt.cal.startOfDay(for: from), to: Fmt.cal.startOfDay(for: to)).day ?? 0 }
 
     /// 首页那条提示；还早、没有到期时间就是 nil
-    static func note(_ exp: Date?, now: Date, server: String) -> Note? {
+    static func note(_ exp: Date?, now: Date, site: String?) -> Note? {
         guard let e = exp, e.timeIntervalSince(now) <= warn else { return nil }
         let c = Fmt.cal.dateComponents([.month, .day], from: e), n = days(now, e)
         return Note(title: n <= 0 ? "App 签名今天到期" : "App 签名还有 \(n) 天到期",
-                    text: "\(c.month!)月\(c.day!)日 \(Fmt.hm(Fmt.ms(e))) 后会打不开。一般会自动续签，这次还没续上。", url: manage(server))
+                    text: "\(c.month!)月\(c.day!)日 \(Fmt.hm(Fmt.ms(e))) 后会打不开。一般会自动续签，这次还没续上。", url: manage(site))
     }
-    /// 签名管理网页：和 FitTime 服务器同一台机器的 3027 端口（scripts/ios-server.sh 装的）
-    static func manage(_ server: String) -> URL? {
-        guard let h = URL(string: server)?.host, !h.isEmpty else { return nil }
-        var c = URLComponents(); c.scheme = "http"; c.host = h; c.port = 3027
-        return c.url
+    /// 2.42 签名管理网页的地址：服务器签名时写进安装包 Info.plist 的 SideloadURL（servers 仓库 sideload/stamp.py），
+    /// 管理网页换了端口，下次续签就跟着变；代码里不写地址和端口。没写（别处签的包）就不放按钮
+    static let site = Bundle.main.object(forInfoDictionaryKey: "SideloadURL") as? String
+    static func manage(_ site: String?) -> URL? {
+        guard let s = site?.trimmingCharacters(in: .whitespaces), let u = URL(string: s),
+              ["http", "https"].contains(u.scheme?.lowercased() ?? ""), !(u.host ?? "").isEmpty else { return nil }
+        return u
     }
     /// 到期前一天发一条通知；碰上半夜（22 点到 9 点）提前到晚上 8 点。已经过了就不发
     static func alert(_ exp: Date?, now: Date) -> (at: Date, title: String)? {
@@ -46,7 +48,7 @@ enum Signing {
     static func schedule(_ exp: Date? = current, now: Date = Date()) {
         let c = UNUserNotificationCenter.current()
         c.removePendingNotificationRequests(withIdentifiers: [id])
-        if note(exp, now: now, server: "") == nil { c.removeDeliveredNotifications(withIdentifiers: [id]) }
+        if note(exp, now: now, site: nil) == nil { c.removeDeliveredNotifications(withIdentifiers: [id]) }
         guard let a = alert(exp, now: now) else { return }
         let ct = UNMutableNotificationContent()
         ct.title = a.title; ct.body = "打开 App 看一下续上没有，没续上会打不开。"; ct.sound = .default
