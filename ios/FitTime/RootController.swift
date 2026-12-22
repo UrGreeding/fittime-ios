@@ -13,6 +13,8 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
     private let pagesHost: UIHostingController<PagesRoot>
     private let bar = UITabBar()
     private let toastBar = ToastBar()
+    /// 2.41：计时页的提示条放顶上（底部是「开始训练」，会被盖住），别的页在底部，和安卓一样
+    private var toastTop: NSLayoutConstraint!, toastBottom: NSLayoutConstraint!
     private(set) var tabIndex = 0
     let nativeTabs = true
     /// 现在弹着的网页弹窗（翻译成原生的），按打开顺序
@@ -86,8 +88,9 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
         NSLayoutConstraint.activate([
             toastBar.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             toastBar.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -48),
-            toastBar.bottomAnchor.constraint(equalTo: bar.topAnchor, constant: -16),
         ])
+        toastTop = toastBar.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8)
+        toastBottom = toastBar.bottomAnchor.constraint(equalTo: bar.topAnchor, constant: -16)
         refresh()
     }
 
@@ -118,11 +121,12 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
         guard isViewLoaded else { return }
         host.view.isHidden = !showsNative
         pagesHost.view.isHidden = !pagesNative
+        toastTop.isActive = tabIndex == 0; toastBottom.isActive = tabIndex != 0
         if nav.tab != tabIndex { nav.tab = tabIndex }
         syncDialogs()
     }
 
-    private func select(_ i: Int) {
+    func select(_ i: Int) {
         tabIndex = i; bar.selectedItem = bar.items?[i]
         if i != 0 { Hub.shared.refreshPages() }
         refresh()

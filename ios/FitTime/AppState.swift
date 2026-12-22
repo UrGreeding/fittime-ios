@@ -191,7 +191,8 @@ final class AppState {
     /// 换了阶段（开始下一组、记了一组、暂停）：通知栏里旧的「休息够了」也清掉
     func syncAlerts(now: Date = Date()) {
         defer { if UIApplication.shared.applicationState != .active { LockSound.shared.sync(active: false) } }
-        let set = FT.shared.settings, items = AlertPlan.make(session, remind: set.b("lateWarn"), now: now)
+        let set = FT.shared.settings, last = session.map { $0.strength ? 0 : AlertPlan.lastSet(FT.shared.workouts, type: $0.type, before: $0.id) } ?? 0
+        let items = AlertPlan.make(session, remind: set.b("lateWarn"), last: last, now: now)
         let stage = session.map { "\($0.id)|\($0.laps)|\($0.setAt ?? -1)|\($0.paused)" } ?? ""
         let moved = stage != alertStage
         if !moved, let old = planned, AlertPlan.same(old, items, now: now) { return }

@@ -36,6 +36,22 @@ final class ToastTests: XCTestCase {
         XCTAssertGreaterThan(t.label.frame.height, 30)
     }
 
+    /// 2.41：计时页的提示条在顶上（不挡底部的「开始训练」），别的页在底部标签栏上面
+    func testPlace() throws {
+        let root = RootController(), w = UIWindow(frame: UIScreen.main.bounds)
+        w.rootViewController = root; w.makeKeyAndVisible(); defer { w.isHidden = true }
+        root.view.layoutIfNeeded()
+        let bar = try XCTUnwrap(root.view.subviews.compactMap { $0 as? ToastBar }.first)
+        let h = root.view.bounds.height
+        root.select(0); root.toast("已保存"); root.view.layoutIfNeeded()
+        XCTAssertLessThan(bar.frame.maxY, h / 3, "计时页：在顶上")
+        XCTAssertGreaterThanOrEqual(bar.frame.minY, root.view.safeAreaInsets.top, "不压状态栏")
+        root.select(1); root.view.layoutIfNeeded()
+        XCTAssertGreaterThan(bar.frame.minY, h * 2 / 3, "记录页：在底部")
+        root.select(0); root.view.layoutIfNeeded()
+        XCTAssertLessThan(bar.frame.maxY, h / 3, "回计时页又到顶上")
+    }
+
     /// 整个 App 里点「撤销」：做一次，点完就收起
     func testTapInApp() throws {
         let root = RootController(), w = UIWindow(frame: UIScreen.main.bounds)

@@ -592,11 +592,36 @@ final class NativeTests: XCTestCase {
         // 做组中：上一组 90 秒 → 4.5 分钟往上取整 5 分钟；上一组很短：最少 3 分钟
         XCTAssertNotNil(s.apply(.setstart, now: at(230))); XCTAssertEqual(keys(231), ["long@530"]); XCTAssertEqual(keys(231, remind: false), [])
         XCTAssertEqual(AlertPlan.make(s, remind: true, now: at(231)).first?.title, "第 2 组已经 5 分钟了")
+        XCTAssertEqual(AlertPlan.make(s, remind: true, now: at(231)).first?.body, "上一组 1 分 30 秒，是不是忘了记，或者点错了？", "2.41 说按什么算的")
+        XCTAssertEqual(keys(231), AlertPlan.make(s, remind: true, last: 900, now: at(231)).map { "\($0.key.rawValue)@\(Int($0.at.timeIntervalSince1970) - 1_700_000_000)" }, "力量不看上次别的运动")
         s.done?[0].d = 20; XCTAssertEqual(keys(231), ["long@410"])
         XCTAssertNotNil(s.apply(.pause, now: at(240))); XCTAssertEqual(keys(241), [], "暂停：都不提醒")
+        // 2.41 爬楼梯这些：最少 10 分钟（以前 3 分钟，第一组做到一半就响）；上次最长一组 ×3 更长就用它
+        var c = try resting(); c.strength = false; c.type = "stairs"; c.done = []
+        XCTAssertNotNil(c.apply(.setstart, now: at(230)))
+        let long = { (last: Int) in AlertPlan.make(c, remind: true, last: last, now: self.at(231)).first }
+        XCTAssertEqual(long(0)?.at, at(230 + 600)); XCTAssertEqual(long(0)?.title, "第 2 组已经 10 分钟了"); XCTAssertEqual(long(0)?.body, "是不是忘了记，或者点错了？")
+        XCTAssertEqual(long(150)?.at, at(230 + 600), "上次一组 2.5 分钟 ×3 不到 10 分钟：还是 10 分钟")
+        XCTAssertEqual(long(250)?.at, at(230 + 780), "上次最长一组 250 秒 ×3 = 12.5 分钟，往上取整 13 分钟")
+        XCTAssertEqual(long(250)?.body, "上次最长一组 4 分 10 秒，是不是忘了记，或者点错了？")
+        c.done = [DoneSet(t: 100, at: 1_700_000_100_000, d: 300)]
+        XCTAssertEqual(long(250)?.at, at(230 + 900), "这次上一组 5 分钟更长：15 分钟"); XCTAssertEqual(long(250)?.body, "上一组 5 分钟，是不是忘了记，或者点错了？")
         XCTAssertEqual(AlertPlan.make(try resting(",\"ro\":true"), remind: true, now: at(101)), [], "只在看别的设备")
         XCTAssertEqual(AlertPlan.make(try resting(",\"rm\":true"), remind: true, now: at(101)).map { $0.key }, [.done], "一起练：要等别人，不催")
         XCTAssertEqual(AlertPlan.make(nil, remind: true), [])
+    }
+
+    func testAlertLastSet() {
+        let w = { (id: Double, type: String, sets: JSON, del: Bool) -> JSON in ["type": .str(type), "startedAt": .num(id), "sets": sets, "deleted": .bool(del)] }
+        let ws: [JSON] = [
+            w(100, "stairs", [["t": 300, "d": 240], ["t": 900, "d": 280]], false),
+            w(200, "stairs", [120, 400], false),                      // 没点「开始」记的：没有用时，跳过
+            w(300, "run", [["t": 600, "d": 600]], false),             // 别的运动
+            w(400, "stairs", [["t": 300, "d": 999]], true),           // 删了的
+            w(500, "stairs", [["t": 300, "d": 200]], false)]          // 这次（及以后）的不算
+        XCTAssertEqual(AlertPlan.lastSet(ws, type: "stairs", before: 500), 280, "最近一次有用时的，取最长那组")
+        XCTAssertEqual(AlertPlan.lastSet(ws, type: "stairs", before: 600), 200)
+        XCTAssertEqual(AlertPlan.lastSet(ws, type: "hiit", before: 600), 0)
     }
 
     /// 2.39 锁屏时 App 自己放提示音：什么时候开着、下一条响哪个
