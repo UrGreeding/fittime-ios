@@ -599,7 +599,7 @@ final class NativeTests: XCTestCase {
         // 2.41 爬楼梯这些：最少 10 分钟（以前 3 分钟，第一组做到一半就响）；上次最长一组 ×3 更长就用它
         var c = try resting(); c.strength = false; c.type = "stairs"; c.done = []
         XCTAssertNotNil(c.apply(.setstart, now: at(230)))
-        let long = { (last: Int) in AlertPlan.make(c, remind: true, last: last, now: at(231)).first }
+        let long = { (last: Int) in AlertPlan.make(c, remind: true, last: last, now: self.at(231)).first }
         XCTAssertEqual(long(0)?.at, at(230 + 600)); XCTAssertEqual(long(0)?.title, "第 2 组已经 10 分钟了"); XCTAssertEqual(long(0)?.body, "是不是忘了记，或者点错了？")
         XCTAssertEqual(long(150)?.at, at(230 + 600), "上次一组 2.5 分钟 ×3 不到 10 分钟：还是 10 分钟")
         XCTAssertEqual(long(250)?.at, at(230 + 780), "上次最长一组 250 秒 ×3 = 12.5 分钟，往上取整 13 分钟")
