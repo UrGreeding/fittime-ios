@@ -1,0 +1,114 @@
+# FitTime iPhone App：WKWebView 套着 FitTime 网页，加上网页做不到的：训练中不锁屏、锁屏 / 后台时休息到点弹通知、震动、状态栏跟深浅色、
+# 锁屏和灵动岛上的实时活动、主屏幕小组件（小组件扩展 FitTimeWidget，和 App 共用 Shared/；App Group 的权限在 *.entitlements，
+# 编译时不签名，Actions 里用 codesign 临时签上这些权限，AltStore 安装时会换成你自己的签名）。
+# 工程文件用 XcodeGen 生成（GitHub Actions 的 Mac 上：xcodegen generate），不进 git。
+# App 版本号只在这里改（MARKETING_VERSION），编译发布：bash scripts/ios-release.sh（只在用户要求时）
+name: FitTime
+options:
+  bundleIdPrefix: com.fittime
+  deploymentTarget:
+    iOS: "16.2"
+settings:
+  base:
+    MARKETING_VERSION: "2.44"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+targets:
+  FitTime:
+    type: application
+    platform: iOS
+    sources:
+      - path: FitTime
+        excludes: ["*.entitlements"]
+      - path: FitTimeWidget/LockView.swift # 锁屏实时活动的样子：App 里不用，测试要量尺寸、截图
+      - path: Shared
+    dependencies:
+      - target: FitTimeWidget
+        embed: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.fittime.ios
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: FitTime/Info.plist
+      properties:
+        CFBundleDisplayName: FitTime
+        CFBundleName: FitTime
+        # 2.23：叫 Siri 用的别名（FitTime 老被听成 FaceTime）；桌面上的名字不变
+        INAlternativeAppNames:
+          - INAlternativeAppName: 小铁
+        CFBundleIdentifier: $(PRODUCT_BUNDLE_IDENTIFIER)
+        CFBundleExecutable: $(EXECUTABLE_NAME)
+        CFBundlePackageType: APPL
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        FTServer: ""  # 2.23 起没有默认地址，一直空着；只有从旧版更新时，试装包里带一次旧地址，搬进设置
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: zh-Hans
+        LSRequiresIPhoneOS: true
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen: {}
+        UIViewControllerBasedStatusBarAppearance: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        # 服务器是家里的 http 地址：允许 http
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+          NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: 连接你自己的 FitTime 服务器
+        NSSupportsLiveActivities: true
+        UIBackgroundModes: [audio] # 2.39 锁屏时自己放提示音（LockSound）
+        # Apple 健康（2.11）：只写体能训练
+        NSHealthUpdateUsageDescription: 练完把这次训练（时间、时长、运动种类、做了哪些动作）写进「健康」的体能训练
+        NSHealthShareUsageDescription: FitTime 不读你的健康数据，只写体能训练
+        # 小组件 / 锁屏按钮打开 App：fittime://action/<动作>
+        CFBundleURLTypes:
+          - CFBundleURLName: com.fittime.ios
+            CFBundleURLSchemes: [fittime]
+  FitTimeWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: FitTimeWidget
+        excludes: ["*.entitlements"]
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.fittime.ios.widget
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
+    info:
+      path: FitTimeWidget/Info.plist
+      properties:
+        CFBundleDisplayName: FitTime
+        CFBundleName: FitTimeWidget
+        CFBundleIdentifier: $(PRODUCT_BUNDLE_IDENTIFIER)
+        CFBundleExecutable: $(EXECUTABLE_NAME)
+        CFBundlePackageType: XPC!
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        FTServer: ""  # 2.23 起没有默认地址，一直空着；只有从旧版更新时，试装包里带一次旧地址，搬进设置
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        # 小组件从服务器取数据（家里的 http 地址）
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+          NSAllowsLocalNetworking: true
+  FitTimeTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: FitTimeTests
+    dependencies:
+      - target: FitTime
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  FitTime:
+    build:
+      targets:
+        FitTime: all
+    test:
+      targets:
+        - FitTimeTests
