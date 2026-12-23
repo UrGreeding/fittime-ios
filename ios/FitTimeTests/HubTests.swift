@@ -337,6 +337,7 @@ final class HubTests: XCTestCase {
         hub.openSetDialog(1, draft: nil)
         hub.mirror(try start().r, "set", Fmt.hms(R)); tapIn("setDialog", "保存")
         XCTAssertEqual(ft.active?["laps"][1].d("rb"), 0)
+        XCTAssertEqual(ft.active?["laps"][1].d("t"), 820, "开始停在上一组结束，结束不跟着往后推")
         XCTAssertEqual((ft.active?["laps"][1].d("t") ?? 0) - (ft.active?["laps"][1].d("d") ?? 0), 560, "开始最早到上一组结束")
         // 4. 做组时改开始：最早到上一组结束；第 1 组前没有组时可以早于训练开始
         var a = try XCTUnwrap(ft.active); a["setAt"] = .num(900); ft.active = a

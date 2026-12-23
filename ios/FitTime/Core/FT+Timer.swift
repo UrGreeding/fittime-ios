@@ -219,8 +219,9 @@ extension FT {
         let next: JSON? = i + 1 < laps.count ? laps[i + 1] : nil
         let nextStart: Double = next.map { n in n.num ?? (n.has("rb") ? l.d("t") + n.d("rb") : (n.n("t").map { $0 - n.d("d") } ?? .infinity)) } ?? nowT
         let start = s0.rounded(), d = max(0, (lr.map { $0[0] + $0[1] } ?? d0).rounded())
-        var s = max(start, prevT); let e = min(s + d, nextStart); s = min(s, e)
-        let r = (lo: start < prevT, hi: s + d > nextStart, shift: s < 0 && !keep ? -s : 0)
+        // 结束 = 填的开始 + 用时；开始碰到上一组结束就停在那，结束不跟着往后推（改开始 = 结束不动）
+        let e = min(max(start + d, prevT), nextStart), s = min(max(start, prevT), e)
+        let r = (lo: start < prevT, hi: start + d > nextStart, shift: s < 0 && !keep ? -s : 0)
         if l.d("at") != 0 { l["at"] = .num(l.d("at") + (e - l.d("t")) * 1000) }
         l["t"] = .num(e); l["d"] = .num(e - s)
         if l.has("rb") && prevT > -.infinity { l["rb"] = .num(s - prevT) }
