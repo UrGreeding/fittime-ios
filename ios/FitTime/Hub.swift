@@ -218,6 +218,8 @@ final class Hub: NSObject {
             if app.tap(.pick(ex)) { Haptic.tap() } else { flushPending(); ft.pickEx(ex); Haptic.tap(); refreshTimer(); refresh() }
         case .editSet(let i):
             flushPending(); openSetDialog(i, draft: nil)
+        case .setStart:
+            flushPending(); openSetStart()
         case .deleteSet(let i):
             flushPending(); if ft.deleteLap(i) { UISelectionFeedbackGenerator().selectionChanged() }
         case .takeover:

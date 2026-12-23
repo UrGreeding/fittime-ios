@@ -426,7 +426,7 @@ struct TextBox: View {
                 TextField(c.ph, text: $text, axis: .vertical).lineLimit(2...6)
             } else {
                 TextField(c.ph, text: $text)
-                    .keyboardType(c.kb == "url" ? .URL : c.kb == "email" ? .emailAddress : .default)
+                    .keyboardType(c.kb == "url" ? .URL : c.kb == "email" ? .emailAddress : c.kb == "time" ? .numbersAndPunctuation : .default) // 2.44「12:28:11」
             }
         }
         .textInputAutocapitalization(.never)

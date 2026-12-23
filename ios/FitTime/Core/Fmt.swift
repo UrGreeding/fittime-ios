@@ -40,6 +40,17 @@ enum Fmt {
         return Self.ms(cal.date(byAdding: .day, value: -wd, to: d)!)
     }
     static func addDays(_ ms: Double, _ n: Int) -> Double { Self.ms(cal.date(byAdding: .day, value: n, to: date(ms))!) }
+    static func hms(_ ms: Double) -> String { let c = cal.dateComponents([.hour, .minute, .second], from: date(ms)); return "\(pad(c.hour!)):\(pad(c.minute!)):\(pad(c.second!))" }
+    /// 2.44「12:28:11」→ 离 ref 最近的那一刻（跨半夜也对）；格式不对 nil
+    static func nearClock(_ v: String, _ ref: Double) -> Double? {
+        let p = v.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "：", with: ":").split(separator: ":").map { Int($0) }
+        guard p.count >= 2, p.count <= 3, p.allSatisfy({ $0 != nil }), p[0]! < 24, p[1]! < 60, (p.count < 3 || p[2]! < 60) else { return nil }
+        var c = cal.dateComponents([.year, .month, .day], from: date(ref)); c.hour = p[0]; c.minute = p[1]; c.second = p.count == 3 ? p[2] : 0
+        guard let d = cal.date(from: c) else { return nil }
+        var t = ms(d); let day = 86_400_000.0
+        if t - ref > day / 2 { t -= day } else if ref - t > day / 2 { t += day }
+        return t
+    }
     static func hm(_ ms: Double) -> String { let c = cal.dateComponents([.hour, .minute], from: date(ms)); return "\(pad(c.hour!)):\(pad(c.minute!))" }
     static func md(_ ms: Double) -> String { let c = cal.dateComponents([.month, .day], from: date(ms)); return "\(c.month!)/\(c.day!)" }
     static let WD = ["日", "一", "二", "三", "四", "五", "六"]

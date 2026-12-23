@@ -78,7 +78,8 @@ enum TimerCommand: Equatable {
     case pickEx(String)     // 计划面板里换动作（做完的也行）
     case openPick           // 2.20 开始前「换」：今天的计划选哪个
     case skipDay            // 2.20「跳过这天」/「跳过休息」
-    case editSet(Int)       // 全部组里改一组（网页的「修改这一组」：重量次数、实际用时、组前休息）
+    case editSet(Int)       // 全部组里改一组（网页的「修改这一组」：重量次数、开始和用时）
+    case setStart           // 2.44 正在做的这组改几点开始的
     case deleteSet(Int)     // 删掉一组
     case takeover           // 只在看别的设备：在这台继续
     case login              // 登录提示条：登录 / 只在本机记录

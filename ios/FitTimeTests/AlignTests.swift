@@ -68,7 +68,9 @@ final class AlignTests: XCTestCase {
             if let c = n.c { all.append(c) }
         }
         let nums: [String] = all.filter { $0.c == "num" }.map { $0.t }
-        XCTAssertEqual(nums, ["重量 kg", "次数", "这组用时 秒", "组前休息 秒"])
+        // 网页 1.37.11 起：开始（钟点，文字框）+ 用时（分、秒两个框）
+        XCTAssertEqual(Array(nums.prefix(2)), ["重量 kg", "次数"]); XCTAssertEqual(nums.count, 4)
+        XCTAssertTrue(all.contains { $0.c == "txt" }, "开始：钟点")
     }
 
     func testFaces() throws {

@@ -208,6 +208,70 @@ extension FT {
         return true
     }
 
+    /// 2.44 改一组的开始、用时（训练里第几秒）：不能和前后的组重叠——开始最早到上一组结束，结束最晚到下一组开始 / 现在；
+    /// 下一组开始的时刻不动，它的组前休息跟着变。第 1 组可以早于训练开始：所有组往后挪，shift = 训练开始要提前几秒。
+    /// keep：只改这组、不挪（编辑记录：保存时开始时间改了再一起挪）。照网页 spanLap
+    @discardableResult
+    static func spanLap(_ laps: inout [JSON], _ i: Int, start s0: Double, d d0: Double, lr: [Double]? = nil, nowT: Double = .infinity, keep: Bool = false) -> (lo: Bool, hi: Bool, shift: Double)? {
+        guard i >= 0, i < laps.count, laps[i].obj != nil, laps[i].has("d") else { return nil }
+        var l = laps[i]
+        let prevT: Double = i > 0 ? (laps[i - 1].num ?? laps[i - 1].n("t") ?? -.infinity) : -.infinity
+        let next: JSON? = i + 1 < laps.count ? laps[i + 1] : nil
+        let nextStart: Double = next.map { n in n.num ?? (n.has("rb") ? l.d("t") + n.d("rb") : (n.n("t").map { $0 - n.d("d") } ?? .infinity)) } ?? nowT
+        let start = s0.rounded(), d = max(0, (lr.map { $0[0] + $0[1] } ?? d0).rounded())
+        // 结束 = 填的开始 + 用时；开始碰到上一组结束就停在那，结束不跟着往后推（改开始 = 结束不动）
+        let e = min(max(start + d, prevT), nextStart), s = min(max(start, prevT), e)
+        let r = (lo: start < prevT, hi: start + d > nextStart, shift: s < 0 && !keep ? -s : 0)
+        if l.d("at") != 0 { l["at"] = .num(l.d("at") + (e - l.d("t")) * 1000) }
+        l["t"] = .num(e); l["d"] = .num(e - s)
+        if l.has("rb") && prevT > -.infinity { l["rb"] = .num(s - prevT) }
+        if let lr = lr { let a = min(lr[0], e - s); l["lr"] = [.num(a), .num(e - s - a)] }
+        laps[i] = l
+        if var n = next, n.obj != nil, n.has("rb") { n["rb"] = .num(max(0, nextStart - e)); laps[i + 1] = n }
+        if r.shift > 0 { shiftLaps(&laps, r.shift) }
+        return r
+    }
+    /// 所有组往后挪 sec 秒（训练开始提前了，钟点不变）
+    static func shiftLaps(_ laps: inout [JSON], _ sec: Double) {
+        for k in laps.indices { if let v = laps[k].num { laps[k] = .num(v + sec) } else if let t = laps[k].n("t") { laps[k]["t"] = .num(t + sec) } }
+    }
+    /// 2.44 改训练开始（结束不动）：所有组往后挪 shift 秒；开练就点了「开始第 1 组」的（开练后 10 秒内），第 1 组跟着一起提前
+    static func moveSets(_ sets: inout [JSON], _ shift: Double) {
+        guard shift != 0 else { return }
+        let f = sets.first, s0 = f.map { $0.d("t") - $0.d("d") } ?? -1
+        let early = shift > 0 && f?.obj != nil && f!.has("d") && s0 >= 0 && s0 <= 10
+        shiftLaps(&sets, shift)
+        if early, var x = sets.first {
+            let d = x.d("t")
+            if let lr = x["lr"].arr, lr.count == 2 { let r = lr[1].num ?? 0; x["lr"] = [.num(d - r), .num(r)] }
+            x["d"] = .num(d); sets[0] = x
+        }
+    }
+    /// 训练开始提前 sec 秒（第 1 组开始改得比训练开始早）：按「第几秒」记的跟着往后挪，钟点不变（组自己另挪）
+    func shiftActive(_ sec: Double) {
+        guard sec > 0, var a = active else { return }
+        a["startedAt"] = .num(a.d("startedAt") - sec * 1000)
+        if let v = a.n("setAt") { a["setAt"] = .num(v + sec) }
+        if let v = a.n("sideAt") { a["sideAt"] = .num(v + sec) }
+        active = a
+    }
+    /// 2.44 正在做的这组开始晚了：改到第 start 秒（最早到上一组结束，最晚到现在 / 换边那一刻）。照网页 moveSetStart
+    @discardableResult
+    func moveSetStart(_ start: Double) -> (lo: Bool, shift: Double)? {
+        guard var a = active, a.n("setAt") != nil else { return nil }
+        var laps = a.a("laps")
+        let prevT = laps.last.map { $0.num ?? $0.d("t") } ?? -.infinity
+        let nowS = (activeMs() / 1000).rounded(.down)
+        let s = min(max(start.rounded(), prevT), a.n("sideAt") ?? nowS)
+        let r = (lo: start.rounded() < prevT, shift: s < 0 ? -s : 0)
+        a["setAt"] = .num(s)
+        if r.shift > 0 { FT.shiftLaps(&laps, r.shift); a["laps"] = .arr(laps) }
+        active = a
+        shiftActive(r.shift)
+        resetAlerts(passed: true); saveActive()
+        return r
+    }
+
     // MARK: 没开始时选的
     func pickType(_ id: String) -> Bool {
         guard active == nil, typeById[id] != nil, enabledTypes().contains(where: { $0.id == id }) else { return false }

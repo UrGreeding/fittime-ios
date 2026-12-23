@@ -314,6 +314,50 @@ final class HubTests: XCTestCase {
         XCTAssertEqual(ft.active?["laps"][0].d("r"), 10)
     }
 
+    /// 2.44 有氧的组能改开始和用时（改开始 = 结束不动）；第 1 组早于训练开始 → 训练开始跟着提前；不和前后的组重叠；做组时改开始；
+    /// 改训练开始时每组往后挪、开练就开始的第 1 组跟着提前（照网页 1.37.11 cardiotime）
+    func testCardioSetTimes() throws {
+        try seed(active: true)
+        let st = ft.now() - 1_000_000, R = (st / 1000).rounded() * 1000
+        ft.active = ["type": .str("stairs"), "startedAt": .num(st), "pausedMs": .num(0),
+                     "laps": [["t": .num(500), "d": .num(200)], ["t": .num(760), "d": .num(100), "rb": .num(60)]]]
+        ft.saveActive()
+        func start() throws -> MCtl { try XCTUnwrap(dialog("setDialog")?.nodes.first { $0.t == "开始" }?.c) }
+        // 1. 开始往前调 2 分钟：结束不动，用时 200 → 320
+        hub.openSetDialog(0, draft: nil)
+        XCTAssertEqual(try start().v, Fmt.hms(R + 300_000), "有氧的组也有「开始」")
+        hub.mirror(try start().r, "set", Fmt.hms(R + 180_000)); tapIn("setDialog", "保存")
+        XCTAssertEqual([ft.active?["laps"][0].d("t"), ft.active?["laps"][0].d("d")], [500, 320])
+        // 2. 第 1 组改到训练开始前 60 秒：训练开始提前 60 秒，所有组往后挪 60 秒（钟点不变）
+        hub.openSetDialog(0, draft: nil)
+        hub.mirror(try start().r, "set", Fmt.hms(R - 60_000)); tapIn("setDialog", "保存")
+        XCTAssertEqual(ft.active?.d("startedAt"), st - 60_000)
+        XCTAssertEqual([ft.active?["laps"][0].d("t"), ft.active?["laps"][0].d("d"), ft.active?["laps"][1].d("t")], [560, 560, 820])
+        // 3. 第 2 组开始改得比第 1 组结束还早：停在第 1 组结束，组前休息 0
+        hub.openSetDialog(1, draft: nil)
+        hub.mirror(try start().r, "set", Fmt.hms(R)); tapIn("setDialog", "保存")
+        XCTAssertEqual(ft.active?["laps"][1].d("rb"), 0)
+        XCTAssertEqual(ft.active?["laps"][1].d("t"), 820, "开始停在上一组结束，结束不跟着往后推")
+        XCTAssertEqual((ft.active?["laps"][1].d("t") ?? 0) - (ft.active?["laps"][1].d("d") ?? 0), 560, "开始最早到上一组结束")
+        // 4. 做组时改开始：最早到上一组结束；第 1 组前没有组时可以早于训练开始
+        var a = try XCTUnwrap(ft.active); a["setAt"] = .num(900); ft.active = a
+        XCTAssertEqual(ft.moveSetStart(850)?.lo, false); XCTAssertEqual(ft.active?.d("setAt"), 850)
+        XCTAssertEqual(ft.moveSetStart(0)?.lo, true); XCTAssertEqual(ft.active?.d("setAt"), 820)
+        a = try XCTUnwrap(ft.active); a["laps"] = .arr([]); a["setAt"] = .num(10); ft.active = a
+        let st2 = try XCTUnwrap(ft.active?.d("startedAt"))
+        XCTAssertEqual(ft.moveSetStart(-30)?.shift, 30); XCTAssertEqual([ft.active?.d("setAt"), ft.active?.d("startedAt")], [0, st2 - 30_000])
+        // 5. 改训练开始（结束不动）：组往后挪；开练 10 秒内开始的第 1 组跟着提前
+        var ss: [JSON] = [["t": .num(245), "d": .num(240)], ["t": .num(400), "d": .num(100), "rb": .num(55)]]
+        FT.moveSets(&ss, 300)
+        XCTAssertEqual(ss.map { [$0.d("t"), $0.d("d")] }, [[545, 545], [700, 100]])
+        ss = [["t": .num(300), "d": .num(100)]]; FT.moveSets(&ss, 300)
+        XCTAssertEqual([ss[0].d("t"), ss[0].d("d")], [600, 100], "第 1 组不是一开练就开始的：只挪，不变长")
+        // 6. 编辑记录：只改这组、不挪（keep），开始可以是负的，保存记录时再一起挪
+        var ls: [JSON] = [["t": .num(300), "d": .num(300)]]
+        XCTAssertEqual(FT.spanLap(&ls, 0, start: -120, d: 420, keep: true)?.shift, 0)
+        XCTAssertEqual([ls[0].d("t"), ls[0].d("d")], [300, 420])
+    }
+
     /// 2.26 打了数字、键盘没收：往下拉先问；「继续编辑」面板弹回来，数还在；关掉后没交出去的数不会留到下次
     func testEditSetPullDown() async throws {
         try seed(active: true)

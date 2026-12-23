@@ -201,7 +201,7 @@ struct TimerView: View {
 
     @ViewBuilder private func buttons(_ f: TimerFace) -> some View {
         if f.adds { AddsRow(m: m).padding(.top, 10) }
-        UndoRow(m: m, f: f).padding(.top, m.undoUntil == nil ? 0 : 10)
+        UndoRow(m: m, f: f).padding(.top, m.undoUntil == nil && !f.doing ? 0 : 10)
         if let b = f.main { MainButton(m: m, b: b).padding(.top, 12) }
         if !f.row.isEmpty {
             HStack(spacing: 10) { ForEach(f.row, id: \.title) { RowButton(m: m, b: $0) } }.padding(.top, 10)
@@ -813,6 +813,20 @@ struct UndoRow: View {
                 if !Task.isCancelled, m.undoUntil == u { m.undoUntil = nil }
             }
         }
+        // 2.44 撤销时间过了还在做：「这组 20:09:40 开始 · 改」，开始晚了当场改（照网页 1.37.11）
+        else if f.doing, m.undoUntil == nil, let x = m.session, let sa = x.setAt, x.pausedAt == nil, m.session?.can(.unset) == true {
+            HStack {
+                Text("这组 \(Fmt.hms(((x.startedAt + x.pausedMs + Double(sa) * 1000) / 1000).rounded() * 1000)) 开始").font(.subheadline).lineLimit(1)
+                Spacer(minLength: 8)
+                Button { m.send(.setStart) } label: {
+                    Text("改").font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(height: 32)
+                }
+                .foregroundColor(.accentColor).background(Color.btnFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .accessibilityHint("改这组几点开始的")
+            }
+            .padding(.leading, 14).padding(.trailing, 4).frame(height: 40)
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
     }
 }
 
@@ -1036,7 +1050,7 @@ struct FocusView: View {
                             total(f, ctx.date, small: h < 500)
                             exercise(f).padding(.top, 10)
                             if f.adds { AddsRow(m: m, focus: true).padding(.top, 10) }
-                            UndoRow(m: m, f: f).padding(.top, m.undoUntil == nil ? 0 : 10)
+                            UndoRow(m: m, f: f).padding(.top, m.undoUntil == nil && !f.doing ? 0 : 10)
                             buttons(f, small: h < 500).padding(.top, 14)
                         }
                         .frame(maxWidth: 400)
@@ -1052,7 +1066,7 @@ struct FocusView: View {
                         exitButton.padding(.top, 12)
                         exercise(f).padding(.top, 18)
                         if f.adds { AddsRow(m: m, focus: true).padding(.top, 14) }
-                        UndoRow(m: m, f: f).padding(.top, m.undoUntil == nil ? 0 : 14)
+                        UndoRow(m: m, f: f).padding(.top, m.undoUntil == nil && !f.doing ? 0 : 14)
                         Spacer(minLength: 12)
                         buttons(f, small: false)
                     }

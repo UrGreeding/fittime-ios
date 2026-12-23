@@ -17,6 +17,8 @@ struct RecordDraft: Equatable {
     var preNote = ""             // 2.35 接着今天那次练：先填上的那次的备注
     var to: JSON? = nil          // 2.36 这一次写成日常记的哪个动作：nil = 设置里选的，.null = 这次不写
     var sets: [JSON] = []        // 编辑 / 补录：逐组（副本）；结束训练：就是这次的组
+    var initSec: Double = 0      // 2.44 打开时的精确时长（秒）
+    var autoDur: Int? = nil      // 2.44 同一天里改了开始：时长框自动算出来的分钟数（没再手动改 = 结束不动）
 }
 
 /// 练完可以更新日常记计划的一项
@@ -42,6 +44,7 @@ extension FT {
         if let b = into { rpe = Int(b.n("rpe") ?? 6); note = b.s("note") }
         var d = RecordDraft(mode: mode, id: w?.s("id"), type: type, start: start, durMin: initDur, initDur: initDur, initStart: start, split: v, rpe: rpe, note: note)
         d.preNote = into?.s("note") ?? ""
+        d.initSec = durSec
         d.origSplit = mode == .new ? .null : sp
         if mode == .edit { d.to = w?.obj?["rcjTo"] }
         d.sets = mode == .finish ? active!.a("laps") : mode == .edit ? w!.a("sets") : []
@@ -94,7 +97,23 @@ extension FT {
 
     /// 保存草稿：返回给用户看的提示
     @discardableResult
-    func saveDraft(_ d: RecordDraft) -> String {
+    /// 2.44 改开始时间：同一天里改 = 结束不动、时长跟着变（开始晚了往前调）；改到别的日子 / 改回原来 = 时长回到原来。照网页 dlgStartMoved
+    func draftStartMoved(_ d: inout RecordDraft) {
+        guard d.mode != .new else { return }
+        if Fmt.dayKey(d.start) != Fmt.dayKey(d.initStart) || d.start == d.initStart { if d.autoDur != nil { d.durMin = d.initDur; d.autoDur = nil }; return }
+        let m = max(1, Int(Fmt.round((d.initSec + (d.initStart - d.start) / 1000) / 60))); d.autoDur = m; d.durMin = m
+    }
+    /// 2.44 保存时：同一天里改了开始、时长是自动算的 → 结束不动，返回 shift（时长 + shift 秒，每组往后挪 shift 秒、钟点不变）和真正的开始。
+    /// 开始不能晚于第 1 组开始
+    func draftShift(_ d: RecordDraft) -> (shift: Double, start: Double) {
+        guard d.mode != .new, let a = d.autoDur, d.durMin == a, d.start != d.initStart, Fmt.dayKey(d.start) == Fmt.dayKey(d.initStart) else { return (0, d.start) }
+        var shift = ((d.initStart - d.start) / 1000).rounded()
+        if let f = d.sets.compactMap({ x -> Double? in x.num ?? x.n("t").map { $0 - x.d("d") } }).min(), -shift > f { shift = -max(0, f.rounded(.down)) }
+        return (shift, d.initStart - shift * 1000)
+    }
+    func saveDraft(_ d0: RecordDraft) -> String {
+        var d = d0
+        let (shift, st) = draftShift(d); d.start = st
         let t = now(), (k, id) = Self.splitVal(d.split)
         var base: JSON = ["type": .str(d.type), "startedAt": .num(d.start), "rpe": JSON(d.rpe), "note": .str(String(d.note.trimmingCharacters(in: .whitespacesAndNewlines).prefix(500))), "updatedAt": .num(t)]
         if let ct = typeById[d.type], ct.custom { base["typeName"] = .str(ct.name); base["typeIco"] = .str(ct.ico); base["typeSets"] = .bool(ct.sets) }
@@ -120,11 +139,12 @@ extension FT {
         switch d.mode {
         case .finish:
             guard let a = active else { return "" }
-            let exact = Fmt.round(activeMs() / 1000), durationSec = d.durMin == d.initDur ? exact : Double(d.durMin * 60)
-            let sets: [JSON] = a.a("laps").map { l in
+            let exact = Fmt.round(activeMs() / 1000), durationSec = shift != 0 ? exact + shift : d.durMin == d.initDur ? exact : Double(d.durMin * 60)
+            var sets: [JSON] = a.a("laps").map { l in
                 var o = l; o["at"] = nil; o["id"] = nil
                 return !o.s("ex").isEmpty || o.has("d") ? o : o["t"]
             }
+            Self.moveSets(&sets, shift)
             var w: JSON, into = ""
             if let b = draftMergeBase(d), let i = workouts.firstIndex(where: { $0.s("id") == b.s("id") }) { // 2.35 同一天接着练同一个训练日：并进那次
                 w = workouts[i]
@@ -149,15 +169,18 @@ extension FT {
             var w = workouts[i]; let wasStrength = w.s("type") == "strength"
             let was = (type: w.s("type"), at: w.d("startedAt"))
             let parts = partsOf(w), move = d.start - w.d("startedAt")
-            let endedAt = d.durMin == d.initDur ? endOf(w) + (d.start - w.d("startedAt")) : d.start + Double(d.durMin) * 60_000
-            // 分几段练的：开始时间改了一起平移；时长改了就不分段了
-            if let l = parts, d.durMin == d.initDur {
+            // 2.44 同一天里改开始：结束不动、时长变；时长没改（改了日子）：结束跟着开始平移；改了时长就按开始 + 时长
+            let endedAt = shift != 0 ? endOf(w) : d.durMin == d.initDur ? endOf(w) + move : d.start + Double(d.durMin) * 60_000
+            // 分几段练的：开始时间改了一起平移（结束不动的：只有第一段变长）；时长改了就不分段了
+            if let l = parts, shift != 0 {
+                w["parts"] = .arr(l.enumerated().map { k, x in var o = x; if k == 0 { o["s"] = .num(d.start); o["d"] = .num(x.d("d") + shift) }; return o })
+            } else if let l = parts, d.durMin == d.initDur {
                 w["parts"] = .arr(l.map { x in var o = x; o["s"] = .num(x.d("s") + move); o["e"] = .num(x.d("e") + move); return o })
             } else { w["parts"] = .null }
-            if d.durMin != d.initDur { w["durationSec"] = .num(Double(d.durMin * 60)) }
+            if shift != 0 { w["durationSec"] = .num(w.d("durationSec") + shift) } else if d.durMin != d.initDur { w["durationSec"] = .num(Double(d.durMin * 60)) }
             put(&w); w["endedAt"] = .num(endedAt)
             if d.type != "strength" { w["split"] = nil; w["dayName"] = nil }
-            if d.type == "strength" { w["sets"] = .arr(d.sets) }
+            if d.type == "strength" || !d.sets.isEmpty { var ss = d.sets; Self.moveSets(&ss, shift); w["sets"] = .arr(ss) } // 2.44 有氧记录的组也能改
             workouts[i] = w
             if rcjWriting() && (wasStrength || rcjLoggable(w)) { queueRcjLog(w.s("id")) }
             if was.type == d.type { queueSport(d.type, [was.at, d.start]) } else { queueSport(was.type, [was.at]); queueSport(d.type, [d.start]) } // 换了运动 / 日期：两边都重写

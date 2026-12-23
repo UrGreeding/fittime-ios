@@ -1,7 +1,12 @@
 import UIKit
 
 /// 一串组（补录 / 编辑记录时在弹窗之间共用）
-final class SetsBox { var sets: [JSON]; var undo: (ex: String, sets: [JSON])?; init(_ s: [JSON]) { sets = s } }
+final class SetsBox {
+    var sets: [JSON]; var undo: (ex: String, sets: [JSON])?
+    var base: Double = 0   // 2.44 组的钟点按这个开始算（记录打开时的开始）
+    var early: Double = 0  // 2.44 改组时第 1 组早于记录开始了几秒（负数）：记录的开始跟着提前
+    init(_ s: [JSON]) { sets = s }
+}
 
 /// 弹窗：训练记录（结束 / 编辑 / 补录）、改一组、计划里一个动作、今天练什么、搜动作、我的计划（照网页 app.js 同名的弹窗）
 extension Hub {
@@ -14,7 +19,7 @@ extension Hub {
 
     func openRecord(_ mode: RecordDraft.Mode, _ w: JSON? = nil, view: Bool = false) {
         guard var d = ft.openDraft(mode, w) else { return }
-        let box = SetsBox(d.sets)
+        let box = SetsBox(d.sets); box.base = d.initStart
         var viewing = view && mode == .edit, saved = false
         var ups = mode == .finish ? ft.rcjUpdates() : [], upOn = Set(ups.indices), upMsg = "", upBusy = false
         let did = "editDialog"
@@ -44,6 +49,7 @@ extension Hub {
         let dirty = { !viewing && mode != .finish && (d != d0 || box.sets != sets0) }
         open(did, onClose: { [self] in if mode == .finish && !saved && ft.active != nil { ft.cancelFinish() } }) { [self] in
             d.sets = box.sets
+            if box.early < 0 { d.start = min(d.start, d.initStart + box.early * 1000); box.early = 0; ft.draftStartMoved(&d) } // 2.44 第 1 组改得比记录开始早
             var ns: [MNode] = []
             let type = ft.typeOf(d.type), strength = d.type == "strength"
             if viewing, let w = ft.workouts.first(where: { $0.s("id") == d.id }) {
@@ -89,11 +95,22 @@ extension Hub {
                 }
             }
             ns.append(NUI.row("开始时间", "", ui.dt("f.start", Self.dtFmt.string(from: Fmt.date(d.start))) { v in
-                if let t = Self.dtFmt.date(from: v) { let ms = Fmt.ms(t); if Self.dtFmt.string(from: Fmt.date(d.initStart)) != v { d.start = ms } } }))
+                if let t = Self.dtFmt.date(from: v) { let ms = Fmt.ms(t); d.start = Self.dtFmt.string(from: Fmt.date(d.initStart)) != v ? ms : d.initStart; ft.draftStartMoved(&d) } })) // 2.44 同一天里改开始：结束不动、时长跟着变
             ns.append(NUI.row("时长", "", ui.num("f.dur", Double(d.durMin), unit: "分钟", min: 1, max: 1440) { v in d.durMin = max(1, Int(v ?? Double(d.initDur))) }))
             if strength {
                 if mode == .finish { ns += exSummary(FT.setsOf(["sets": .arr(box.sets)])) }
                 else { ns += recEditor(d, box) }
+            } else if mode == .edit { // 2.44 编辑有氧记录：列出每一组（几点到几点、用时），点一组改开始和用时
+                let cs = box.sets.enumerated().filter { $0.element.obj != nil && $0.element.s("ex").isEmpty && $0.element.has("d") }
+                if !cs.isEmpty {
+                    ns.append(NUI.h("每一组"))
+                    for (k, p) in cs.enumerated() {
+                        let x = p.element, e = x.n("at") ?? (d.initStart + x.d("t") * 1000)
+                        ns.append(NUI.item("第 \(k + 1) 组", "\(Fmt.hm(e - x.d("d") * 1000))–\(Fmt.hm(e)) · 用时 \(Fmt.dur(Int(x.d("d"))))",
+                                           tap: ui.btn("f.cs.\(p.offset)", "改") { [self] in openSetDialog(p.offset, draft: box) }))
+                    }
+                    ns.append(NUI.p("点某一组可以改开始和用时", "m"))
+                }
             }
             ns.append(NUI.row("主观强度（RPE）", "\(d.rpe) · \(FT.RPE_LABEL[d.rpe])", ui.seg("f.rpe", (1...10).map { (id: "\($0)", t: "\($0)") }, "\(d.rpe)", chips: true) { d.rpe = Int($0) ?? 6 }))
             ns.append(NUI.row("备注", "", ui.txt("f.note", d.note, ph: "感觉、状态…", maxLen: 500, multi: true, input: { d.note = $0 }) { d.note = $0 }))
@@ -255,10 +272,18 @@ extension Hub {
         let l = laps[i], ex = l.s("ex")
         let n = ex.isEmpty ? i + 1 : laps[...i].filter { $0.s("ex") == ex }.count
         var w = l.d("w"), r = l.d("r")
-        let timed = !ex.isEmpty && l.n("d") != nil
-        var dd = l.d("d"), rb = l.n("rb"), lr = l["lr"].arr?.map { $0.num ?? 0 }
+        // 2.44 有氧的组也能改时间（以前只有力量的计时动作）：开始（钟点）+ 用时（分、秒）；改开始 = 结束不动、用时跟着变
+        let timed = l.obj != nil && l.n("d") != nil
+        let base = draft?.base ?? ft.active?.d("startedAt") ?? 0
+        let s0 = l.d("t") - l.d("d"), e0 = l.d("t")
+        let s0Ms = (((l.n("at") ?? (base + e0 * 1000)) - l.d("d") * 1000) / 1000).rounded() * 1000 // 取整到秒：框里只到秒
+        let sv0 = Fmt.hms(s0Ms)
+        var sv = sv0, dd = l.d("d"), lr = l["lr"].arr?.map { $0.num ?? 0 }
+        let startT = { () -> Double in sv == sv0 ? s0 : Fmt.nearClock(sv, s0Ms).map { s0 + (($0 - s0Ms) / 1000).rounded() } ?? s0 }
+        let at = { (t: Double) -> String in Fmt.hms(s0Ms + (t - s0) * 1000) }
+        let nowT = { [self] () -> Double in draft != nil ? .infinity : (ft.active?.n("setAt") ?? (ft.activeMs() / 1000).rounded()) }
         let did = "setDialog"
-        let w0 = w, r0 = r, dd0 = dd, rb0 = rb, lr0 = lr
+        let w0 = w, r0 = r, dd0 = dd, lr0 = lr
         var saveSet: () -> Void = {}
         open(did) { [self] in
             var ns: [MNode] = []
@@ -268,62 +293,121 @@ extension Hub {
                 ns.append(NUI.row(ft.isTimed(ex) ? "秒" : "次数", "", ui.num("s.r", r > 0 ? r : nil, min: 1, max: 999) { r = ($0 ?? 0).rounded() }))
             }
             if timed {
+                let keepEnd = { (v: String) in sv = v; let d = max(0, e0 - startT()); if lr != nil { lr![0] = max(0, d - lr![1]) } else { dd = d } }
+                ns.append(NUI.row("开始", "", ui.txt("s.s", sv, ph: "时:分:秒", kb: "time", input: keepEnd) { keepEnd($0) }))
                 if let a = lr, a.count == 2 {
                     ns.append(NUI.row("左边（秒）", "", ui.num("s.l", a[0], min: 0, max: 3600) { lr![0] = max(0, ($0 ?? 0).rounded()) }))
                     ns.append(NUI.row("右边（秒）", "", ui.num("s.rt", a[1], min: 0, max: 3600) { lr![1] = max(0, ($0 ?? 0).rounded()) }))
                 } else {
-                    ns.append(NUI.row("这组用时（秒）", "", ui.num("s.d", dd, min: 0, max: 3600) { dd = max(0, ($0 ?? 0).rounded()) }))
+                    let m = (dd / 60).rounded(.down), sec = dd - m * 60
+                    ns.append(NUI.line([ui.lbl("用时"),
+                                        ui.num("s.dm", m, unit: "分", min: 0, max: 600) { dd = max(0, ($0 ?? 0).rounded()) * 60 + (dd - (dd / 60).rounded(.down) * 60) },
+                                        ui.num("s.ds", sec, unit: "秒", min: 0, max: 59) { dd = (dd / 60).rounded(.down) * 60 + min(59, max(0, ($0 ?? 0).rounded())) }]))
                 }
-                if rb != nil { ns.append(NUI.row("组前休息（秒）", "", ui.num("s.rb", rb, min: 0, max: 7200) { rb = max(0, ($0 ?? 0).rounded()) })) }
-                ns.append(NUI.p("忘了点「记一组」/「开始」时改这里：后面那组开始的时刻不动，它的组前休息跟着变", "m"))
+                var c = laps
+                if let res = FT.spanLap(&c, i, start: startT(), d: dd, lr: lr, nowT: nowT(), keep: true) { // 改完是几点到几点
+                    let x = c[i], s = x.d("t") - x.d("d")
+                    var t = "\(at(s)) – \(at(x.d("t"))) · 用时 \(Fmt.dur(Int(x.d("d"))))"
+                    if res.lo { t += "（开始最早到上一组结束）" } else if res.hi { t += "（结束最晚到\(i + 1 < c.count ? "下一组开始" : "现在")）" }
+                    else if s < 0 { t += " · 训练开始提前 \(Fmt.dur(Int(-s)))" }
+                    ns.append(NUI.p(t))
+                }
+                ns.append(NUI.p("开始晚了就把开始往前调：结束不动，用时变长。忘了点「记一组」就改用时", "m"))
             }
             ns.append(NUI.btnRow(ui.btn("s.del", "删除这组", st: "d") { [self] in
                 if let b = draft { b.sets.remove(at: i); close(did); refresh(); return }
                 if ft.deleteLap(i) { toast("已删除这一组") }
                 close(did); refreshTimer()
             }))
+            let changedTime = { startT() != s0 || dd != dd0 || lr != lr0 }
             saveSet = { [self] in
-                guard !ex.isEmpty else { close(did); return }
-                if r <= 0 { toast("请填写次数"); return }
+                if !ex.isEmpty && r <= 0 { toast("请填写次数"); return }
                 if let b = draft {
-                    let same = { (x: JSON) in x.s("ex") == ex && x.d("w") == l.d("w") && x.d("r") == l.d("r") }
-                    let upd = { (x: JSON) -> JSON in var o = x; for (k, v) in self.ft.recSet(ex, w, r).obj! { o[k] = v }; if w > 0 || self.ft.isTimed(ex) { o["bw"] = nil }; return o }
-                    for k in stride(from: b.sets.count - 1, to: i, by: -1) where same(b.sets[k]) { b.sets[k] = upd(b.sets[k]) }
-                    b.sets[i] = upd(l)
-                    if timed { var s = b.sets; if retime(&s, i, dd, rb, lr, nowT: .infinity, l) != nil { b.sets = s } }
+                    if !ex.isEmpty {
+                        let same = { (x: JSON) in x.s("ex") == ex && x.d("w") == l.d("w") && x.d("r") == l.d("r") }
+                        let upd = { (x: JSON) -> JSON in var o = x; for (k, v) in self.ft.recSet(ex, w, r).obj! { o[k] = v }; if w > 0 || self.ft.isTimed(ex) { o["bw"] = nil }; return o }
+                        for k in stride(from: b.sets.count - 1, to: i, by: -1) where same(b.sets[k]) { b.sets[k] = upd(b.sets[k]) }
+                        b.sets[i] = upd(b.sets[i])
+                    }
+                    if timed && changedTime() {
+                        var s = b.sets
+                        if let res = spanMsg(&s, i, start: startT(), d: dd, lr: lr, nowT: .infinity, keep: true, at: at) {
+                            b.sets = s
+                            if res.s < 0 { b.early = min(b.early, res.s) } // 第 1 组早于记录开始：记录的开始跟着提前（结束不动）
+                            toast(res.msg)
+                        }
+                    }
                     close(did); refresh(); return
                 }
-                ft.editLap(i, w: w, r: r)
+                if !ex.isEmpty { ft.editLap(i, w: w, r: r) }
                 var msg: String? = nil
-                if timed, var a = ft.active {
+                if timed && changedTime(), var a = ft.active {
                     var s = a.a("laps")
-                    let nowT = a.n("setAt") ?? (ft.activeMs() / 1000).rounded()
-                    msg = retime(&s, i, dd, rb, lr, nowT: nowT, s[i])
-                    if msg != nil && !(msg ?? "").isEmpty { a["laps"] = .arr(s); ft.active = a; ft.resetAlerts(passed: false); ft.saveActive() }
+                    if let res = spanMsg(&s, i, start: startT(), d: dd, lr: lr, nowT: nowT(), keep: false, at: at) {
+                        msg = res.msg
+                        a["laps"] = .arr(s); ft.active = a; ft.shiftActive(res.shift); ft.resetAlerts(passed: false); ft.saveActive()
+                    }
                 }
                 close(did)
-                toast(msg.map { $0.isEmpty ? "已修改" : "已修改：\($0)" } ?? "已修改")
+                toast(msg.map { "已修改：\($0)" } ?? "已修改")
                 refreshTimer()
             }
-            return dialog(did, ex.isEmpty ? "第 \(n) 组（\(Fmt.clock(l.d("t"))))" : "\(ex) · 第 \(n) 组", ns,
+            return dialog(did, ex.isEmpty ? "第 \(n) 组" : "\(ex) · 第 \(n) 组", ns,
                           left: ui.btn("s.cancel", "取消") { [self] in tryClose(did) }, right: ui.btn("s.save", "保存", st: "p") { saveSet() },
-                          dirty: { w != w0 || r != r0 || dd != dd0 || rb != rb0 || lr != lr0 }, save: { saveSet() })
+                          dirty: { w != w0 || r != r0 || dd != dd0 || lr != lr0 || sv != sv0 }, save: { saveSet() })
         }
     }
-
-    /// 改一组的时间，返回给用户看的说明（nil = 没改；"" 以外是改了什么）
-    private func retime(_ laps: inout [JSON], _ i: Int, _ d: Double, _ rb: Double?, _ lr: [Double]?, nowT: Double, _ l: JSON) -> String? {
-        let wasLr = l["lr"].arr?.map { $0.num ?? 0 }
-        if d == l.d("d") && rb == l.n("rb") && (lr == nil || lr == wasLr) { return nil }
-        let was = (d: l.d("d"), rb: l.n("rb"), t: l.d("t")), nextRb = i + 1 < laps.count ? laps[i + 1].n("rb") : nil
-        guard FT.retimeLap(&laps, i, d: d, rb: rb, lr: lr, nowT: nowT) else { return nil }
-        let nl = laps[i]
+    /// 2.44 正在做的这组开始晚了（点「开始第 N 组」晚了）：改这组几点开始的，计时马上按新的开始走。照网页 openSetStart
+    func openSetStart() {
+        if ft.viewing() { toast("这次训练在别的设备上进行，这台只能看"); return }
+        guard let a = ft.active, let sa = a.n("setAt"), a.n("pausedAt") == nil else { return }
+        let s0Ms = ((ft.now() - (ft.activeMs() - sa * 1000)) / 1000).rounded() * 1000, sv0 = Fmt.hms(s0Ms)
+        var sv = sv0
+        let startT = { () -> Double in sv == sv0 ? sa : Fmt.nearClock(sv, s0Ms).map { sa + (($0 - s0Ms) / 1000).rounded() } ?? sa }
+        let at = { (t: Double) -> String in Fmt.hms(s0Ms + (t - sa) * 1000) }
+        let did = "setStartDialog"
+        var saveIt: () -> Void = {}
+        open(did) { [self] in
+            var ns: [MNode] = []
+            ns.append(NUI.row("开始", "", ui.txt("ss.s", sv, ph: "时:分:秒", kb: "time", input: { sv = $0 }) { sv = $0 }))
+            let laps = ft.active?.a("laps") ?? [], prevT = laps.last.map { $0.num ?? $0.d("t") } ?? -.infinity
+            let nowS = (ft.activeMs() / 1000).rounded(.down), st = startT(), s = min(max(st, prevT), ft.active?.n("sideAt") ?? nowS)
+            var t = "这组已经做了 \(Fmt.dur(Int(max(0, nowS - s))))"
+            if prevT > -.infinity { t += " · 组前休息 \(Fmt.dur(Int(max(0, s - prevT))))" } else if s < 0 { t += " · 训练开始提前 \(Fmt.dur(Int(-s)))" }
+            if st < prevT { t += "（最早到上一组结束 \(at(prevT))）" }
+            ns.append(NUI.p(t))
+            ns.append(NUI.p("开始晚了就往前调，最早到上一组结束；第 1 组可以早于训练开始，训练开始跟着提前", "m"))
+            saveIt = { [self] in
+                let st = startT()
+                if st != sa, ft.active?.n("setAt") != nil, let r = ft.moveSetStart(st) {
+                    let s = (ft.active?.d("setAt") ?? sa) - r.shift
+                    var parts = [s != sa ? "这组改成 \(at(s)) 开始" : "时间没变"]
+                    if r.lo { parts.append("最早只能到上一组结束") }
+                    if r.shift > 0 { parts.append("训练开始也提前 \(Fmt.dur(Int(r.shift)))") }
+                    toast(parts.joined(separator: "，"))
+                }
+                close(did); refreshTimer()
+            }
+            return dialog(did, "这组几点开始的", ns,
+                          left: ui.btn("ss.cancel", "取消") { [self] in tryClose(did) }, right: ui.btn("ss.save", "保存", st: "p") { saveIt() },
+                          dirty: { sv != sv0 }, save: { saveIt() })
+        }
+    }
+    /// 按窗口里填的改一组的时间；返回提示（改了什么）、训练开始要提前几秒、新的开始（按改之前的第几秒算）
+    private func spanMsg(_ laps: inout [JSON], _ i: Int, start: Double, d: Double, lr: [Double]?, nowT: Double, keep: Bool, at: (Double) -> String) -> (msg: String, shift: Double, s: Double)? {
+        let l = laps[i], was = (s: l.d("t") - l.d("d"), d: l.d("d"), t: l.d("t"))
+        let hasNext = i + 1 < laps.count, nextRb = hasNext ? laps[i + 1].n("rb") : nil
+        guard let r = FT.spanLap(&laps, i, start: start, d: d, lr: lr, nowT: nowT, keep: keep) else { return nil }
+        let x = laps[i], s = x.d("t") - x.d("d") - r.shift
         var parts: [String] = []
-        if nl.d("d") != was.d { parts.append("这组用时 \(Fmt.dur(Int(was.d))) → \(Fmt.dur(Int(nl.d("d"))))") }
-        if let wr = was.rb, nl.n("rb") != wr { parts.append("组前休息 \(Fmt.dur(Int(wr))) → \(Fmt.dur(Int(nl.d("rb"))))") }
-        if i + 1 < laps.count, let nr = laps[i + 1].n("rb"), nr != nextRb { parts.append("下一组的组前休息 \(Fmt.dur(Int(nextRb ?? 0))) → \(Fmt.dur(Int(nr)))") }
-        else if i + 1 >= laps.count && nowT.isFinite && nl.d("t") != was.t { parts.append("之后的休息从这组结束算：\(Fmt.dur(Int(max(0, nowT - nl.d("t")))))") }
-        return parts.isEmpty ? "时间没变：结束不能晚于下一组开始" : parts.joined(separator: "，")
+        if s != was.s { parts.append("开始 \(at(was.s)) → \(at(s))") }
+        if x.d("d") != was.d { parts.append("用时 \(Fmt.dur(Int(was.d))) → \(Fmt.dur(Int(x.d("d"))))") }
+        if r.lo { parts.append("开始最早只能到上一组结束") }
+        if r.hi { parts.append("结束不能晚于\(hasNext ? "下一组开始" : "现在")") }
+        if r.shift > 0 { parts.append("训练开始也提前 \(Fmt.dur(Int(r.shift)))") }
+        if hasNext, let nr = laps[i + 1].n("rb"), let w = nextRb, nr != w { parts.append("下一组的组前休息 \(Fmt.dur(Int(w))) → \(Fmt.dur(Int(nr)))") }
+        else if !hasNext && !keep && nowT.isFinite && x.d("t") - r.shift != was.t { parts.append("之后的休息从这组结束算：\(Fmt.dur(Int(max(0, (nowT - x.d("t") + r.shift).rounded()))))") }
+        return (parts.isEmpty ? "时间没变：和前后的组挨着了" : parts.joined(separator: "，"), r.shift, s)
     }
 
     // MARK: 计划里的一个动作（组数、次数、默认重量、组间休息、换动作休息）
