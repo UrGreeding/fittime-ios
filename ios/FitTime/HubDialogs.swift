@@ -278,8 +278,10 @@ extension Hub {
         let s0 = l.d("t") - l.d("d"), e0 = l.d("t")
         let s0Ms = (((l.n("at") ?? (base + e0 * 1000)) - l.d("d") * 1000) / 1000).rounded() * 1000 // 取整到秒：框里只到秒
         let sv0 = Fmt.hms(s0Ms)
-        var sv = sv0, dd = l.d("d"), lr = l["lr"].arr?.map { $0.num ?? 0 }
-        let startT = { () -> Double in sv == sv0 ? s0 : Fmt.nearClock(sv, s0Ms).map { s0 + (($0 - s0Ms) / 1000).rounded() } ?? s0 }
+        // 2.45「开始」分成时、分、秒三个数字框（2.44 是一个文字框，看着像文本、点了不弹键盘）
+        var hms = sv0.split(separator: ":").map { Double($0) ?? 0 }, dd = l.d("d"), lr = l["lr"].arr?.map { $0.num ?? 0 }
+        let sv = { String(format: "%02d:%02d:%02d", Int(hms[0]), Int(hms[1]), Int(hms[2])) }
+        let startT = { () -> Double in sv() == sv0 ? s0 : Fmt.nearClock(sv(), s0Ms).map { s0 + (($0 - s0Ms) / 1000).rounded() } ?? s0 }
         let at = { (t: Double) -> String in Fmt.hms(s0Ms + (t - s0) * 1000) }
         let nowT = { [self] () -> Double in draft != nil ? .infinity : (ft.active?.n("setAt") ?? (ft.activeMs() / 1000).rounded()) }
         let did = "setDialog"
@@ -293,8 +295,12 @@ extension Hub {
                 ns.append(NUI.row(ft.isTimed(ex) ? "秒" : "次数", "", ui.num("s.r", r > 0 ? r : nil, min: 1, max: 999) { r = ($0 ?? 0).rounded() }))
             }
             if timed {
-                let keepEnd = { (v: String) in sv = v; let d = max(0, e0 - startT()); if lr != nil { lr![0] = max(0, d - lr![1]) } else { dd = d } }
-                ns.append(NUI.row("开始", "", ui.txt("s.s", sv, ph: "时:分:秒", kb: "time", input: keepEnd) { keepEnd($0) }))
+                let keepEnd = { let d = max(0, e0 - startT()); if lr != nil { lr![0] = max(0, d - lr![1]) } else { dd = d } }
+                ns.append(NUI.line(Self.clockCtls(ui, "s", hms) { k, v in hms[k] = v; keepEnd() }))
+                ns.append(NUI.line(Self.earlyBtns(ui, "s") { sec in // 2.45 开始点晚了一两分钟：一下往前调
+                    let ms = sv() == sv0 ? s0Ms : Fmt.nearClock(sv(), s0Ms) ?? s0Ms
+                    hms = Fmt.hms(ms - sec * 1000).split(separator: ":").map { Double($0) ?? 0 }; keepEnd()
+                }))
                 if let a = lr, a.count == 2 {
                     ns.append(NUI.row("左边（秒）", "", ui.num("s.l", a[0], min: 0, max: 3600) { lr![0] = max(0, ($0 ?? 0).rounded()) }))
                     ns.append(NUI.row("右边（秒）", "", ui.num("s.rt", a[1], min: 0, max: 3600) { lr![1] = max(0, ($0 ?? 0).rounded()) }))
@@ -331,14 +337,16 @@ extension Hub {
                     }
                     if timed && changedTime() {
                         var s = b.sets
+                        let old = (sets: b.sets, early: b.early)
                         if let res = spanMsg(&s, i, start: startT(), d: dd, lr: lr, nowT: .infinity, keep: true, at: at) {
                             b.sets = s
                             if res.s < 0 { b.early = min(b.early, res.s) } // 第 1 组早于记录开始：记录的开始跟着提前（结束不动）
-                            toast(res.msg)
+                            toast(res.msg, action: "撤销") { [self] in b.sets = old.sets; b.early = old.early; refresh(); toast("已撤销") } // 2.45 记录还没保存：放回去
                         }
                     }
                     close(did); refresh(); return
                 }
+                let undo = activeUndo()
                 if !ex.isEmpty { ft.editLap(i, w: w, r: r) }
                 var msg: String? = nil
                 if timed && changedTime(), var a = ft.active {
@@ -349,12 +357,12 @@ extension Hub {
                     }
                 }
                 close(did)
-                toast(msg.map { "已修改：\($0)" } ?? "已修改")
+                if let m = msg { toast("已修改：\(m)", action: "撤销", undo) } else { toast("已修改") } // 2.45 改了时间能撤销
                 refreshTimer()
             }
             return dialog(did, ex.isEmpty ? "第 \(n) 组" : "\(ex) · 第 \(n) 组", ns,
                           left: ui.btn("s.cancel", "取消") { [self] in tryClose(did) }, right: ui.btn("s.save", "保存", st: "p") { saveSet() },
-                          dirty: { w != w0 || r != r0 || dd != dd0 || lr != lr0 || sv != sv0 }, save: { saveSet() })
+                          dirty: { w != w0 || r != r0 || dd != dd0 || lr != lr0 || sv() != sv0 }, save: { saveSet() })
         }
     }
     /// 2.44 正在做的这组开始晚了（点「开始第 N 组」晚了）：改这组几点开始的，计时马上按新的开始走。照网页 openSetStart
@@ -362,14 +370,19 @@ extension Hub {
         if ft.viewing() { toast("这次训练在别的设备上进行，这台只能看"); return }
         guard let a = ft.active, let sa = a.n("setAt"), a.n("pausedAt") == nil else { return }
         let s0Ms = ((ft.now() - (ft.activeMs() - sa * 1000)) / 1000).rounded() * 1000, sv0 = Fmt.hms(s0Ms)
-        var sv = sv0
-        let startT = { () -> Double in sv == sv0 ? sa : Fmt.nearClock(sv, s0Ms).map { sa + (($0 - s0Ms) / 1000).rounded() } ?? sa }
+        var hms = sv0.split(separator: ":").map { Double($0) ?? 0 }
+        let sv = { String(format: "%02d:%02d:%02d", Int(hms[0]), Int(hms[1]), Int(hms[2])) }
+        let startT = { () -> Double in sv() == sv0 ? sa : Fmt.nearClock(sv(), s0Ms).map { sa + (($0 - s0Ms) / 1000).rounded() } ?? sa }
         let at = { (t: Double) -> String in Fmt.hms(s0Ms + (t - sa) * 1000) }
         let did = "setStartDialog"
         var saveIt: () -> Void = {}
         open(did) { [self] in
             var ns: [MNode] = []
-            ns.append(NUI.row("开始", "", ui.txt("ss.s", sv, ph: "时:分:秒", kb: "time", input: { sv = $0 }) { sv = $0 }))
+            ns.append(NUI.line(Self.clockCtls(ui, "ss", hms) { k, v in hms[k] = v }))
+            ns.append(NUI.line(Self.earlyBtns(ui, "ss") { sec in
+                let ms = sv() == sv0 ? s0Ms : Fmt.nearClock(sv(), s0Ms) ?? s0Ms
+                hms = Fmt.hms(ms - sec * 1000).split(separator: ":").map { Double($0) ?? 0 }
+            }))
             let laps = ft.active?.a("laps") ?? [], prevT = laps.last.map { $0.num ?? $0.d("t") } ?? -.infinity
             let nowS = (ft.activeMs() / 1000).rounded(.down), st = startT(), s = min(max(st, prevT), ft.active?.n("sideAt") ?? nowS)
             var t = "这组已经做了 \(Fmt.dur(Int(max(0, nowS - s))))"
@@ -379,19 +392,43 @@ extension Hub {
             ns.append(NUI.p("开始晚了就往前调，最早到上一组结束；第 1 组可以早于训练开始，训练开始跟着提前", "m"))
             saveIt = { [self] in
                 let st = startT()
-                if st != sa, ft.active?.n("setAt") != nil, let r = ft.moveSetStart(st) {
+                // 2.45 窗口开着时这组已经记了（别的设备点了「记一组」）：说一声，不悄悄关掉
+                if ft.active?.n("setAt") == nil { close(did); toast("这组已经记了，要改去「全部组」里点这一组"); refreshTimer(); return }
+                let undo = activeUndo()
+                if st != sa, let r = ft.moveSetStart(st) {
                     let s = (ft.active?.d("setAt") ?? sa) - r.shift
                     var parts = [s != sa ? "这组改成 \(at(s)) 开始" : "时间没变"]
                     if r.lo { parts.append("最早只能到上一组结束") }
                     if r.shift > 0 { parts.append("训练开始也提前 \(Fmt.dur(Int(r.shift)))") }
-                    toast(parts.joined(separator: "，"))
+                    toast(parts.joined(separator: "，"), action: "撤销", undo)
                 }
                 close(did); refreshTimer()
             }
             return dialog(did, "这组几点开始的", ns,
                           left: ui.btn("ss.cancel", "取消") { [self] in tryClose(did) }, right: ui.btn("ss.save", "保存", st: "p") { saveIt() },
-                          dirty: { sv != sv0 }, save: { saveIt() })
+                          dirty: { sv() != sv0 }, save: { saveIt() })
         }
+    }
+    /// 2.45「早 1 分 / 早 2 分 / 早 5 分」：开始往前调这么多秒
+    static func earlyBtns(_ ui: NUI, _ p: String, _ f: @escaping (Double) -> Void) -> [MCtl] {
+        [(60, "早 1 分"), (120, "早 2 分"), (300, "早 5 分")].map { sec, t in ui.btn("\(p).early\(sec)", t) { f(Double(sec)) } }
+    }
+    /// 2.45 改时间能撤销：记下改之前的组和开始；撤销时还是这次训练、组数没变才放回去
+    func activeUndo() -> () -> Void {
+        let snap = ft.active
+        return { [self] in
+            guard let s = snap, let a = ft.active, abs(a.d("startedAt") - s.d("startedAt")) < 6 * 3_600_000, a.a("laps").count == s.a("laps").count, a.s("id") == s.s("id") else { toast("这次训练已经变了，没法撤销"); return }
+            var x = a
+            for k in ["laps", "startedAt", "setAt", "sideAt"] { x[k] = s[k] } // 没有的（.null）就删掉
+            ft.active = x; ft.resetAlerts(passed: false); ft.saveActive(); refreshTimer(); toast("已撤销")
+        }
+    }
+    /// 2.45「开始」一排：名字 + 时、分、秒三个数字框（和「用时」的分、秒一样的样子）
+    static func clockCtls(_ ui: NUI, _ p: String, _ v: [Double], _ f: @escaping (Int, Double) -> Void) -> [MCtl] {
+        [ui.lbl("开始"),
+         ui.num("\(p).hh", v[0], unit: "时", min: 0, max: 23) { f(0, min(23, max(0, ($0 ?? 0).rounded()))) },
+         ui.num("\(p).mi", v[1], unit: "分", min: 0, max: 59) { f(1, min(59, max(0, ($0 ?? 0).rounded()))) },
+         ui.num("\(p).se", v[2], unit: "秒", min: 0, max: 59) { f(2, min(59, max(0, ($0 ?? 0).rounded()))) }]
     }
     /// 按窗口里填的改一组的时间；返回提示（改了什么）、训练开始要提前几秒、新的开始（按改之前的第几秒算）
     private func spanMsg(_ laps: inout [JSON], _ i: Int, start: Double, d: Double, lr: [Double]?, nowT: Double, keep: Bool, at: (Double) -> String) -> (msg: String, shift: Double, s: Double)? {

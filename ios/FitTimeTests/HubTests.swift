@@ -322,26 +322,52 @@ final class HubTests: XCTestCase {
         ft.active = ["type": .str("stairs"), "startedAt": .num(st), "pausedMs": .num(0),
                      "laps": [["t": .num(500), "d": .num(200)], ["t": .num(760), "d": .num(100), "rb": .num(60)]]]
         ft.saveActive()
-        func start() throws -> MCtl { try XCTUnwrap(dialog("setDialog")?.nodes.first { $0.t == "开始" }?.c) }
+        // 2.45「开始」是时、分、秒三个数字框：按钟点填进去
+        func setStart(_ ms: Double) throws {
+            let ps = try XCTUnwrap(dialog("setDialog")?.nodes.first { $0.k == "line" && $0.parts.first?.t == "开始" }?.parts)
+            let v = Fmt.hms(ms).split(separator: ":").map(String.init)
+            for (k, c) in ps.filter({ $0.c == "num" }).enumerated() { hub.mirror(c.r, "set", v[k]) }
+        }
+        func start() throws -> String {
+            let ps = try XCTUnwrap(dialog("setDialog")?.nodes.first { $0.k == "line" && $0.parts.first?.t == "开始" }?.parts)
+            return ps.filter { $0.c == "num" }.map { $0.v.count < 2 ? "0" + $0.v : $0.v }.joined(separator: ":")
+        }
         // 1. 开始往前调 2 分钟：结束不动，用时 200 → 320
         hub.openSetDialog(0, draft: nil)
-        XCTAssertEqual(try start().v, Fmt.hms(R + 300_000), "有氧的组也有「开始」")
-        hub.mirror(try start().r, "set", Fmt.hms(R + 180_000)); tapIn("setDialog", "保存")
+        XCTAssertEqual(try start(), Fmt.hms(R + 300_000), "有氧的组也有「开始」（时、分、秒三个框）")
+        if (try? snapDir()) != nil { try sheet("97-改有氧一组", "setDialog"); try sheet("98-改有氧一组-浅色", "setDialog", light: true) }
+        try setStart(R + 180_000); tapIn("setDialog", "保存")
         XCTAssertEqual([ft.active?["laps"][0].d("t"), ft.active?["laps"][0].d("d")], [500, 320])
+        // 2.45「早 2 分」：开始往前调 2 分钟（结束不动）；不保存就关掉
+        hub.openSetDialog(0, draft: nil)
+        tapIn("setDialog", "早 2 分")
+        XCTAssertEqual(try start(), Fmt.hms(R + 60_000), "「早 2 分」开始往前调了 2 分钟")
+        hub.close("setDialog")
         // 2. 第 1 组改到训练开始前 60 秒：训练开始提前 60 秒，所有组往后挪 60 秒（钟点不变）
         hub.openSetDialog(0, draft: nil)
-        hub.mirror(try start().r, "set", Fmt.hms(R - 60_000)); tapIn("setDialog", "保存")
+        try setStart(R - 60_000); tapIn("setDialog", "保存")
         XCTAssertEqual(ft.active?.d("startedAt"), st - 60_000)
         XCTAssertEqual([ft.active?["laps"][0].d("t"), ft.active?["laps"][0].d("d"), ft.active?["laps"][1].d("t")], [560, 560, 820])
         // 3. 第 2 组开始改得比第 1 组结束还早：停在第 1 组结束，组前休息 0
         hub.openSetDialog(1, draft: nil)
-        hub.mirror(try start().r, "set", Fmt.hms(R)); tapIn("setDialog", "保存")
+        try setStart(R); tapIn("setDialog", "保存")
         XCTAssertEqual(ft.active?["laps"][1].d("rb"), 0)
         XCTAssertEqual(ft.active?["laps"][1].d("t"), 820, "开始停在上一组结束，结束不跟着往后推")
         XCTAssertEqual((ft.active?["laps"][1].d("t") ?? 0) - (ft.active?["laps"][1].d("d") ?? 0), 560, "开始最早到上一组结束")
         // 4. 做组时改开始：最早到上一组结束；第 1 组前没有组时可以早于训练开始
         var a = try XCTUnwrap(ft.active); a["setAt"] = .num(900); ft.active = a
+        // 2.45 改时间能撤销：放回改之前的
+        let undo = hub.activeUndo(); _ = ft.moveSetStart(870); undo()
+        XCTAssertEqual(ft.active?.d("setAt"), 900, "撤销放回改之前的开始")
         XCTAssertEqual(ft.moveSetStart(850)?.lo, false); XCTAssertEqual(ft.active?.d("setAt"), 850)
+        hub.openSetStart()
+        XCTAssertNotNil(dialog("setStartDialog")?.nodes.first { $0.k == "line" && $0.parts.first?.t == "开始" }, "做组时改开始：时、分、秒三个框")
+        if (try? snapDir()) != nil { try sheet("99-这组几点开始", "setStartDialog"); try sheet("99b-这组几点开始-浅色", "setStartDialog", light: true) }
+        // 2.45 窗口开着时这组已经记了：点保存只关窗口，不改
+        a = try XCTUnwrap(ft.active); a["setAt"] = nil; ft.active = a
+        tapIn("setStartDialog", "保存")
+        XCTAssertNil(dialog("setStartDialog")); XCTAssertNil(ft.active?.n("setAt"))
+        a = try XCTUnwrap(ft.active); a["setAt"] = .num(850); ft.active = a
         XCTAssertEqual(ft.moveSetStart(0)?.lo, true); XCTAssertEqual(ft.active?.d("setAt"), 820)
         a = try XCTUnwrap(ft.active); a["laps"] = .arr([]); a["setAt"] = .num(10); ft.active = a
         let st2 = try XCTUnwrap(ft.active?.d("startedAt"))

@@ -205,7 +205,8 @@ struct MirrorLine: View {
         } else if parts.count == 1, let p = parts.first, p.c == "file" {
             FileButton(c: p, act: act)
         } else {
-            HStack(alignment: .bottom, spacing: 10) {
+            // 框上面有名字（「重量 kg」）时底对齐；没有名字、前面是「开始」「用时」这种标签时居中，标签和框对齐（2.45）
+            HStack(alignment: named ? .bottom : .center, spacing: 10) {
                 ForEach(parts) { p in
                     switch p.c {
                     case "lbl": Text(p.t).fontWeight(p.bold ? .semibold : .regular).foregroundStyle(p.bold ? .primary : .secondary)
@@ -230,6 +231,7 @@ struct MirrorLine: View {
 }
 
 extension MirrorLine {
+    var named: Bool { parts.contains { $0.c == "num" && !NumField.split($0.t, $0.u).0.isEmpty } }
     /// [名字] − 数字 + 的一排（网页的加减器）
     var stepper: (label: MCtl?, minus: MCtl, num: MCtl, plus: MCtl)? {
         let p = parts.first?.c == "lbl" ? Array(parts.dropFirst()) : parts

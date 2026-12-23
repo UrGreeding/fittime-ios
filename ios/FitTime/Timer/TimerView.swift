@@ -199,20 +199,38 @@ struct TimerView: View {
         }
     }
 
+    /// 2.45（照网页 1.37.14）休息时：[+30秒 ▾] 和「开始第 N 组」一排；「直接记一组」按钮；计划、全部组、暂停、结束一排四个
     @ViewBuilder private func buttons(_ f: TimerFace) -> some View {
-        if f.adds { AddsRow(m: m).padding(.top, 10) }
         UndoRow(m: m, f: f).padding(.top, m.undoUntil == nil && !f.doing ? 0 : 10)
-        if let b = f.main { MainButton(m: m, b: b).padding(.top, 12) }
-        if !f.row.isEmpty {
-            HStack(spacing: 10) { ForEach(f.row, id: \.title) { RowButton(m: m, b: $0) } }.padding(.top, 10)
-        }
+        if let b = f.main {
+            HStack(spacing: 10) {
+                if f.adds { RestPick(m: m).frame(width: 124) }
+                MainButton(m: m, b: b)
+            }.padding(.top, 12)
+        } else if f.adds { AddsRow(m: m).padding(.top, 10) }
         if let l = f.link {
             Button { m.send(l.cmd) } label: { Text(l.title).font(.body.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 44) }
                 .foregroundColor(.accentColor)
                 .background(Color.accentColor.opacity(0.16), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .padding(.top, 10)
         }
-        foot(f).padding(.top, 10)
+        if !f.row.isEmpty && (!f.footLeft.isEmpty || !f.footRight.isEmpty) {
+            HStack(spacing: 8) {
+                if !f.footLeft.isEmpty { FootButton(title: Self.shortFoot(f.footLeft)) { sheet = .plan } }
+                if !f.footRight.isEmpty { FootButton(title: f.footRight) { sheet = .sets } }
+                ForEach(f.row, id: \.title) { RowButton(m: m, b: $0, height: 40) }
+            }.padding(.top, 10)
+        } else {
+            if !f.row.isEmpty {
+                HStack(spacing: 10) { ForEach(f.row, id: \.title) { RowButton(m: m, b: $0) } }.padding(.top, 10)
+            }
+            foot(f).padding(.top, 10)
+        }
+    }
+
+    /// 一排四个时「计划 3 / 5 · 还要约 18 分钟」只写「计划 3 / 5」（还要多久计时卡片里有）
+    static func shortFoot(_ t: String) -> String {
+        t.components(separatedBy: " · ").first.map { $0.hasSuffix("›") ? $0 : $0 + " ›" } ?? t
     }
 
     @ViewBuilder private func tall(_ f: TimerFace, rect: Bool) -> some View {
@@ -847,6 +865,34 @@ struct AddsRow: View {
     }
 }
 
+/// 2.45 休息时「开始」左边：点「+30秒」加默认的秒数；▾ 选 +10 / +20 / +30 / +60 秒，选的马上加上，以后就是默认
+struct RestPick: View {
+    @ObservedObject var m: TimerModel
+    @AppStorage("ft.restAdd") private var def = 30
+    var body: some View {
+        HStack(spacing: 0) {
+            Button { Haptic.tap(); m.send(.act(.rest(def))) } label: {
+                Text("+\(def)秒").font(.body.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity).frame(height: 56)
+            }
+            Rectangle().fill(Color(.separator)).frame(width: 1, height: 26)
+            Menu {
+                Section("多休息多久（选的就是以后的默认）") {
+                    ForEach([10, 20, 30, 60], id: \.self) { n in
+                        Button { def = n; Haptic.tap(); m.send(.act(.rest(n))) } label: {
+                            if n == def { Label("+\(n) 秒", systemImage: "checkmark") } else { Text("+\(n) 秒") }
+                        }
+                    }
+                }
+            } label: {
+                Image(systemName: "chevron.down").font(.subheadline.weight(.bold)).frame(width: 36, height: 56)
+            }
+            .accessibilityLabel("换加多少")
+        }
+        .foregroundColor(.accentColor)
+        .background(Color.btnFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}
+
 struct MainButton: View {
     @ObservedObject var m: TimerModel
     let b: TimerFace.Button
@@ -969,7 +1015,7 @@ struct SetsSheet: View {
             List {
                 Section {
                     ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
-                        Button { if r.strength { m.send(.editSet(r.i)) } } label: {
+                        Button { if r.edit { m.send(.editSet(r.i)) } } label: {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(r.title).foregroundColor(.primary)
@@ -988,7 +1034,7 @@ struct SetsSheet: View {
         }
     }
 
-    struct Row { var i: Int; var title: String; var sub: String; var value: String; var strength: Bool }
+    struct Row { var i: Int; var title: String; var sub: String; var value: String; var edit: Bool } // edit：点了能改（力量的组；2.45 起有氧有用时的组也能改开始和用时）
 
     /// 一组怎么写：「60×8」「+10×6」「自重70×8」「30秒」（「全部组」和计时卡片里的小块共用）
     static func value(_ d: DoneSet, _ s: OfflineSession) -> String {
@@ -1018,10 +1064,10 @@ struct SetsSheet: View {
             if let rb = d.rb { sub.append("前面休息 \(TimerFace.clock(rb))") }
             if s.strength {
                 let v = Self.value(d, s)
-                out.append(Row(i: i, title: "\(ex) 第 \(n[ex]!) 组", sub: sub.joined(separator: " · "), value: v, strength: true))
+                out.append(Row(i: i, title: "\(ex) 第 \(n[ex]!) 组", sub: sub.joined(separator: " · "), value: v, edit: true))
             } else {
                 let lap = d.t - (i > 0 ? done[i - 1].t : 0)
-                out.append(Row(i: i, title: "第 \(i + 1) \(s.isCont ? "圈" : "组")", sub: sub.joined(separator: " · "), value: TimerFace.clock(s.isCont ? lap : d.d ?? lap), strength: false))
+                out.append(Row(i: i, title: "第 \(i + 1) \(s.isCont ? "圈" : "组")", sub: sub.joined(separator: " · "), value: TimerFace.clock(s.isCont ? lap : d.d ?? lap), edit: d.d != nil))
             }
         }
         return out.reversed()

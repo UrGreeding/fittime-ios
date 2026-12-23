@@ -68,9 +68,10 @@ final class AlignTests: XCTestCase {
             if let c = n.c { all.append(c) }
         }
         let nums: [String] = all.filter { $0.c == "num" }.map { $0.t }
-        // 网页 1.37.11 起：开始（钟点，文字框）+ 用时（分、秒两个框）
-        XCTAssertEqual(Array(nums.prefix(2)), ["重量 kg", "次数"]); XCTAssertEqual(nums.count, 4)
-        XCTAssertTrue(all.contains { $0.c == "txt" }, "开始：钟点")
+        // 网页 1.37.14 起：开始（时、分、秒三个框）+「早 1 / 2 / 5 分」+ 用时（分、秒两个框）
+        XCTAssertEqual(Array(nums.prefix(2)), ["重量 kg", "次数"]); XCTAssertEqual(nums.count, 7)
+        XCTAssertEqual(all.filter { $0.c == "num" }.dropFirst(2).map(\.u), ["时", "分", "秒", "分", "秒"], "每个框的单位是紧跟在后面的那个")
+        XCTAssertTrue(all.contains { $0.c == "btn" && $0.t == "早 2 分" }, "开始往前调的按钮")
     }
 
     func testFaces() throws {
