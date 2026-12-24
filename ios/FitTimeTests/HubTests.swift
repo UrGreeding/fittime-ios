@@ -505,11 +505,12 @@ final class HubTests: XCTestCase {
     }
 
     /// 2.26 锁屏实时活动：熄屏和亮屏一样大，都不超过系统给的 160；顺便截图
+    /// 2.46 休息还剩 20 分钟：以前只留 60 秒，云上模拟器慢时量完亮屏休息就到点了，熄屏量的成了「休息够了」
     func testLockSize() throws {
         let now = Date()
         func st(_ phase: String, _ lr: Int? = nil) -> FitTimeAttributes.ContentState {
             .init(ex: "单臂哑铃划船", phase: phase, setNo: 2, setOf: 4, startAt: now.addingTimeInterval(-1500), setAt: now.addingTimeInterval(-25), restAt: now.addingTimeInterval(-30),
-                  restEnd: now.addingTimeInterval(60), endAt: now.addingTimeInterval(1800), pausedSec: 1500, tgt: "62.5kg×8", lr: lr, ok: ["setstart", "side", "lap"]).cleaned()
+                  restEnd: now.addingTimeInterval(1200), endAt: now.addingTimeInterval(3600), pausedSec: 1500, tgt: "62.5kg×8", lr: lr, ok: ["setstart", "side", "lap"]).cleaned()
         }
         let dir = ProcessInfo.processInfo.environment["SNAP_DIR"] ?? ""
         for (n, s, stale) in [("休息", st("rest"), false), ("休息够了", st("rest"), true), ("做组", st("set"), false), ("做组左右", st("set", 1), false), ("再点一下", { var x = st("rest"); x.arm = now.addingTimeInterval(600); return x }(), false), ("暂停", st("paused"), false), ("刚开始", st("ready"), false), ("做完", st("fin"), false)] {
