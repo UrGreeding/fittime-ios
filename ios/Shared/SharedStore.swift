@@ -16,7 +16,16 @@ struct WidgetData: Codable, Equatable {
     var at = Date()
     var info: WidgetInfo?           // 本周练了多少、连续几天、上次练的什么（休息日、没在训练时看）
     var startOK: Bool?              // 「开始训练」不用打开 App 就能点
+    var startName: String?          // 2.46 点「开始」开始的是哪种运动（训练页上选的；App 每次打开回到力量）
     var arm: Date? = nil            // 2.28 还没开始训练时，控制中心的按钮按过一下：到这个时刻之前再按一下才开始
+
+    /// 2.46 小组件「开始」按钮上的字：写明是哪种运动。力量（今天计划做完了是「再练一会」）、别的「开始爬楼梯」
+    func startTitle(allDone: Bool) -> String {
+        let n = startName ?? ""
+        if n.isEmpty { return allDone ? "再练一会" : "开始训练" }  // 老数据：App 还没写运动名
+        if n == "力量" { return allDone ? "再练一会" : "开始力量训练" }
+        return "开始" + (n.first?.isASCII == true ? " " : "") + n
+    }
 
     func armed(_ now: Date = Date()) -> Bool { (arm.map { $0 > now } ?? false) || live?.armed(now) == true }
 

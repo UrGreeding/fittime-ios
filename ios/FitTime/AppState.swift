@@ -46,6 +46,7 @@ final class AppState {
             widget.day = p.day; widget.rest = p.rest; widget.items = p.items
             session = OfflineSession.from(d["s"]); persist()
             widget.startOK = session.map { $0.can("start") } ?? false
+            widget.startName = session?.started == false ? session?.name : nil
             if var l = widget.live { l.ok = session?.started == true ? session?.okActs : nil; widget.live = l }
         }
         save()

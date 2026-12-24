@@ -418,6 +418,23 @@ final class NativeTests: XCTestCase {
     }
 
     /// 2.31 小组件：训练中隔一会自己再读；太久没变化就当已经结束；没在训练不用定时读
+    /// 2.46 小组件「开始」按钮写明开始哪种运动（训练页上选的）
+    func testWidgetStartTitle() throws {
+        var w = WidgetData(day: "2026-12-24")
+        XCTAssertEqual(w.startTitle(allDone: false), "开始训练", "老数据没有运动名：照旧")
+        w.startName = "力量"
+        XCTAssertEqual(w.startTitle(allDone: false), "开始力量训练")
+        XCTAssertEqual(w.startTitle(allDone: true), "再练一会", "力量今天做完了")
+        w.startName = "爬楼梯"
+        XCTAssertEqual(w.startTitle(allDone: true), "开始爬楼梯", "别的运动不看力量计划做没做完")
+        w.startName = "HIIT"
+        XCTAssertEqual(w.startTitle(allDone: false), "开始 HIIT")
+        let back = try JSONDecoder().decode(WidgetData.self, from: JSONEncoder().encode(w))
+        XCTAssertEqual(back.startName, "HIIT", "存了再读还在")
+        let old = try JSONDecoder().decode(WidgetData.self, from: Data(#"{"day":"2026-12-24","rest":false,"items":[],"at":0}"#.utf8))
+        XCTAssertNil(old.startName, "老版本存的小组件数据也能读")
+    }
+
     func testWidgetOldLive() throws {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
         var w = WidgetData(day: "2026-12-20", items: [PlanItem(ex: "深蹲", sets: 3, done: 1)], at: now)

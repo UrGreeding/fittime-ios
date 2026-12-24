@@ -316,7 +316,7 @@ struct TrainingView: View {
                 let today = d.map { $0.isToday(entry.date) } ?? false
                 let restDay = today && d?.rest == true
                 let showStart = d != nil && !restDay
-                let startBtn = BigButton(title: today && d?.allDone == true ? "再练一会" : "开始训练", act: "start", p: p,
+                let startBtn = BigButton(title: d?.startTitle(allDone: today && d?.allDone == true) ?? "开始训练", act: "start", p: p,
                                          offline: d?.startOK == true && today, height: small ? 36 : nil, corner: small ? 18 : 16, armed: entry.armed)
                 let info = VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 5) {
@@ -425,7 +425,7 @@ struct PlanView: View {
                     if d.live != nil {
                         BigButton(title: "训练中 · 回去", act: "open", p: p, height: 56, corner: 16)
                     } else {
-                        BigButton(title: d.allDone ? "再练一会" : "开始训练", act: "start", p: p, offline: d.startOK == true, height: 56, corner: 16, armed: entry.armed)
+                        BigButton(title: d.startTitle(allDone: d.allDone), act: "start", p: p, offline: d.startOK == true, height: 56, corner: 16, armed: entry.armed)
                     }
                 }
                 .frame(width: 130)
@@ -489,7 +489,7 @@ struct PlanLargeView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     if let d = d, today, !d.rest {
-                        BigButton(title: d.allDone ? "再练一会" : "开始训练", act: "start", p: plain, offline: d.startOK == true, height: 52, corner: 16, armed: entry.armed)
+                        BigButton(title: d.startTitle(allDone: d.allDone), act: "start", p: plain, offline: d.startOK == true, height: 52, corner: 16, armed: entry.armed)
                             .frame(width: 130)
                     }
                 }
