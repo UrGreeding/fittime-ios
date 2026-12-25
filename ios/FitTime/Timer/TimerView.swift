@@ -239,9 +239,9 @@ struct TimerView: View {
             if !m.info.auth.isEmpty && m.session?.started != true { authBanner.padding(.top, 8) }
             if let s = m.sign, m.session?.started != true { signBanner(s).padding(.top, 8) }
             if rect {
-                // 矩形固定在标题下面，空白留在卡片和按钮中间：开始、休息、换动作时不上下跳。东西多放不下时矩形收成两行
+                // 2.48 矩形占满剩下的高度（下面的卡片、按钮挨在一起放到底），大时间跟着变大；东西多放不下时矩形收成两行
                 GeometryReader { g in TimerRect(f: f, height: g.size.height) }
-                    .frame(minHeight: TimerRect.small, maxHeight: TimerRect.full)
+                    .frame(minHeight: TimerRect.small)
                     .layoutPriority(1)
                     .contentShape(Rectangle())
                     .onTapGesture { if m.editing { m.endEditing() } }
@@ -257,7 +257,6 @@ struct TimerView: View {
             }
             if !f.roomLine.isEmpty { roomStrip(f).padding(.bottom, 10) }
             Group { if m.session?.started == true { card(f) } else { StartCard(m: m, f: f) } }.fixedSize(horizontal: false, vertical: true)
-            if rect { Spacer(minLength: 0) }
             VStack(spacing: 0) { buttons(f) }.fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 16)
@@ -476,7 +475,8 @@ struct TimerRect: View {
     let height: CGFloat
     /// 矮到居中的大时间放不下：第几组和时间放一行。休息时按钮多一排，矩形约 155 高，时间小一号照样居中
     static func isCompact(_ h: CGFloat) -> Bool { h < 140 }
-    static func timeSize(_ h: CGFloat) -> CGFloat { isCompact(h) ? 38 : min(62, (h - 91) / 1.2) }
+    /// 2.48 矩形能比 178 高（占满剩下的地方）：再高时大时间慢慢变大，最大 96
+    static func timeSize(_ h: CGFloat) -> CGFloat { isCompact(h) ? 38 : h <= full ? min(62, (h - 91) / 1.2) : min(96, 62 + (h - full) * 0.25) }
     private var compact: Bool { Self.isCompact(height) }
     @Environment(\.colorScheme) private var scheme
 

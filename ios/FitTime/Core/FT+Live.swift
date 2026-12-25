@@ -87,8 +87,9 @@ extension FT {
         await liveGet(); liveStreamStart()
         await loadRcj(); if rcjState?.b("connected") == true { await loadRcjPlan() }
     }
-    /// 启动 / 回到前台
-    func netStart() {
+    /// 启动 / 回到前台。first = App 刚打开（进程新起来）：一定同步一次（同网页打开时）；
+    /// 2.48 以前也按「一分钟内同步过就不同步」，刚在后台同步过（锁屏按钮、Siri）就打开 App 时不同步，顶上一直写「本地」，要手动点
+    func netStart(first: Bool = false) {
         net.foreground = true
         net.tick?.cancel()
         net.tick = Task { @MainActor [weak self] in
@@ -100,7 +101,7 @@ extension FT {
                 if n % 60 == 0 { await s.sync(); if s.rcjPlan != nil { await s.loadRcjPlan() } } // 每 5 分钟（日常记计划也拉，同网页）
             }
         }
-        if !serverBase().isEmpty && (net.syncDown || now() - syncState.d("lastOk") > 60_000) { net.syncTry = 0; Task { await sync() } }
+        if !serverBase().isEmpty && (first || net.syncDown || syncKind.isEmpty || now() - syncState.d("lastOk") > 60_000) { net.syncTry = 0; Task { await sync() } }
         Task { await liveGet(); liveStreamStart(); await roomGetAndStream() }
         // 2.21 回到前台也拉一次日常记计划（30 秒内拉过的不再拉，同网页）
         if rcjPlan != nil && now() - (rcjPlan?.d("fetchedAt") ?? 0) > 30_000 { Task { await loadRcjPlan() } }

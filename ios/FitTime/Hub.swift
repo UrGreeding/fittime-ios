@@ -77,7 +77,7 @@ final class Hub: NSObject {
     private func boot() {
         ft.keepOldServer(Native.oldServer?.absoluteString)
         HealthSync.shared.message(["on": ft.settings.b("health"), "hello": true])
-        ft.netStart()
+        ft.netStart(first: true)
         Task {
             await ft.loadExLib()
             ft.me = try? await ft.loadMe()

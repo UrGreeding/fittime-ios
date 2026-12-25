@@ -3,6 +3,25 @@ import HealthKit
 @testable import FitTime
 
 final class NativeTests: XCTestCase {
+    /// 2.48 打开 App 一定同步一次：一分钟内刚同步过（后台锁屏按钮、Siri）也要同步，顶上不能停在「本地」
+    @MainActor
+    func testSyncOnOpen() async throws {
+        let mk = { () -> FT in
+            let kv = KV(dir: FileManager.default.temporaryDirectory.appendingPathComponent("ft-open-" + UUID().uuidString))
+            kv.set(Key.settings, ["serverUrl": "http://192.0.2.9:1"])
+            let ft = FT(kv: kv); ft.syncState["lastOk"] = .num(ft.now() - 5_000); return ft
+        }
+        let a = mk(); XCTAssertEqual(a.syncText, "本地")
+        a.netStart(first: true); defer { a.netStop() }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertNotEqual(a.syncKind, "", "刚打开：同步了（同步中 / 已同步 / 离线），不停在「本地」")
+        // 回到前台：已经同步过、一分钟内的不再同步
+        let b = mk(); b.setSync("ok", "已同步")
+        b.netStart(); defer { b.netStop() }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(b.syncKind, "ok")
+    }
+
     /// 2.32 签名到期提醒：从描述文件里读到期时间；剩 2 天以内才提示；通知在前一天，不在半夜响
     @MainActor
     func testSigning() throws {
