@@ -296,6 +296,8 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
         toastAct = nil; toastBar.isUserInteractionEnabled = false; toastBar.alpha = 0; a()
     }
     func toast(_ s: String) { toast(s, act: nil, keep: 2.4) }
+    /// 2.47 Siri 的回复长一些，多停一会
+    func toast(_ s: String, keep: Double) { toast(s, act: nil, keep: keep) }
     private func toast(_ s: String, act: String?, keep: Double) {
         guard covering, !s.isEmpty else { return }
         toastAct = nil

@@ -116,20 +116,45 @@ enum SiriText {
 /// 在 App 进程里做一步，返回 Siri 要说的话
 @MainActor
 enum SiriRun {
+    /// 2.47 这句话是做成了、没做成，还是只报情况（App 里提示时震动不一样）
+    enum Kind { case done, fail, info }
+    /// 上一步 act 的结果，say 用完复位
+    static var last: Kind = .info
+
     static func act(_ name: String) async -> String {
         let app = AppState.shared
+        last = .fail
         if let why = SiriText.blocked(app.session) { return why + status() }
         let act = name == "next" ? (app.session?.nextAct?.name ?? "") : name
         guard !act.isEmpty, await app.run(act) else { return "现在做不了这一步。" + status() }
+        last = .done
         return SiriText.did(act) + status()
+    }
+
+    /// 2.47：App 开着时 Siri 的回复只在顶上一闪，看不出做没做成 → App 里再出一次提示条（写同一句话）+ 震一下。
+    /// App 在后台时什么都不做（Siri 照常说，锁屏实时活动会变）。返回原话给 Siri 说
+    @discardableResult
+    static func say(_ t: String, _ kind: Kind? = nil, active: Bool? = nil, root: RootController? = nil) -> String {
+        let k = kind ?? last; last = .info
+        let on = active ?? (UIApplication.shared.applicationState == .active)
+        guard on, !t.isEmpty, let r = root ?? AppState.shared.hub?.root else { return t }
+        r.toast("Siri：" + t, keep: 4)
+        switch k {
+        case .done: UINotificationFeedbackGenerator().notificationOccurred(.success)
+        case .fail: UINotificationFeedbackGenerator().notificationOccurred(.error)
+        case .info: UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
+        return t
     }
 
     /// 2.23：多休息、加减重量次数、换动作。no = 做不了时说什么
     static func act(_ a: (OfflineSession) -> SessionAct?, no: String, done: (OfflineSession?) -> String) async -> String {
         let app = AppState.shared
+        last = .fail
         if let why = SiriText.blocked(app.session) { return why }
         guard let s = app.session, s.started else { return "还没开始训练。" }
         guard let x = a(s), await app.run(x) else { return no }
+        last = .done
         return done(app.session)
     }
 
@@ -146,7 +171,7 @@ struct SiriStartIntent: AppIntent {
     static var openAppWhenRun = false
 
     @MainActor
-    func perform() async throws -> some IntentResult & ProvidesDialog { .result(dialog: "\(try await startFlow())") }
+    func perform() async throws -> some IntentResult & ProvidesDialog { .result(dialog: "\(SiriRun.say(try await startFlow()))") }
 }
 
 extension AppIntent {
@@ -154,11 +179,12 @@ extension AppIntent {
     @MainActor
     func startFlow() async throws -> String {
         let app = AppState.shared
+        SiriRun.last = .fail
         if let why = SiriText.blocked(app.session) { return why }
         if app.session?.started == true {
             switch SiriText.begin(app.session) {
             case .act(let a): return await SiriRun.act(a)
-            case .say(let t), .ask(let t, _): return t
+            case .say(let t), .ask(let t, _): SiriRun.last = .info; return t
             }
         }
         guard app.session?.can("start") == true else { return "现在开始不了，打开 FitTime 看看。" }
@@ -178,13 +204,13 @@ struct SiriLapIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let s = AppState.shared.session
-        if let why = SiriText.blocked(s) { return .result(dialog: "\(why + SiriRun.status())") }
+        if let why = SiriText.blocked(s) { return .result(dialog: "\(SiriRun.say(why + SiriRun.status(), .fail))") }
         switch SiriText.finish(s) {
-        case .say(let t): return .result(dialog: "\(t)")
+        case .say(let t): return .result(dialog: "\(SiriRun.say(t, .info))")
         case .ask(let q, let act):
             try await requestConfirmation(result: .result(dialog: "\(q)"), confirmationActionName: .log)
-            return .result(dialog: "\(await SiriRun.act(act))")
-        case .act(let act): return .result(dialog: "\(await SiriRun.act(act))")
+            return .result(dialog: "\(SiriRun.say(await SiriRun.act(act)))")
+        case .act(let act): return .result(dialog: "\(SiriRun.say(await SiriRun.act(act)))")
         }
     }
 }
@@ -197,8 +223,8 @@ struct SiriNextIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         // 没开始时「下一步」= 开始训练：也要先问
-        if AppState.shared.session?.started != true { return .result(dialog: "\(try await startFlow())") }
-        return .result(dialog: "\(await SiriRun.act("next"))")
+        if AppState.shared.session?.started != true { return .result(dialog: "\(SiriRun.say(try await startFlow()))") }
+        return .result(dialog: "\(SiriRun.say(await SiriRun.act("next")))")
     }
 }
 
@@ -206,14 +232,14 @@ struct SiriPauseIntent: AppIntent {
     static var title: LocalizedStringResource = "暂停训练"
     static var openAppWhenRun = false
     @MainActor
-    func perform() async throws -> some IntentResult & ProvidesDialog { .result(dialog: "\(await SiriRun.act("pause"))") }
+    func perform() async throws -> some IntentResult & ProvidesDialog { .result(dialog: "\(SiriRun.say(await SiriRun.act("pause")))") }
 }
 
 struct SiriResumeIntent: AppIntent {
     static var title: LocalizedStringResource = "继续训练"
     static var openAppWhenRun = false
     @MainActor
-    func perform() async throws -> some IntentResult & ProvidesDialog { .result(dialog: "\(await SiriRun.act("resume"))") }
+    func perform() async throws -> some IntentResult & ProvidesDialog { .result(dialog: "\(SiriRun.say(await SiriRun.act("resume")))") }
 }
 
 struct SiriStatusIntent: AppIntent {
@@ -221,7 +247,7 @@ struct SiriStatusIntent: AppIntent {
     static var description = IntentDescription("只说不做：还要休息多久、下一组是什么")
     static var openAppWhenRun = false
     @MainActor
-    func perform() async throws -> some IntentResult & ProvidesDialog { .result(dialog: "\(SiriRun.status() + SiriText.plan(AppState.shared.session))") }
+    func perform() async throws -> some IntentResult & ProvidesDialog { .result(dialog: "\(SiriRun.say(SiriRun.status() + SiriText.plan(AppState.shared.session), .info))") }
 }
 
 // MARK: 2.23 训练中多几句
@@ -241,7 +267,7 @@ struct SiriRestIntent: AppIntent {
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let n = Int(sec.rawValue) ?? 30
         let t = await SiriRun.act({ _ in .rest(n) }, no: "现在没在休息，加不了。") { _ in "好，多休息 \(n) 秒。" + SiriRun.status() }
-        return .result(dialog: "\(t)")
+        return .result(dialog: "\(SiriRun.say(t))")
     }
 }
 
@@ -261,7 +287,7 @@ struct SiriAdjustIntent: AppIntent {
         Hub.shared.start() // 在后台被叫起来的还没启动：要先有「每次加减多少」
         let ws = AppState.shared.hub?.root?.model.info.ws ?? 2.5, w = what
         let t = await SiriRun.act({ $0.bump(weight: w == .heavier || w == .lighter, up: w == .heavier || w == .more, ws: ws) }, no: "现在改不了。") { SiriText.now($0) }
-        return .result(dialog: "\(t)")
+        return .result(dialog: "\(SiriRun.say(t))")
     }
 }
 
@@ -273,7 +299,7 @@ struct SiriSwitchIntent: AppIntent {
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let doing = AppState.shared.session?.setAt != nil
         let t = await SiriRun.act({ s in s.nextEx.map { SessionAct.pick($0) } }, no: doing ? "正在做一组，做完再换。" : "计划里没有别的动作了。") { _ in "换好了。" + SiriRun.status() }
-        return .result(dialog: "\(t)")
+        return .result(dialog: "\(SiriRun.say(t))")
     }
 }
 

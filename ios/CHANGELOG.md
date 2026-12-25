@@ -3,6 +3,12 @@
 2.19 起 App 全部原生：不再内嵌网页，只和服务器的接口交换数据；改规则要网页、iPhone（ios/FitTime/Core）、安卓一起改，tests/e2e/coreparity.mjs 生成 core.json 和网页对拍。这里记 App 的版本（ios/project.yml 的 MARKETING_VERSION）。
 编译发布只在用户要求时：bash scripts/ios-release.sh
 
+## [2.47] - 2026-12-25
+
+### 修改
+
+- **App 开着时用 Siri，看得出做没做成**：以前 Siri 的回复只在屏幕顶上一闪，手机静音时也不出声，看不出开始了、记上了没有。现在 App 开着时，App 里再出一条提示，写的和 Siri 说的一样（「Siri：记好了一组。正在休息…」），停 4 秒，同时震一下：做成了是「成功」的震，没做成是「出错」的震，只报情况的轻轻一下。App 在后台时照旧（Siri 说，锁屏实时活动会变）
+
 ## [2.46] - 2026-12-24
 
 ### 修改

@@ -76,4 +76,34 @@ final class ToastTests: XCTestCase {
         }
         XCTAssertEqual(n, 2)
     }
+
+    /// 2.47 App 开着时 Siri 做完一步：App 里出同一句话的提示条，多停一会；App 在后台不出
+    func testSiriEcho() async throws {
+        let root = RootController(), w = UIWindow(frame: UIScreen.main.bounds)
+        w.rootViewController = root; w.makeKeyAndVisible(); defer { w.isHidden = true }
+        root.view.layoutIfNeeded()
+        let bar = try XCTUnwrap(root.view.subviews.compactMap { $0 as? ToastBar }.first)
+        XCTAssertEqual(SiriRun.say("记好了一组。", .done, active: false, root: root), "记好了一组。")
+        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        XCTAssertEqual(bar.alpha, 0, "后台：不出")
+        for (name, s, t, k) in [("浅", UIUserInterfaceStyle.light, "记好了一组。正在休息，还剩 1 分 30 秒。", SiriRun.Kind.done),
+                                ("深", .dark, "现在没在休息，加不了。", .fail)] {
+            w.overrideUserInterfaceStyle = s
+            XCTAssertEqual(SiriRun.say(t, k, active: true, root: root), t, "Siri 照常说原话")
+            RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+            XCTAssertEqual(bar.alpha, 1); XCTAssertEqual(bar.label.text, "Siri：" + t)
+            if let dir = ProcessInfo.processInfo.environment["SNAP_DIR"], !dir.isEmpty {
+                try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+                let img = UIGraphicsImageRenderer(bounds: w.bounds).image { _ in _ = w.drawHierarchy(in: w.bounds, afterScreenUpdates: true) }
+                try XCTUnwrap(img.pngData()).write(to: URL(fileURLWithPath: dir).appendingPathComponent("51-Siri提示-\(name).png"))
+            }
+        }
+        RunLoop.main.run(until: Date().addingTimeInterval(3))
+        XCTAssertEqual(bar.alpha, 1, "Siri 的提示比普通的（2.4 秒）停得久")
+        // 做不了：记成没做成；说完复位
+        _ = await SiriRun.act({ _ in nil }, no: "做不了") { _ in "" }
+        XCTAssertEqual(SiriRun.last, .fail)
+        SiriRun.say("x", active: false, root: root)
+        XCTAssertEqual(SiriRun.last, .info)
+    }
 }
