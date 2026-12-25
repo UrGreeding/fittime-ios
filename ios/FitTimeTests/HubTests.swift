@@ -258,12 +258,16 @@ final class HubTests: XCTestCase {
         XCTAssertNil(ft.net.mine); XCTAssertTrue(ft.net.ended.contains("zz1"))
     }
 
-    /// 2.27 首页只展示：按计划顺序，不因为换了先练的就跳位置
-    func testHomeRows() {
-        let p = (1...7).map { PlanItem(ex: "动作\($0)", sets: 3, done: 0) }
-        XCTAssertEqual(StartCard.homeRows(p, cur: "动作3").map(\.ex), ["动作1", "动作2", "动作3", "动作4", "动作5"])
-        XCTAssertEqual(StartCard.homeRows(p, cur: "动作7").map(\.ex), ["动作1", "动作2", "动作3", "动作4", "动作7"])
-        XCTAssertEqual(StartCard.homeRows(Array(p.prefix(3)), cur: "动作3").map(\.ex), ["动作1", "动作2", "动作3"])
+    /// 2.49 手机竖屏：矩形和卡片分高度。卡片放得下 → 矩形拿剩下的；放不下 → 矩形最小、卡片在里面滑，加起来不超过给的高度（按钮不被底栏挡）
+    func testTimerSplit() {
+        let a = TimerView.split(500, mid: 200)
+        XCTAssertEqual(a.rect, 280); XCTAssertEqual(a.mid, 200); XCTAssertFalse(a.scroll)
+        let b = TimerView.split(500, mid: 700) // 用户截图那样：计划 8 个动作
+        XCTAssertEqual(b.rect, TimerRect.small); XCTAssertEqual(b.mid, 500 - 20 - TimerRect.small); XCTAssertTrue(b.scroll)
+        for (t, m) in [(300.0, 50.0), (300, 1000), (124, 400), (900, 0)] as [(CGFloat, CGFloat)] {
+            let s = TimerView.split(t, mid: m)
+            XCTAssertLessThanOrEqual(s.rect + 20 + s.mid, max(t, TimerRect.small + 20) + 0.01, "不超出")
+        }
     }
 
     /// 2.21 记录：「计划」点开单选；选我存的计划就没有「细节」；标题「力量 · 周末胸背」

@@ -110,6 +110,7 @@ struct TimerView: View {
     }
 
     @State private var lastSize: CGSize = .zero
+    @State private var midH: CGFloat = 0 // 2.49 卡片要多高（量出来的）
     /// 2.22 训练中 / 暂停都每秒刷新一次，正好在数字变的那一刻（以前每 0.5 秒、对不上整秒：一个数字有时停 0.5 秒、有时 1.5 秒）
     static func tick(_ s: OfflineSession?) -> TimeInterval { s?.started != true ? 30 : 1 }
     /// 秒数是四舍五入的：训练中在 开始 + 暂停总长 + k.5 秒时变，暂停时在 暂停那刻 − 以前暂停总长 + k.5 秒时变；多等 30 毫秒保证已经变了
@@ -240,12 +241,23 @@ struct TimerView: View {
             if let s = m.sign, m.session?.started != true { signBanner(s).padding(.top, 8) }
             if rect {
                 // 2.48 矩形占满剩下的高度（下面的卡片、按钮挨在一起放到底），大时间跟着变大；东西多放不下时矩形收成两行
-                GeometryReader { g in TimerRect(f: f, height: g.size.height) }
-                    .frame(minHeight: TimerRect.small)
-                    .layoutPriority(1)
-                    .contentShape(Rectangle())
-                    .onTapGesture { if m.editing { m.endEditing() } }
-                    .padding(.top, 10).padding(.bottom, 10)
+                // 2.49 矩形和中间的卡片一起分这块高度：卡片放得下 → 矩形拿剩下的；放不下 → 矩形收到最小、卡片里面上下滑，
+                // 下面的按钮一直在底栏上面（用户截图：计划 8 个动作时「今天的计划 ›」被底栏挡住）
+                GeometryReader { g in
+                    let s = Self.split(g.size.height, mid: midH)
+                    VStack(spacing: 0) {
+                        TimerRect(f: f, height: s.rect)
+                            .contentShape(Rectangle())
+                            .onTapGesture { if m.editing { m.endEditing() } }
+                            .padding(.top, 10).padding(.bottom, 10)
+                        ScrollView(.vertical, showsIndicators: s.scroll) {
+                            mid(f).background(GeometryReader { p in Color.clear.preference(key: MidHeight.self, value: p.size.height) })
+                        }
+                        .frame(height: s.mid).scrollDisabled(!s.scroll)
+                    }
+                }
+                .frame(minHeight: TimerRect.small + 20)
+                .onPreferenceChange(MidHeight.self) { midH = $0 }
             } else {
                 GeometryReader { g in
                     TimerRing(f: f, size: max(120, min(ringSize(f), g.size.height - 20)))
@@ -254,13 +266,26 @@ struct TimerView: View {
                 .frame(minHeight: 140)
                 .contentShape(Rectangle())
                 .onTapGesture { if m.editing { m.endEditing() } } // 点圆环那块也收键盘
+                mid(f)
             }
-            if !f.roomLine.isEmpty { roomStrip(f).padding(.bottom, 10) }
-            Group { if m.session?.started == true { card(f) } else { StartCard(m: m, f: f) } }.fixedSize(horizontal: false, vertical: true)
             VStack(spacing: 0) { buttons(f) }.fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 10)
+    }
+
+    /// 计时下面、按钮上面：一起练那条 + 卡片
+    private func mid(_ f: TimerFace) -> some View {
+        VStack(spacing: 0) {
+            if !f.roomLine.isEmpty { roomStrip(f).padding(.bottom, 10) }
+            Group { if m.session?.started == true { card(f) } else { StartCard(m: m, f: f) } }.fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// 2.49 手机竖屏：矩形（上下各 10 空）和卡片分 total 这么高。mid = 卡片要多高。返回矩形高、卡片那块高、卡片要不要滑
+    static func split(_ total: CGFloat, mid: CGFloat) -> (rect: CGFloat, mid: CGFloat, scroll: Bool) {
+        let rect = max(TimerRect.small, total - 20 - mid), room = max(0, total - 20 - rect)
+        return (rect, room, mid > room + 0.5)
     }
 
     private func header(_ f: TimerFace, compact: Bool = false, rect: Bool = false) -> some View {
@@ -466,6 +491,12 @@ struct SetSegs: View {
     }
 }
 
+/// 2.49 量卡片要多高
+struct MidHeight: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
 enum TimerSheet: String, Identifiable { case plan, sets, room, log; var id: String { rawValue } }
 
 /// 2.23 手机计时页的矩形（和手机网页一样）：边框 = 这一组 / 这次休息，里面细线 = 整个训练还剩多少
@@ -643,12 +674,6 @@ struct Ticks: Shape {
 struct StartCard: View {
     @ObservedObject var m: TimerModel
     let f: TimerFace
-    /// 首页列哪几个：按计划顺序最多 5 个；先练的排在后面时，列前 4 个 + 它
-    static func homeRows(_ plan: [PlanItem], cur: String) -> [PlanItem] {
-        guard plan.count > 5 else { return plan }
-        if let i = plan.firstIndex(where: { $0.ex == cur }), i >= 5 { return Array(plan.prefix(4)) + [plan[i]] }
-        return Array(plan.prefix(5))
-    }
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
@@ -663,25 +688,25 @@ struct StartCard: View {
                 pills(m.info.types.map { ($0.id, [$0.ico, $0.name].filter { !$0.isEmpty }.joined(separator: " ")) }, on: m.info.type) { m.send(.pickType($0)) }
             }
             if f.planList {
-                // 2.27：首页只展示——按计划顺序列出来、标着「先练」，不跳位置、不会误点。超过 5 个只列 5 个，先练的那个一定列出来
-                // 2.49：只读，点了不打开计划（用户：计划有单独的按钮，下面的「今天的计划 ›」）
+                // 2.27：首页只展示——按计划顺序列出来、标着「先练」，不跳位置、不会误点
+                // 2.49：全部列出来（以前超过 5 个只列 5 个 +「还有 3 个」），只读，点了不打开计划（计划有自己的按钮「今天的计划 ›」）；
+                // 放不下时卡片里面上下滑
                 let cur = m.info.cur.isEmpty ? (m.session?.queue.first?.ex ?? m.plan.first?.ex ?? "") : m.info.cur
-                let list = Self.homeRows(m.plan, cur: cur), more = m.plan.count - list.count
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(list, id: \.ex) { it in
-                            HStack(spacing: 8) {
-                                Text(it.ex).font(.subheadline).foregroundColor(.primary).lineLimit(1)
-                                if it.ex == cur { Text("先练").font(.caption.weight(.semibold)).foregroundColor(Color(.systemBlue)) }
-                                Spacer(minLength: 6)
-                                Text(m.session?.queue.first(where: { $0.ex == it.ex }).map { "\(it.sets) 组 · \(Self.setText($0))" } ?? "\(it.sets) 组")
-                                    .font(.footnote).foregroundColor(.secondary).lineLimit(1)
-                            }
-                            .frame(minHeight: 32)
+                let list = m.plan
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(list, id: \.ex) { it in
+                        HStack(spacing: 8) {
+                            Text(it.ex).font(.subheadline).foregroundColor(.primary).lineLimit(1)
+                            if it.ex == cur { Text("先练").font(.caption.weight(.semibold)).foregroundColor(Color(.systemBlue)) }
+                            Spacer(minLength: 6)
+                            Text(m.session?.queue.first(where: { $0.ex == it.ex }).map { "\(it.sets) 组 · \(Self.setText($0))" } ?? "\(it.sets) 组")
+                                .font(.footnote).foregroundColor(.secondary).lineLimit(1)
                         }
-                        if more > 0 { Text("还有 \(more) 个").font(.footnote).foregroundColor(.secondary).frame(minHeight: 32, alignment: .leading) }
+                        .frame(minHeight: 32)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityElement(children: .combine)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
             }
             if m.info.all && m.info.type == "strength" && !m.info.pm.isEmpty {
                 // 换训练日和换计划都只有这一个入口；能跳过时旁边放「跳过」

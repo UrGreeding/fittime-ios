@@ -50,7 +50,7 @@ final class TimerViewTests: XCTestCase {
         let row = TimerInfo(title: "推（胸、肩）", ico: "🏋️", est: 1500, hint: "", ws: 1)
         return [
             Shot(name: "01-开始前", s: s0, now: at(0), info: Self.startInfo27),
-            // 2.49 真机上的样子：今天的计划列出来（6 个动作，列 5 个 +「还有 1 个」）、运动、换 / 跳过：最下面的「开始训练」不能被底栏挡住
+            // 2.49 真机上的样子：今天的计划列出来（8 个动作全列出来，同用户截图）、运动、换 / 跳过：最下面的「开始训练」不能被底栏挡住
             Shot(name: "01b-开始前-今天的计划", s: s0, now: at(0), info: Self.todayInfo, plan: Self.todayPlan),
             Shot(name: "01c-开始前-今天的计划-浅色", s: s0, now: at(0), info: Self.todayInfo, light: true, plan: Self.todayPlan),
             Shot(name: "02-开始了还没做组", s: st[0], now: at(190), info: push),
@@ -69,7 +69,7 @@ final class TimerViewTests: XCTestCase {
     static let todayInfo: TimerInfo = {
         var i = startInfo; i.all = true; i.pm = "推拉腿 · 第 1 / 3 天"; i.sk = true; i.dh = ["胸 · 肩 · 三头"]; i.sy = "ok"; i.syt = "已同步"; return i
     }()
-    static let todayPlan = [("杠铃卧推", 4), ("上斜哑铃卧推", 3), ("哑铃推举", 3), ("侧平举", 3), ("绳索下压", 3), ("俯卧撑", 2)].map { PlanItem(ex: $0.0, sets: $0.1, done: 0) }
+    static let todayPlan = [("引体向上", 5), ("正握俯身哑铃划船", 5), ("反握俯身哑铃划船", 5), ("锤式弯举", 5), ("哑铃单臂划船", 5), ("哑铃推举", 4), ("侧平举", 4), ("杠铃卧推", 4)].map { PlanItem(ex: $0.0, sets: $0.1, done: 0) }
 
     // App 2.7：开始前训练日下面那行（今天已练一部分）+ 顶上「已同步」
     static let startInfo27: TimerInfo = {
