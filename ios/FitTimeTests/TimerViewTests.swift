@@ -50,9 +50,6 @@ final class TimerViewTests: XCTestCase {
         let row = TimerInfo(title: "推（胸、肩）", ico: "🏋️", est: 1500, hint: "", ws: 1)
         return [
             Shot(name: "01-开始前", s: s0, now: at(0), info: Self.startInfo27),
-            // 2.49 真机上的样子：今天的计划列出来（8 个动作全列出来，同用户截图）、运动、换 / 跳过：最下面的「开始训练」不能被底栏挡住
-            Shot(name: "01b-开始前-今天的计划", s: s0, now: at(0), info: Self.todayInfo, plan: Self.todayPlan),
-            Shot(name: "01c-开始前-今天的计划-浅色", s: s0, now: at(0), info: Self.todayInfo, light: true, plan: Self.todayPlan),
             Shot(name: "02-开始了还没做组", s: st[0], now: at(190), info: push),
             Shot(name: "03-做一组", s: st[10], now: at(51), info: push),
             Shot(name: "04-分左右-左边", s: st[310], now: at(326), info: row),
@@ -63,6 +60,10 @@ final class TimerViewTests: XCTestCase {
             Shot(name: "09-连续-跑步", s: run[240], now: at(410), info: TimerInfo(title: "跑步", ico: "🏃")),
             Shot(name: "10-分组-爬楼休息", s: stairs[90], now: at(130), info: TimerInfo(title: "爬楼梯", ico: "🪜")),
             Shot(name: "11-浅色-组间休息", s: st[60], now: at(100), info: TimerInfo(title: "推（胸、肩）", ico: "🏋️", est: 1800, ws: 2.5), light: true),
+            // 放最后：testFaces 按下标取前面的（2.49 放中间时下标全错了）
+            // 2.49 真机上的样子：今天的计划列出来（8 个动作全列出来，同用户截图）、运动、换 / 跳过：最下面的「开始训练」不能被底栏挡住
+            Shot(name: "01b-开始前-今天的计划", s: s0, now: at(0), info: Self.todayInfo, plan: Self.todayPlan),
+            Shot(name: "01c-开始前-今天的计划-浅色", s: s0, now: at(0), info: Self.todayInfo, light: true, plan: Self.todayPlan),
         ]
     }
 
