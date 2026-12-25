@@ -119,6 +119,7 @@ final class TimerViewTests: XCTestCase {
         for (a, b) in [(bb.minX, 4), (bb.minY, 4), (bb.width, 352), (bb.height, 170)] as [(CGFloat, CGFloat)] { XCTAssertEqual(a, b, accuracy: 0.01, "边框画在矩形里面，不出边") }
         // 组间休息时矩形约 155 高：大时间照样居中（小一号），真放不下才和第几组排一行
         XCTAssertFalse(TimerRect.isCompact(155)); XCTAssertTrue(TimerRect.isCompact(120)); XCTAssertEqual(TimerRect.timeSize(178), 62); XCTAssertEqual(TimerRect.timeSize(155), 53.3, accuracy: 0.1)
+        XCTAssertEqual(TimerRect.timeSize(298), 92); XCTAssertEqual(TimerRect.timeSize(600), 96) // 2.48 矩形占满剩下的高度：再高大时间慢慢变大
         var off = all[4].info; off.hf = false
         XCTAssertNil(TimerFace.make(all[4].s, info: off, plan: plan(all[4].s), now: all[4].now).inner)
         // 休息最后 10 秒：外圈变红、不再渐变
