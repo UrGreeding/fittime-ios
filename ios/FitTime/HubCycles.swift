@@ -83,10 +83,13 @@ extension Hub {
             if !days.contains(where: { !$0.b("rest") }) { toast("周期里至少要有一个训练日"); return }
             let now = ft.now()
             var id = cid ?? "", isNew = false
-            if let cid = cid, ft.cycleById(cid) != nil {
+            if let cid = cid, var probe = ft.cycleById(cid) {
+                // 手动改了「下次轮到」，或者调了天的顺序后按新顺序算出来的不是看到的那天：记下来（在改之前算，免得边改边读）
+                probe["days"] = .arr(days)
+                let pin = !next.isEmpty && days[safe: ft.cycleToday(probe)]?.s("id") != next
                 ft.updateCycle(cid) { x in
                     x["name"] = .str(n); x["days"] = .arr(days)
-                    if !next.isEmpty && next != next0 { x["anchor"] = ["next": .str(next), "from": .str(Fmt.dayKey(now)), "at": .num(now)] }
+                    if pin { x["anchor"] = ["next": .str(next), "from": .str(Fmt.dayKey(now)), "at": .num(now)] }
                 }
             } else {
                 id = "c" + String(FT.uid().replacingOccurrences(of: "-", with: "").prefix(12)); isNew = true

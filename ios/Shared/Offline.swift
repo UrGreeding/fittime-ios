@@ -62,6 +62,10 @@ struct PendingAct: Codable, Hashable {
     var sec: Int? = nil     // rest：多休息几秒
     var on: Bool? = nil     // lrtoggle：分不分左右
     var q: Bool? = nil      // 原生计时页上点的（补记时网页不提示「已补记」）；不交给网页
+    // 2.51 start 带上开始的是什么：App 被关掉时从锁屏 / 小组件 / Siri 开始的，App 打开时选择已经重置成力量，补记要照这个开始
+    var type: String? = nil
+    var day: String? = nil
+    var tpl: String? = nil
 
     var json: [String: Any] {
         var d: [String: Any] = ["act": act, "at": at, "id": id]
@@ -162,6 +166,8 @@ struct OfflineSession: Codable, Equatable {
     // App 2.0 起网页多给的：只在看别的设备（什么都不能点，只能「在这台继续」）、在「一起练」（锁屏 / 小组件上不给按钮）
     var ro: Bool? = nil
     var rm: Bool? = nil
+    var day: String? = nil  // 2.51 力量：开始时练哪一天、按哪个计划（补记开始时用）
+    var tpl: String? = nil
 
     var started: Bool { id > 0 }
     var paused: Bool { pausedAt != nil }
@@ -193,6 +199,8 @@ struct OfflineSession: Codable, Equatable {
         s.done = done
         s.ro = d["ro"] as? Bool
         s.rm = d["rm"] as? Bool
+        s.day = d["day"] as? String
+        s.tpl = d["tpl"] as? String
         s.finished = strength && id > 0 && s.laps > 0 && queue.isEmpty && s.extra != nil
         return s
     }
@@ -269,6 +277,7 @@ struct OfflineSession: Codable, Equatable {
         case .start:
             id = ms; startedAt = ms; pausedMs = 0; pausedAt = nil; setAt = nil; sideAt = nil; lastT = nil; laps = 0; lastRest = 0; add = 0
             finished = false; done = []; p.id = ms
+            p.type = type; p.day = day; p.tpl = tpl
         case .pause:
             pausedAt = ms
         case .resume:

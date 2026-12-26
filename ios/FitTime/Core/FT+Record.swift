@@ -66,6 +66,8 @@ extension FT {
         }
     }
     /// 「细节」那排：周期里的训练日（我存的计划、自由练没有）
+    /// 2.51 记录改成了不是力量的（结束时选了跑步、编辑时改了类型）：力量的组（有动作名的）不留（同网页 keepSetsFor）
+    static func keepSets(_ type: String, _ l: [JSON]) -> [JSON] { type == "strength" ? l : l.filter { $0.obj == nil || $0.s("ex").isEmpty } }
     func recDays(_ v: String) -> [Strength.Day] {
         let k = Self.splitVal(v).k
         if ["free", "tpl", "tpln"].contains(k) { return [] }
@@ -109,6 +111,8 @@ extension FT {
         guard d.mode != .new, let a = d.autoDur, d.durMin == a, d.start != d.initStart, Fmt.dayKey(d.start) == Fmt.dayKey(d.initStart) else { return (0, d.start) }
         var shift = ((d.initStart - d.start) / 1000).rounded()
         if let f = d.sets.compactMap({ x -> Double? in x.num ?? x.n("t").map { $0 - x.d("d") } }).min(), -shift > f { shift = -max(0, f.rounded(.down)) }
+        let most = max(0, d.initSec.rounded(.down) - 60) // 2.51 没有组的（有氧）：开始最晚到结束前 1 分钟，时长不能变成负数
+        if -shift > most { shift = -most }
         return (shift, d.initStart - shift * 1000)
     }
     func saveDraft(_ d0: RecordDraft) -> String {
@@ -126,7 +130,8 @@ extension FT {
             else {
                 let sc = recSchemeOf(k)
                 clear = ["tplName"]; base["split"] = ["scheme": .str(k), "day": .str(id)]
-                base["dayName"] = JSON(splitDay(sc, id)?.name); base["planName"] = .str(schemeName(sc))
+                base["dayName"] = JSON(splitDay(sc, id)?.name)
+                let pn = schemeName(sc); if !pn.isEmpty { base["planName"] = .str(pn) } // 2.51 周期删了：留着原来的名字（同网页）
             }
         }
         func put(_ w: inout JSON) {
@@ -141,21 +146,25 @@ extension FT {
             guard let a = active else { return "" }
             let exact = Fmt.round(activeMs() / 1000), durationSec = shift != 0 ? exact + shift : d.durMin == d.initDur ? exact : Double(d.durMin * 60)
             var sets: [JSON] = a.a("laps").map { l in
-                var o = l; o["at"] = nil; o["id"] = nil
+                var o = l; o["id"] = nil // 2.51 留着 at（这组结束的钟点）：有暂停、合并过也知道每组几点
                 return !o.s("ex").isEmpty || o.has("d") ? o : o["t"]
             }
             Self.moveSets(&sets, shift)
+            sets = Self.keepSets(d.type, sets)
+            // 2.51 和编辑记录一样：改了时长，结束 = 开始 + 时长（以前一律是点结束的那一刻，「几点到几点」和时长对不上）
+            let paused = a.n("pausedAt") ?? t
+            let endedAt = shift != 0 ? paused : d.durMin == d.initDur ? paused + (d.start - a.d("startedAt")) : d.start + Double(d.durMin) * 60_000
             var w: JSON, into = ""
             if let b = draftMergeBase(d), let i = workouts.firstIndex(where: { $0.s("id") == b.s("id") }) { // 2.35 同一天接着练同一个训练日：并进那次
                 w = workouts[i]
-                mergeInto(&w, start: d.start, end: a.n("pausedAt") ?? t, sec: durationSec, sets: sets)
+                mergeInto(&w, start: d.start, end: endedAt, sec: durationSec, sets: sets)
                 w["rpe"] = base["rpe"]; w["note"] = base["note"]; w["updatedAt"] = base["updatedAt"]
                 workouts[i] = w; into = Fmt.hm(b.d("startedAt"))
             } else {
                 if !d.preNote.isEmpty && base.s("note") == d.preNote { base["note"] = "" } // 改成别的计划、不合了：那次的备注不带过来
                 w = ["id": .str(Self.uid())]; put(&w)
                 if !(d.type == "strength") { w["split"] = nil; w["dayName"] = nil }
-                w["durationSec"] = .num(durationSec); w["endedAt"] = a["pausedAt"]
+                w["durationSec"] = .num(durationSec); w["endedAt"] = .num(endedAt)
                 w["sets"] = .arr(sets)
                 w["createdAt"] = .num(t)
                 workouts.append(w)
@@ -180,7 +189,11 @@ extension FT {
             if shift != 0 { w["durationSec"] = .num(w.d("durationSec") + shift) } else if d.durMin != d.initDur { w["durationSec"] = .num(Double(d.durMin * 60)) }
             put(&w); w["endedAt"] = .num(endedAt)
             if d.type != "strength" { w["split"] = nil; w["dayName"] = nil }
-            if d.type == "strength" || !d.sets.isEmpty { var ss = d.sets; Self.moveSets(&ss, shift); w["sets"] = .arr(ss) } // 2.44 有氧记录的组也能改
+            if d.type == "strength" || !d.sets.isEmpty {
+                var ss = d.sets; Self.moveSets(&ss, shift)
+                if shift == 0 && move != 0 { ss = ss.map { x in var o = x; if let a = x.n("at"), a > 0 { o["at"] = .num(a + move) }; return o } } // 改了日子：每组的钟点跟着挪
+                w["sets"] = .arr(Self.keepSets(d.type, ss))
+            } // 2.44 有氧记录的组也能改
             workouts[i] = w
             if rcjWriting() && (wasStrength || rcjLoggable(w)) { queueRcjLog(w.s("id")) }
             if was.type == d.type { queueSport(d.type, [was.at, d.start]) } else { queueSport(was.type, [was.at]); queueSport(d.type, [d.start]) } // 换了运动 / 日期：两边都重写

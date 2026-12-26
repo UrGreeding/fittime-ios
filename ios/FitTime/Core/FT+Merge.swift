@@ -21,6 +21,15 @@ extension FT {
               l[0].d("s") == w.d("startedAt"), l.reduce(0, { $0 + $1.d("d") }) == w.d("durationSec") else { return nil }
         return l
     }
+    /// 2.51 记录里一组结束的钟点：记的那一刻（at，保存时留着）；老记录没有 at：分几段练的按 t 落在哪一段算，否则开始 + 第几秒。照网页 recEndMs
+    func recEndMs(_ w: JSON?, _ x: JSON, start: Double) -> Double {
+        if let a = x.n("at"), a > 0 { return a }
+        if let w = w, let p = partsOf(w) {
+            var acc = 0.0, t = x.d("t")
+            for s in p { if t <= acc + s.d("d") + 0.5 { return s.d("s") + (t - acc) * 1000 }; acc += s.d("d") }
+        }
+        return start + x.d("t") * 1000
+    }
     /// 把这一段接到今天那次后面：组的时间（开练后第几秒）接着往后排，中间歇的时间不算进时长
     func mergeInto(_ w: inout JSON, start: Double, end: Double, sec: Double, sets: [JSON]) {
         let off = w.d("durationSec"), old = w.a("sets")

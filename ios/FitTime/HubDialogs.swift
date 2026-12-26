@@ -5,6 +5,7 @@ final class SetsBox {
     var sets: [JSON]; var undo: (ex: String, sets: [JSON])?
     var base: Double = 0   // 2.44 组的钟点按这个开始算（记录打开时的开始）
     var early: Double = 0  // 2.44 改组时第 1 组早于记录开始了几秒（负数）：记录的开始跟着提前
+    var rec: JSON?         // 2.51 改的是哪条记录（老记录没有每组的钟点：按分段推算）
     init(_ s: [JSON]) { sets = s }
 }
 
@@ -19,7 +20,7 @@ extension Hub {
 
     func openRecord(_ mode: RecordDraft.Mode, _ w: JSON? = nil, view: Bool = false) {
         guard var d = ft.openDraft(mode, w) else { return }
-        let box = SetsBox(d.sets); box.base = d.initStart
+        let box = SetsBox(d.sets); box.base = d.initStart; box.rec = ft.workouts.first { $0.s("id") == d.id }
         var viewing = view && mode == .edit, saved = false
         var ups = mode == .finish ? ft.rcjUpdates() : [], upOn = Set(ups.indices), upMsg = "", upBusy = false
         let did = "editDialog"
@@ -56,7 +57,7 @@ extension Hub {
                 let ss = FT.setsOf(w), vol = ft.volume(ss)
                 ns.append(NUI.item(ft.recTitle(w),
                                    "\(Fmt.md(d.start)) \(Fmt.hm(d.start)) · \(Fmt.clock(w.d("durationSec")))", ico: type.ico))
-                ns.append(NUI.p("时长 \(Fmt.clock(w.d("durationSec")))" + (ss.isEmpty ? "" : " · \(ss.count) 组") + (vol > 0 ? " · 容量 \(Fmt.vol(vol)) kg" : "")
+                ns.append(NUI.p("时长 \(Fmt.clock(w.d("durationSec")))" + (ss.isEmpty ? "" : " · \(ss.count) 组") + (vol > 0 ? " · 容量 \(Fmt.volAll(vol)) kg" : "")
                                 + (w.n("rpe") != nil ? " · RPE \(Int(w.d("rpe")))（\(FT.RPE_LABEL[min(10, max(0, Int(w.d("rpe"))))])）" : "")))
                 ns += exSummary(ss)
                 if !strength && ft.rcjWriting() { let to = ft.recTo(w); ns += [NUI.h("日常记"), NUI.p(to != nil ? "写成「\(to!.s("name"))」· 强度 \(Fmt.n(to!.d("met")))" : "没有写")] }
@@ -96,7 +97,7 @@ extension Hub {
             }
             ns.append(NUI.row("开始时间", "", ui.dt("f.start", Self.dtFmt.string(from: Fmt.date(d.start))) { v in
                 if let t = Self.dtFmt.date(from: v) { let ms = Fmt.ms(t); d.start = Self.dtFmt.string(from: Fmt.date(d.initStart)) != v ? ms : d.initStart; ft.draftStartMoved(&d) } })) // 2.44 同一天里改开始：结束不动、时长跟着变
-            ns.append(NUI.row("时长", "", ui.num("f.dur", Double(d.durMin), unit: "分钟", min: 1, max: 1440) { v in d.durMin = max(1, Int(v ?? Double(d.initDur))) }))
+            ns.append(NUI.row("时长", "", ui.num("f.dur", Double(d.durMin), unit: "分钟", min: 1, max: 10080) { v in d.durMin = max(1, Int(v ?? Double(d.initDur))) }))
             if strength {
                 if mode == .finish { ns += exSummary(FT.setsOf(["sets": .arr(box.sets)])) }
                 else { ns += recEditor(d, box) }
@@ -105,7 +106,7 @@ extension Hub {
                 if !cs.isEmpty {
                     ns.append(NUI.h("每一组"))
                     for (k, p) in cs.enumerated() {
-                        let x = p.element, e = x.n("at") ?? (d.initStart + x.d("t") * 1000)
+                        let x = p.element, e = ft.recEndMs(box.rec, x, start: d.initStart)
                         ns.append(NUI.item("第 \(k + 1) 组", "\(Fmt.hm(e - x.d("d") * 1000))–\(Fmt.hm(e)) · 用时 \(Fmt.dur(Int(x.d("d"))))",
                                            tap: ui.btn("f.cs.\(p.offset)", "改") { [self] in openSetDialog(p.offset, draft: box) }))
                     }
@@ -179,7 +180,7 @@ extension Hub {
         var order: [String] = [], by: [String: [JSON]] = [:]
         for x in ss { if by[x.s("ex")] == nil { order.append(x.s("ex")) }; by[x.s("ex"), default: []].append(x) }
         return [NUI.h("动作")] + order.map { ex in NUI.p("\(ex)　" + by[ex]!.map { ft.recSetText($0) }.joined(separator: "、")) }
-            + [NUI.p("共 \(ss.count) 组 · 总容量 \(Fmt.vol(ft.volume(ss))) kg", "m")]
+            + [NUI.p("共 \(ss.count) 组 · 总容量 \(Fmt.volAll(ft.volume(ss))) kg", "m")]
     }
 
     /// 补录 / 编辑力量训练：每个动作一行，各组点了能改
@@ -210,7 +211,7 @@ extension Hub {
             for k in stride(from: 0, to: chips.count, by: 3) { ns.append(NUI.line(Array(chips[k..<min(k + 3, chips.count)]))) }
         }
         let ss = FT.setsOf(["sets": .arr(box.sets)])
-        ns.append(NUI.p(ss.isEmpty ? "还没有动作：从下面选一个添加" : "共 \(ss.count) 组 · 总容量 \(Fmt.vol(ft.volume(ss))) kg · 点某一组可以修改或删除", "m"))
+        ns.append(NUI.p(ss.isEmpty ? "还没有动作：从下面选一个添加" : "共 \(ss.count) 组 · 总容量 \(Fmt.volAll(ft.volume(ss))) kg · 点某一组可以修改或删除", "m"))
         let plan = ft.recPlan(d)
         if ss.isEmpty && !plan.isEmpty {
             let v = FT.splitVal(d.split), name = ft.splitDay(ft.recSchemeOf(v.k), v.id)?.name ?? ft.recPlanName(d.split)
@@ -276,7 +277,8 @@ extension Hub {
         let timed = l.obj != nil && l.n("d") != nil
         let base = draft?.base ?? ft.active?.d("startedAt") ?? 0
         let s0 = l.d("t") - l.d("d"), e0 = l.d("t")
-        let s0Ms = (((l.n("at") ?? (base + e0 * 1000)) - l.d("d") * 1000) / 1000).rounded() * 1000 // 取整到秒：框里只到秒
+        let endMs = draft != nil ? ft.recEndMs(draft!.rec, l, start: base) : l.n("at") ?? (base + e0 * 1000)
+        let s0Ms = ((endMs - l.d("d") * 1000) / 1000).rounded() * 1000 // 取整到秒：框里只到秒
         let sv0 = Fmt.hms(s0Ms)
         // 2.45「开始」分成时、分、秒三个数字框（2.44 是一个文字框，看着像文本、点了不弹键盘）
         var hms = sv0.split(separator: ":").map { Double($0) ?? 0 }, dd = l.d("d"), lr = l["lr"].arr?.map { $0.num ?? 0 }
@@ -417,7 +419,7 @@ extension Hub {
     func activeUndo() -> () -> Void {
         let snap = ft.active
         return { [self] in
-            guard let s = snap, let a = ft.active, abs(a.d("startedAt") - s.d("startedAt")) < 6 * 3_600_000, a.a("laps").count == s.a("laps").count, a.s("id") == s.s("id") else { toast("这次训练已经变了，没法撤销"); return }
+            guard let s = snap, let a = ft.active, abs(a.d("startedAt") - s.d("startedAt")) < 6 * 3_600_000, a.a("laps").count == s.a("laps").count, a.s("id") == s.s("id"), a.has("setAt") == s.has("setAt") else { toast("这次训练已经变了，没法撤销"); return }
             var x = a
             for k in ["laps", "startedAt", "setAt", "sideAt"] { x[k] = s[k] } // 没有的（.null）就删掉
             ft.active = x; ft.resetAlerts(passed: false); ft.saveActive(); refreshTimer(); toast("已撤销")
@@ -667,7 +669,7 @@ extension Hub {
         let t = id.flatMap { i in visTpls.first { $0.s("id") == i } }
         if var a = ft.active {
             a["tpl"] = t.map { .str($0.s("id")) } ?? .null; a["curEx"] = nil
-            ft.active = a
+            ft.active = a; ft.refreshCarry()
         } else {
             ft.pickedTpl = t?.s("id") // 1.36.0：不再顺便换周期 / 训练日
             ft.savePick()
@@ -870,7 +872,7 @@ extension Hub {
         ft.templates[i]["deleted"] = del ? .bool(true) : .null
         ft.templates[i]["updatedAt"] = .num(ft.now()); ft.persistTemplates()
         if del {
-            if ft.active?.s("tpl") == id { ft.active?["tpl"] = nil; ft.saveActive() } else if ft.pickedTpl == id { ft.pickedTpl = nil; ft.savePick() }
+            if ft.active?.s("tpl") == id { ft.active?["tpl"] = nil; ft.refreshCarry(); ft.saveActive() } else if ft.pickedTpl == id { ft.pickedTpl = nil; ft.savePick() }
         }
         ft.registerTplStatics(); refreshTimer(); refresh()
     }

@@ -52,6 +52,28 @@ final class ToastTests: XCTestCase {
         XCTAssertLessThan(bar.frame.maxY, h / 3, "回计时页又到顶上")
     }
 
+    /// 2.51 弹窗开着时提示条挂在弹窗上（以前挂在主界面上，被弹窗盖住看不到）；弹窗关了回到主界面
+    func testAboveSheet() throws {
+        let root = RootController(), w = UIWindow(frame: UIScreen.main.bounds)
+        w.rootViewController = root; w.makeKeyAndVisible(); defer { w.isHidden = true }
+        root.view.layoutIfNeeded()
+        let bar = try XCTUnwrap(root.view.subviews.compactMap { $0 as? ToastBar }.first)
+        let sheet = UIViewController(); sheet.view.backgroundColor = .systemBackground
+        // 测试里 present / dismiss 也要等一轮才真正完成：没等完就 dismiss 会被系统忽略，弹窗一直挂着
+        let shown = expectation(description: "弹出"); root.present(sheet, animated: false) { shown.fulfill() }
+        wait(for: [shown], timeout: 3)
+        root.toast("请填写次数"); sheet.view.layoutIfNeeded()
+        XCTAssertTrue(bar.superview === sheet.view, "挂在弹窗上")
+        XCTAssertGreaterThan(bar.frame.height, 20)
+        XCTAssertGreaterThanOrEqual(bar.frame.minY, sheet.view.safeAreaInsets.top, "贴弹窗顶，不压到外面")
+        let gone = expectation(description: "关掉"); root.dismiss(animated: false) { gone.fulfill() }
+        wait(for: [gone], timeout: 3)
+        XCTAssertNil(root.presentedViewController)
+        root.select(1); root.toast("已保存"); root.view.layoutIfNeeded()
+        XCTAssertTrue(bar.superview === root.view, "弹窗关了回主界面")
+        XCTAssertGreaterThan(bar.frame.minY, root.view.bounds.height * 2 / 3, "记录页：在底部")
+    }
+
     /// 整个 App 里点「撤销」：做一次，点完就收起
     func testTapInApp() throws {
         let root = RootController(), w = UIWindow(frame: UIScreen.main.bounds)

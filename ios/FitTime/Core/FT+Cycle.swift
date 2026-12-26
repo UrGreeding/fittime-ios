@@ -115,7 +115,7 @@ extension FT {
     func recTitle(_ w: JSON) -> String { ([typeOf(w.s("type")).name] + recTitleParts(w)).joined(separator: " · ") }
     func cycleById(_ id: String) -> JSON? { id.isEmpty ? nil : cycles.first { $0.s("id") == id && !$0.b("deleted") } }
     func isCycle(_ scheme: String) -> Bool { cycleById(scheme) != nil }
-    func persistCycles() { kv.set(Key.cycles, .arr(cycles)); applyCycles(); changed(sync: true) }
+    func persistCycles() { kv.set(Key.cycles, .arr(cycles)); applyCycles(); fixScheme(); changed(sync: true) }
     /// 改一个周期（按 id），存、同步
     func updateCycle(_ id: String, _ f: (inout JSON) -> Void) {
         guard let i = cycles.firstIndex(where: { $0.s("id") == id }) else { return }
@@ -143,6 +143,11 @@ extension FT {
         rebuildSplits()
     }
     func rebuildSplits() { splits = rcjSplits + Strength.splits + cycleSplits }
+    /// 2.51 正在用的周期删了（这台或者另一台删的、同步过来）：换成还在的（同网页 1.38.1），以前计划卡、训练日都空了
+    func fixScheme() {
+        guard scheme != "rcj", Strength.Split.find(splits, scheme) == nil else { return }
+        settings["splitScheme"] = .str(visCycles.first?.s("id") ?? "ppl"); kv.set(Key.settings, settings)
+    }
     static func nextTrainIdx(_ days: [JSON], _ i: Int) -> Int {
         let n = days.count
         for k in stride(from: 1, through: n, by: 1) { let j = (i + k) % n; if !days[j].b("rest") { return j } }

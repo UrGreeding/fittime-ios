@@ -92,7 +92,10 @@ extension FT {
         }
         let mode = m ?? settings.s("fillMode")
         if mode == "plan" { return nil }
-        let before = active?.d("startedAt") ?? .infinity
+        var before = active?.d("startedAt") ?? .infinity
+        // 同一天接着练（结束时并进早上那次）：早上那次不算「上次」，不然练到一半就叫你加重
+        if let a = active, selectedType == "strength",
+           let mb = mergeBase(a["split"], curTpl()?.s("name") ?? "", a.d("startedAt")) { before = min(before, mb.d("startedAt")) }
         guard let w = lastWith(ex, before) else { return nil }
         let sets = Self.setsOf(w).filter { $0.s("ex") == ex }
         let top = sets.map(loadW).max() ?? 0, work = sets.filter { loadW($0) == top }

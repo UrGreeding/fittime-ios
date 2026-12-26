@@ -79,6 +79,7 @@ extension FT {
     func saveRcjQueue() { kv.set(Key.rcjQueue, .arr(rcjQueue.map { .str($0) })) }
     func queueRcjLog(_ id: String) {
         if !rcjQueue.contains(id) { rcjQueue.append(id); saveRcjQueue() }
+        rcjAgain.insert(id) // 2.51 发的途中又排进来的：发完别拿掉，再发一次
         Task { await flushRcjQueue() }
     }
     /// 把排队的训练写进日常记；返回要给用户看的提示（没有就空）
@@ -89,8 +90,11 @@ extension FT {
         var wrote = 0, acts = 0, marked = 0, removed = 0, failed = 0, lastErr = "", clash = false, off = false
         for id in rcjQueue {
             let w = workouts.first { $0.s("id") == id }
-            rcjQueue.removeAll { $0 == id }; saveRcjQueue() // 先拿出来再发：发的时候又改了会重新排进来，不会漏
+            // 2.51 发成功了才从队列里拿掉（以前先拿掉：发的途中 App 被关掉，这次训练就再也不写日常记）；发的途中又改了的留着下次再发
+            let stampOf = { [self] () -> JSON? in workouts.first { $0.s("id") == id }.map { .num($0.d("updatedAt")) } ?? (Self.isSportId(id) ? sportPayload(id) : nil) }
+            let stamp = stampOf(); rcjAgain.remove(id)
             let sport = w == nil && Self.isSportId(id) ? sportPayload(id) : nil
+            if w == nil && sport == nil { rcjQueue.removeAll { $0 == id }; saveRcjQueue() }
             if w != nil || sport != nil {
                 do {
                     var body: JSON
@@ -109,10 +113,13 @@ extension FT {
                     if r.d("written") > 0 { wrote += 1; acts += Int(r.d("written")) }
                     if r.b("planMarked") { marked += 1 }
                     removed += Int(r.d("removed"))
+                    if stampOf() == stamp && !rcjAgain.contains(id) { rcjQueue.removeAll { $0 == id }; saveRcjQueue() }
                 } catch {
                     let m = (error as? APIError)?.message ?? ""
-                    if m.contains("连不上") { if !rcjQueue.contains(id) { rcjQueue.insert(id, at: 0) }; saveRcjQueue(); off = true; break } // 没网：放回去，下次同步再发
-                    if !m.contains("还没有连接") { failed += 1; lastErr = m }
+                    // 没网、日常记暂时出错、日常记还没连上 / 连接失效：留着，下次同步、重新连上后再发；别的错（数据不对）拿掉
+                    if (error as? APIError)?.retry == true || m.range(of: "连不上|日常记返回 HTTP 5|^HTTP 5|还没有连接|连接已失效", options: .regularExpression) != nil { if !rcjQueue.contains(id) { rcjQueue.insert(id, at: 0) }; saveRcjQueue(); off = true; break } // 没网：放回去，下次同步再发
+                    rcjQueue.removeAll { $0 == id }; saveRcjQueue()
+                    failed += 1; lastErr = m
                 }
             }
         }

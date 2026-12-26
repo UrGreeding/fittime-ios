@@ -31,7 +31,7 @@ extension Hub {
         let skip: [MCtl] = canSkip && day?.id == sug ? [ui.btn("pn.skip", "跳过", st: "g") { [self] in skipToday() }] : []
         ns.append(NUI.item("今天的计划：\(name)", sub, ico: ico, tap: ui.btn("pn.pick", "换") { [self] in openPick() },
                            parts: skip + [ui.btn("pn.pick2", "换") { [self] in openPick() }]))
-        let hint = tpl != nil ? ft.carryText().trimmingCharacters(in: .whitespaces) : ft.dayHint().trimmingCharacters(in: .whitespaces)
+        let hint = ft.dayHint().trimmingCharacters(in: .whitespaces)
         if !hint.isEmpty { ns.append(NUI.p(hint, "m")) }
 
         // 2.21：卡片只用来看和点一个动作先练；改计划点「编辑…」打开编辑窗（和设置里同一个，点「保存」才算）。训练中计划只能看，没有「编辑…」
@@ -167,9 +167,11 @@ extension Hub {
     /// 点计划里动作之间的「休息 …」：只改这个动作做完、换下一个前休息多久（训练中不显示这一行）
     private func editGap(_ i: Int) {
         let plan = ft.getPlan(); guard i < plan.count else { return }
+        let ex = plan[i].ex, key = ft.planKey()
         openItemDialog(plan[i], only: "next", onSave: { [self] it, _ in
-            var l = ft.getPlan(); guard i < l.count else { return }
-            l[i].next = it.next; ft.setPlan(l); refreshTimer()
+            // 2.51 按动作名找（窗口开着时计划可能变了：日常记计划重新载入、别的设备同步过来、过了半夜换了一天），不是那份计划了就不存
+            var l = ft.getPlan(); guard ft.planKey() == key, let j = l.firstIndex(where: { $0.ex == ex }) else { return }
+            l[j].next = it.next; ft.setPlan(l); refreshTimer()
         })
     }
 

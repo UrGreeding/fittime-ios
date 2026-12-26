@@ -65,6 +65,11 @@ enum Fmt {
     /// 数字照 JS 打印：62.5 → "62.5"，60 → "60"
     static func n(_ v: Double) -> String { JSON.fmt(v) }
     /// 容量：一万以上写「1.2万」，以下千分位（和 JS toLocaleString 一样）
+    /// 2.51 记录里的容量写全（12,345，同网页 toLocaleString）；「1.2万」只在统计页的格子上用
+    static func volAll(_ v: Double) -> String {
+        let f = NumberFormatter(); f.numberStyle = .decimal; f.maximumFractionDigits = 3
+        return f.string(from: NSNumber(value: v)) ?? n(v)
+    }
     static func vol(_ v: Double) -> String {
         if v >= 10000 { let x = v / 10000; return (v >= 100000 ? String(format: "%.0f", x) : String(format: "%.1f", x)) + "万" }
         let f = NumberFormatter(); f.numberStyle = .decimal; f.maximumFractionDigits = 3

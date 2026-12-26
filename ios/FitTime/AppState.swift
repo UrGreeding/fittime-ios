@@ -115,6 +115,8 @@ final class AppState {
             lastMain = now; return true
         }
         let a = act == "next" ? session?.nextAct : SessionAct(act)
+        // 2.51 「做完，记一组」只在做组时算：小组件常常没来得及重画，休息时按到旧画面上的按钮以前会多记一组（没有用时）
+        if a == .lap, act != "next", !Self.lapOK(session) { return false }
         // 小组件上的「开始训练」（start）自己会问第二下（ArmStartIntent），控制中心的（next）在这里问
         if a == .setstart || (a == .start && act == "next"), !widget.armed(now) { return await arm(now) }
         if let a = a, Self.isMain(a) {
@@ -158,6 +160,8 @@ final class AppState {
 
     /// 2.23：Siri 还能多休息、加减重量次数、换动作
     func run(_ a: SessionAct) async -> Bool {
+        // 2.51 过了半夜还没打开过 App：存的是昨天的计划，开始了会照昨天的动作练（主屏小组件早就这样拦着，控制中心、Siri 没拦）
+        if a == .start, !startFresh { return false }
         guard var s = session, let p = s.apply(a) else { return false }
         session = s; widget.arm = nil; pending.append(p); persist()
         if case .lap = a { widget.countLap(p.ex) }
@@ -170,6 +174,12 @@ final class AppState {
         if UIApplication.shared.applicationState == .active { hub?.flushPending() }
         return true
     }
+
+    /// 锁屏 / 小组件上的「做完，记一组」：在做组（或者连续记的）才算
+    nonisolated static func lapOK(_ s: OfflineSession?) -> Bool { s.map { $0.setAt != nil || $0.isCont } ?? false }
+
+    /// 能不能在后台开始：App 开着（计划是现在的）或者存的计划是今天的
+    var startFresh: Bool { widget.isToday() || UIApplication.shared.applicationState == .active }
 
     /// 2.24：通知用的提示音提前做好（打开 App、改提示音时），锁屏 / 小组件上记一组时不用现做
     static func prepareSounds() { _ = alertSound() }
@@ -190,6 +200,8 @@ final class AppState {
 
     /// 2.28 照现在的训练状态排好通知；和上次排的一样就不动。App 开着也排着，到时候按 showing 决定弹不弹。
     /// 换了阶段（开始下一组、记了一组、暂停）：通知栏里旧的「休息够了」也清掉
+    /// 2.51 声音设置变了：已经排好的提醒按新设置重排（以前要等下一组才换，换了声音时旧的声音文件已经删了、响成系统默认音）
+    func resetAlerts() { planned = nil; alertStage = nil; syncAlerts() }
     func syncAlerts(now: Date = Date()) {
         defer { if UIApplication.shared.applicationState != .active { LockSound.shared.sync(active: false) } }
         let set = FT.shared.settings, last = session.map { $0.strength ? 0 : AlertPlan.lastSet(FT.shared.workouts, type: $0.type, before: $0.id) } ?? 0

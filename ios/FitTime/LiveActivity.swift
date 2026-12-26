@@ -9,9 +9,21 @@ enum LiveActivity {
     static var onFail: ((String) -> Void)?
     private static var told = false
 
-    static func apply(_ s: FitTimeAttributes.ContentState?) { Task { await set(s) } }
+    static func apply(_ s: FitTimeAttributes.ContentState?) { _ = enqueue(s) }
 
-    static func set(_ s: FitTimeAttributes.ContentState?) async {
+    /// 2.51 一个接一个地更新：以前两次同时更新会一起看到「还没有」、开出两个，或者旧的后到、锁屏上停在旧状态
+    private static let lock = NSLock()
+    private static var last: Task<Void, Never>?
+    private static func enqueue(_ s: FitTimeAttributes.ContentState?) -> Task<Void, Never> {
+        lock.lock(); defer { lock.unlock() }
+        let prev = last
+        let t = Task { await prev?.value; await setNow(s) }
+        last = t
+        return t
+    }
+    static func set(_ s: FitTimeAttributes.ContentState?) async { await enqueue(s).value }
+
+    private static func setNow(_ s: FitTimeAttributes.ContentState?) async {
         let running = Activity<FitTimeAttributes>.activities
         guard let s = s else {
             for a in running { await a.end(nil, dismissalPolicy: .immediate) }

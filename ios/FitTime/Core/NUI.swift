@@ -37,8 +37,15 @@ final class NUI {
     }
     func num(_ r: String, _ v: Double?, unit: String = "", ph: String = "", min: Double? = nil, max: Double? = nil, dec: Bool = false, dis: Bool = false, _ f: @escaping (Double?) -> Void) -> MCtl {
         nums.insert(r)
-        var c = MCtl(c: "num", r: on(r) { op, x in if op == "set" { let s = (x as? String ?? "").trimmingCharacters(in: .whitespaces); f(s.isEmpty ? nil : Double(s)) } })
+        // 2.51 交出去的数按上下限截住：以前只在界面上写了上下限，时长打一长串数字存成几十天，太大转整数还会闪退
+        let lo = min ?? -1e9, hi = max ?? 1e9
+        var c = MCtl(c: "num", r: on(r) { op, x in if op == "set" { let s = (x as? String ?? "").trimmingCharacters(in: .whitespaces); f(Self.clampNum(s, lo, hi)) } })
         c.v = v.map { JSON.fmt($0) } ?? ""; c.u = unit; c.ph = ph; c.min = min; c.max = max; c.dec = dec; c.dis = dis; return c
+    }
+    /// 空的、打错的（「60.5.」）= nil（当没填）；其余截在 lo…hi
+    static func clampNum(_ s: String, _ lo: Double, _ hi: Double) -> Double? {
+        guard !s.isEmpty, let v = Double(s), v.isFinite else { return nil }
+        return Swift.min(hi, Swift.max(lo, v))
     }
     /// 文字：input = 边打边给（可选），set = 打完
     func txt(_ r: String, _ v: String, ph: String = "", sec: Bool = false, kb: String = "", maxLen: Int = 0, multi: Bool = false, dis: Bool = false,

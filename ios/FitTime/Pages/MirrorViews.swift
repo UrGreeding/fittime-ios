@@ -309,11 +309,12 @@ struct MirrorControl: View {
         case "seg":
             VStack(alignment: .leading, spacing: 6) {
                 if !t.isEmpty || !s.isEmpty { MirrorLabel(t: t, s: s) }
-                Picker(t, selection: Binding(get: { c.opts.firstIndex { $0.on } ?? -1 }, set: { i in if let o = c.opts[safe: i] { act(o.r, "click", nil) } })) {
+                Picker(t, selection: Binding(get: { c.opts.firstIndex { $0.on } ?? -1 }, set: { i in if let o = c.opts[safe: i], !o.dis { act(o.r, "click", nil) } })) {
                     ForEach(Array(c.opts.enumerated()), id: \.offset) { i, o in Text(o.t).tag(i) }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
+                .disabled(!c.opts.isEmpty && c.opts.allSatisfy(\.dis)) // 2.51 不能点的（比如在房间里时「几个人轮流」）：以前照样能点、能改
             }
         case "chips":
             VStack(alignment: .leading, spacing: 8) {
@@ -595,7 +596,8 @@ struct MirrorSheet: View {
                 .toolbar {
                     // 2.20：不再放「完成」（以前点了只是关掉、不保存）。有草稿的弹窗左「取消」右「保存」；只是看 / 选的往下拉就关
                     ToolbarItem(placement: .cancellationAction) {
-                        if let l = d?.lt { Button(l.t) { pages.act(l.r, "click", nil) }.disabled(l.dis) }
+                        // 2.51 手机上不放「取消」：往下拉就是取消（有改动会先问）；iPad 留着
+                        if let l = d?.lt, !(l.t == "取消" && UIDevice.current.userInterfaceIdiom == .phone) { Button(l.t) { pages.act(l.r, "click", nil) }.disabled(l.dis) }
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         if let r = d?.rt { Button(r.t) { pages.act(r.r, "click", nil) }.fontWeight(.semibold).disabled(r.dis) }

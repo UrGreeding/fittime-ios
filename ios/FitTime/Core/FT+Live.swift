@@ -9,6 +9,7 @@ final class NetState {
     var applying = false, dirty = false, streamOk = false
     var pushTimer: Task<Void, Never>? = nil, stream: Task<Void, Never>? = nil
     var detached: String? = nil, mine: String? = nil
+    var force: String? = nil // 2.51 接管（在这台继续）时没传上去：重试时照样算接管（同网页 liveForce）
     var seen = Set<String>(), ended = Set<String>(), endQueue = Set<String>()
     var foreground = true
     var restAlerted = false, preAlerted = false
@@ -157,23 +158,26 @@ extension FT {
             await self?.livePush()
         }
     }
-    func livePush(force: Bool = false) async {
+    func livePush(force f: Bool = false) async {
         net.pushTimer?.cancel(); net.pushTimer = nil
         guard liveOn, active != nil, !viewing(), active!.s("id") != net.detached || net.detached == nil else { return }
         liveIds(); kv.set(Key.active, active!); net.mine = active!.s("id")
+        var force = f
+        if force { net.force = active!.s("id") } else { force = net.force == active!.s("id") }
         do {
             if net.clockRtt == .infinity { _ = try await liveFetch("GET", "") }
             guard let a = active else { return }
             var doc = Self.liveShift(a, net.clockOff); doc["updatedAt"] = .num(now() + net.clockOff)
             let (st, d) = try await liveFetch("POST", "", ["active": doc, "force": .bool(force)])
             if st == 401 || st == 404 { return }
-            net.dirty = false
+            let moved = net.pushTimer != nil // 2.51 推送途中本机又改了（又记了一组）：回包里没有，不能拿它盖掉本机，等下一次推送
+            net.dirty = moved; net.force = nil
             if st == 409 {
                 net.detached = a.s("id")
                 onToast?("另一台设备（\(d["active"]["owner"].s("name").nilIfEmpty ?? "?")）也有进行中的训练，这次只记在本机"); return
             }
             if !d.s("ended").isEmpty && d.s("ended") == active?.s("id") { liveGone("这次训练已在另一台设备结束"); return }
-            if d["active"].obj != nil { liveApply(d["active"]) }
+            if d["active"].obj != nil && !moved { liveApply(d["active"]) }
         } catch { net.dirty = true }
     }
     func liveEnd(_ id: String) async {

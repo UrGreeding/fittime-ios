@@ -83,16 +83,17 @@ extension FT {
 
     // MARK: 今天做了几组
     /// 同一天分几次练：今天已经练过的同一个训练日，做过的组算进计划进度
-    func todayCarry(_ scheme: String, _ day: String) -> [String: Int] {
+    /// tpl：按我存的计划练的只算同一个计划的（2.51，和 mergeBase 一样；以前早上按计划练的组会算进周期同一天）
+    func todayCarry(_ scheme: String, _ day: String, tpl: String = "") -> [String: Int] {
         var out: [String: Int] = [:]; let today = Fmt.dayKey(now())
-        for w in visible where w.s("type") == "strength" && ofScheme(w, scheme) && w["split"].s("day") == day && Fmt.dayKey(w.d("startedAt")) == today {
+        for w in visible where w.s("type") == "strength" && ofScheme(w, scheme) && w["split"].s("day") == day && w.s("tplName") == tpl && Fmt.dayKey(w.d("startedAt")) == today {
             for x in Self.setsOf(w) { out[x.s("ex"), default: 0] += 1 }
         }
         return out
     }
     func carryNow() -> [String: Int] {
         if let a = active { return (a["carry"].obj ?? [:]).mapValues { $0.int ?? 0 } }
-        return todayCarry(currentScheme(), currentDayId())
+        return todayCarry(currentScheme(), currentDayId(), tpl: curTpl()?.s("name") ?? "")
     }
     func doneSets(_ ex: String) -> Int { (active?.a("laps") ?? []).filter { $0.s("ex") == ex }.count + (carryNow()[ex] ?? 0) }
     func nextPlanItem() -> PItem? { getPlan().first { doneSets($0.ex) < $0.sets } }

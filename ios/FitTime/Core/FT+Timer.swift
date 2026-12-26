@@ -26,18 +26,19 @@ extension FT {
 
     /// 训练控制按钮做的事。v = 这一组的 { ex, w, r }（App 上点的都带着）
     @discardableResult
-    func runAct(_ act: String, at: Double? = nil, ex: String? = nil, w: Double? = nil, r: Double? = nil) -> Bool {
+    func runAct(_ act: String, at: Double? = nil, ex: String? = nil, w: Double? = nil, r: Double? = nil, replay: Bool = false) -> Bool {
         let t = at ?? now()
         if act == "start" {
             if active != nil { return false }
-            if selectedType == "strength" && restMode() { onToast?("日常记今天休息。想练的话点「换」选一天"); return false }
+            // 2.51 补记锁屏 / 小组件 / Siri 上已经开始的：不再拦休息日（以前拦下后后面记的组全对不上，整次训练丢了）
+            if selectedType == "strength" && restMode() && !replay { onToast?(scheme == "rcj" ? "日常记今天休息。想练的话点「换」选一天" : "今天是休息日。想练的话点「跳过休息」或「换」"); return false }
             syncCurEx()
-            let split: JSON = ["scheme": .str(scheme), "day": .str(currentDayId())], tplId = curTpl()?.s("id")
+            let split: JSON = ["scheme": .str(scheme), "day": .str(currentDayId())], tplId = curTpl()?.s("id"), tplName = curTpl()?.s("name") ?? ""
             let base = selectedType == "strength" ? mergeBase(split, curTpl()?.s("name") ?? "", t) : nil
             var a: JSON = ["type": .str(selectedType), "startedAt": .num(t), "pausedMs": 0, "pausedAt": .null, "laps": []]
             a["pausedAt"] = .null
             if selectedType == "strength" {
-                let carry = todayCarry(split.s("scheme"), split.s("day"))
+                let carry = todayCarry(split.s("scheme"), split.s("day"), tpl: tplName)
                 a["split"] = split; a["curEx"] = .str(curEx); a["tpl"] = JSON(tplId)
                 if !carry.isEmpty { a["carry"] = .obj(carry.mapValues { JSON($0) }) }
                 pickedDay = nil; pickedTpl = nil
@@ -128,6 +129,13 @@ extension FT {
         }
         return n
     }
+    /// 2.51 练到一半换了计划（我存的计划 ↔ 周期那天）：「今天已练」按新的重算（同网页 refreshCarry）
+    func refreshCarry() {
+        guard var a = active, a["split"].obj != nil else { return }
+        let c = todayCarry(a["split"].s("scheme"), a["split"].s("day"), tpl: curTpl()?.s("name") ?? "")
+        a["carry"] = c.isEmpty ? nil : .obj(c.mapValues { JSON($0) })
+        active = a
+    }
     func replayOne(_ p: PendingAct, at: Double) -> Bool {
         switch p.act {
         case "rest": let before = active?.a("laps").last?.d("add") ?? 0; addRest(max(1, min(1800, p.sec ?? 0))); return (active?.a("laps").last?.d("add") ?? 0) != before
@@ -141,7 +149,17 @@ extension FT {
             guard let ex = p.ex, !ex.isEmpty, !isTimed(ex) else { return false }
             setLR(ex, p.on ?? false); return true
         case "lap": return runAct("lap", at: at, ex: p.ex, w: p.w, r: p.r)
-        default: return runAct(p.act, at: at)
+        case "start":
+            // 照锁屏上开始的那个补记：App 打开时选择已经重置成力量 / 建议的那天了
+            if active == nil, let t = p.type, typeById[t] != nil {
+                selectedType = t
+                if t == "strength" {
+                    if let d = p.day, (Strength.Split.find(splits, scheme)?.days ?? []).contains(where: { $0.id == d && !$0.rest }) { pickedDay = d }
+                    if let id = p.tpl, templates.contains(where: { $0.s("id") == id && !$0.b("deleted") }) { pickedTpl = id }
+                }
+            }
+            return runAct("start", at: at, replay: true)
+        default: return runAct(p.act, at: at, replay: true)
         }
     }
 

@@ -164,6 +164,13 @@ struct TimerFace: Equatable {
         let what = h.map { "\($0.ex) \(no) · " + ($0.w > 0 ? "\(num($0.w)) kg × " : "") + "\(num($0.r)) \($0.k == "s" ? "秒" : "次")" } ?? no
         return what + "\n没点「开始」，这组不记用时"
     }
+    /// 2.51 计时卡片上打的重量 / 次数：打错的（「60.5.」）、清空的次数 = nil（当没改，以前变成 0，接着就记了一组 0 次）；清空的重量 = 0（自重）
+    static func typed(_ s: String, weight: Bool) -> Double? {
+        let t = s.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+        if t.isEmpty { return weight ? 0 : nil }
+        guard let v = Double(t), v.isFinite, v >= 0 else { return nil }
+        return weight ? min(v, 1000) : v > 0 ? min(v, 999) : nil
+    }
     static func num(_ v: Double) -> String { v == v.rounded() && abs(v) < 1e9 ? String(Int(v)) : String(v) }
 
     static func make(_ s: OfflineSession?, info: TimerInfo, plan: [PlanItem], now: Date) -> TimerFace {

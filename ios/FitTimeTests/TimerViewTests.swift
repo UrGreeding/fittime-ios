@@ -80,6 +80,20 @@ final class TimerViewTests: XCTestCase {
         types: [.init(id: "strength", name: "力量", ico: "🏋️"), .init(id: "run", name: "跑步", ico: "🏃"), .init(id: "stairs", name: "爬楼", ico: "🪜")],
         day: "push", sug: "push", days: [.init(id: "push", name: "推（胸、肩）"), .init(id: "pull", name: "拉（背、二头）"), .init(id: "legs", name: "腿")])
 
+    /// 2.51 计时卡片上打错 / 清空次数不变成 0；清空重量 = 自重
+    func testTyped() {
+        XCTAssertNil(TimerFace.typed("60.5.", weight: true), "打错：当没改")
+        XCTAssertEqual(TimerFace.typed("", weight: true), 0, "清空重量 = 自重")
+        XCTAssertNil(TimerFace.typed("", weight: false), "清空次数：当没改")
+        XCTAssertNil(TimerFace.typed("0", weight: false), "0 次不算")
+        XCTAssertEqual(TimerFace.typed("62,5", weight: true), 62.5)
+        XCTAssertEqual(TimerFace.typed("12", weight: false), 12)
+        XCTAssertEqual(TimerFace.typed("99999", weight: true), 1000)
+        XCTAssertEqual(NUI.clampNum("99999999999999999999", 1, 1440), 1440, "太大截到上限，不闪退")
+        XCTAssertNil(NUI.clampNum("1..2", 1, 1440))
+        XCTAssertEqual(NUI.clampNum("0", 1, 1440), 1)
+    }
+
     func testFaces() throws {
         let all = try shots()
         let f = { (i: Int) in TimerFace.make(all[i].s, info: all[i].info, plan: self.plan(all[i].s), now: all[i].now) }

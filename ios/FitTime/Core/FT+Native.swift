@@ -50,6 +50,7 @@ extension FT {
             return o
         })
         s["ro"] = .bool(viewing()); s["rm"] = .bool(roomTogether)
+        if a == nil && type == "strength" { s["day"] = .str(currentDayId()); s["tpl"] = curTpl()?["id"] ?? .null } // 还没开始：锁屏上点开始时练的是哪天
         return s
     }
 
@@ -102,6 +103,7 @@ extension FT {
     }
     /// 训练日下面那行：练哪些部位 · 日常记今天 / 上次 · 今天已练 N 组
     func dayHint() -> String {
+        if curTpl() != nil { return carryText().trimmingCharacters(in: .whitespaces) } // 2.51 按我存的计划练：不显示周期那天的部位和上次（同网页）
         let scheme = currentScheme()
         guard let day = splitDay(scheme, currentDayId()) ?? Strength.Split.find(splits, scheme)?.days.first else { return "" }
         let last = lastStrength(scheme)

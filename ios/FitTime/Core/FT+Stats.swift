@@ -255,10 +255,11 @@ extension FT {
         let C = visible.filter { $0.s("type") != "strength" }, A = C.filter { isCardio($0) }, real = A.contains { $0.d("startedAt") >= Fmt.addDays(today, -89) }
         let mins = { (w: JSON) in w.d("durationSec") / 60 }, hard = { (w: JSON) in self.isHard(w) }
         let eff = { (l: [JSON]) in Fmt.round(l.reduce(0) { $0 + mins($1) * (hard($1) ? 2 : 1) }) }, avg = { (l: [JSON]) in Fmt.round(l.reduce(0) { $0 + mins($1) } / Double(l.count)) }
-        let cur = loadOf(C, from7), days = usualDays(C, from7), old = loadOf(C, Fmt.addDays(from7, -days), from7), wk = Double(days) / 7
+        let T = real ? A : C // 2.51 标题是「近 7 天有氧」时只算有氧（照网页 1.38.1）
+        let cur = loadOf(T, from7), days = usualDays(T, from7), old = loadOf(T, Fmt.addDays(from7, -days), from7), wk = Double(days) / 7
         let s = { (v: String) -> JSON in .str(days > 0 ? "平时 \(v)" : "") }
         let sum: JSON = ["tiles": [["v": .str(Fmt.n(cur.n)), "u": "次", "s": s(n1(old.n / wk))], ["v": .str(n0(cur.min)), "u": "分钟", "s": s(n0(old.min / wk))],
-                                   ["v": .str(n0(max(0, C.filter { $0.d("startedAt") >= from7 }.map(mins).max() ?? 0))), "u": "分钟", "s": "最长一次"]], "note": .str(usualNote(days))]
+                                   ["v": .str(n0(max(0, T.filter { $0.d("startedAt") >= from7 }.map(mins).max() ?? 0))), "u": "分钟", "s": "最长一次"]], "note": .str(usualNote(days))]
         let f4 = Fmt.addDays(today, -27), f8 = Fmt.addDays(today, -55)
         var keys: [String] = [], by: [String: [JSON]] = [:]
         for w in C where w.d("startedAt") >= f4 { let t = w.s("type"); if by[t] == nil { keys.append(t) }; by[t, default: []].append(w) }

@@ -21,11 +21,12 @@ struct HKItem: Equatable {
     var vol: Double
     var kd: [String] = []   // 按哪些名字找苹果的种类（自己加的运动、球类、其他）
     var mv: [String] = []   // 每个动作一句：杠铃卧推 60 kg × 8/8/7
+    var end: Double? = nil  // 2.51 分几段练的（早上一段、晚上接着练）：结束的时刻（毫秒）。写成开始到结束、实际练的时长；只有一段的没有
 
     /// 写进去的样子：这几样变了就要重写。种类和 2.36 以前一样、没有动作的，写法也和以前一样（不用重写）
     var sig: String {
         let k = kind == Self.before237(ty) ? "" : "|k\(kind.rawValue)"
-        return "\(Int(at))|\(sec)|\(ty)\(k)" + (mv.isEmpty ? "" : "|m\(Self.hash(mv.joined(separator: "\n")))")
+        return "\(Int(at))|\(sec)|\(ty)\(k)" + (mv.isEmpty ? "" : "|m\(Self.hash(mv.joined(separator: "\n")))") + (end.map { "|e\(Int($0))" } ?? "")
     }
     /// 每次算出来都一样的短码（系统的 hashValue 每次打开 App 都不同，不能存）
     static func hash(_ s: String) -> String { String(s.utf8.reduce(UInt64(5381)) { ($0 &* 33) ^ UInt64($1) }, radix: 36) }
@@ -36,7 +37,8 @@ struct HKItem: Equatable {
             guard let o = x as? [String: Any], let id = o["id"] as? String, !id.isEmpty,
                   let at = (o["at"] as? NSNumber)?.doubleValue, let sec = (o["sec"] as? NSNumber)?.intValue, at > 0, sec > 0 else { return nil }
             return HKItem(id: id, ty: o["ty"] as? String ?? "other", at: at, sec: sec, nm: o["nm"] as? String ?? "",
-                          n: (o["n"] as? NSNumber)?.intValue ?? 0, vol: (o["vol"] as? NSNumber)?.doubleValue ?? 0, kd: o["kd"] as? [String] ?? [], mv: o["mv"] as? [String] ?? [])
+                          n: (o["n"] as? NSNumber)?.intValue ?? 0, vol: (o["vol"] as? NSNumber)?.doubleValue ?? 0, kd: o["kd"] as? [String] ?? [], mv: o["mv"] as? [String] ?? [],
+                          end: ((o["end"] as? NSNumber)?.doubleValue).flatMap { $0 > at + Double(sec) * 1000 ? $0 : nil })
         }
     }
 
@@ -112,12 +114,14 @@ final class HealthSync {
     private var list: [HKItem]?
     private var busy = false, again = false
     private var noSign = false
+    /// 2.51 打开开关（或退出登录）时记录页还没算好：等记录来了，那时已经有的都算以前的（不自动写）
+    private var pendingOld = false
     /// 把状态告诉设置页（st、last、todo）
     var onReport: (([String: Any]) -> Void)?
 
     private var on: Bool { get { d.bool(forKey: "hk.on") } set { d.set(newValue, forKey: "hk.on") } }
-    private var done: [String: String] { get { d.dictionary(forKey: "hk.done") as? [String: String] ?? [:] } set { d.set(newValue, forKey: "hk.done") } }
-    private var old: Set<String> { get { Set(d.stringArray(forKey: "hk.old") ?? []) } set { d.set(Array(newValue), forKey: "hk.old") } }
+    private(set) var done: [String: String] { get { d.dictionary(forKey: "hk.done") as? [String: String] ?? [:] } set { d.set(newValue, forKey: "hk.done") } }
+    private(set) var old: Set<String> { get { Set(d.stringArray(forKey: "hk.old") ?? []) } set { d.set(Array(newValue), forKey: "hk.old") } }
     private var last: String { get { d.string(forKey: "hk.last") ?? "" } set { d.set(newValue, forKey: "hk.last") } }
 
     private var available: Bool { HKHealthStore.isHealthDataAvailable() }
@@ -126,7 +130,7 @@ final class HealthSync {
     /// 设置页发来的：on（开关）、backfill（把以前的写进去）、hello（打开时告诉开没开）
     func message(_ m: [String: Any]) {
         if let v = m["on"] as? Bool {
-            if v && !on { old = Set((list ?? []).map { $0.id }).subtracting(done.keys) } // 打开那一刻已经有的 = 以前的
+            if v && !on { if let l = list { old = Set(l.map { $0.id }).subtracting(done.keys) } else { pendingOld = true } } // 打开那一刻已经有的 = 以前的（记录还没来：来了再算，以前会当成没有以前的，全写进去）
             on = v
             // 刚打开开关；或者设置里开着但这台还没问过权限（换了手机、重装）：问系统要权限
             if v && (m["hello"] == nil || (available && store.authorizationStatus(for: .workoutType()) == .notDetermined)) { Task { await ask() } }
@@ -136,10 +140,18 @@ final class HealthSync {
         sync()
     }
 
+    /// 2.51 退出登录 / 换账号：这台不再跟踪以前写过的（不去删「健康」里的）。以前记录一清空，会当成都在 FitTime 里删了，把「健康」里写过的全删掉
+    func forget() {
+        done = [:]; old = []; list = nil; pendingOld = true; gen += 1
+    }
+    /// 2.51 退出登录时正在写的那一批：写完别把旧账号的「写过的」带回来（不然下一个人的记录来了，会把这些当成删了、去删「健康」里的）
+    private var gen = 0
+
     /// 记录页的数据来了（有 hk）
     func pages(_ v: Any?) {
         guard let l = HKItem.list(v) else { return }
         if list == nil && !on { old = Set(l.map { $0.id }) } // 还没打开过：现在有的都算以前的
+        else if pendingOld { old = Set(l.map { $0.id }).subtracting(done.keys); pendingOld = l.isEmpty } // 退出登录后是空的：等下一个人的记录来了再算
         list = l
         sync()
     }
@@ -176,8 +188,9 @@ final class HealthSync {
         guard on, authorized, let l = list else { return }
         if busy { again = true; return }
         let plan = HKPlan.diff(l, done: done, old: old, backfill: force)
-        guard !plan.write.isEmpty || !plan.delete.isEmpty else { return }
+        guard !plan.write.isEmpty || !plan.delete.isEmpty else { report(); return } // 2.51 没东西写也报一下权限（去系统设置里允许了，回来按钮就能点）
         busy = true
+        let g = gen
         Task {
             var done = self.done
             let had = Set(done.keys)
@@ -189,7 +202,7 @@ final class HealthSync {
             for w in plan.write where !(had.contains(w.id) && done[w.id] != nil) { // 旧的没删掉就先不写，免得变成两条
                 if await write(w) { done[w.id] = w.sig; last = Self.label(w) }
             }
-            self.done = done
+            if g == gen { self.done = done }
             busy = false
             report()
             if again { again = false; sync() }
@@ -202,7 +215,7 @@ final class HealthSync {
     }
 
     private func write(_ w: HKItem) async -> Bool {
-        let start = Date(timeIntervalSince1970: w.at / 1000), end = start.addingTimeInterval(TimeInterval(w.sec))
+        let start = Date(timeIntervalSince1970: w.at / 1000), end = w.end.map { Date(timeIntervalSince1970: $0 / 1000) } ?? start.addingTimeInterval(TimeInterval(w.sec))
         let wk = HKWorkout(activityType: w.kind, start: start, end: end, duration: TimeInterval(w.sec),
                            totalEnergyBurned: nil, totalDistance: nil, metadata: w.meta)
         return await withCheckedContinuation { c in store.save(wk) { ok, _ in c.resume(returning: ok) } }

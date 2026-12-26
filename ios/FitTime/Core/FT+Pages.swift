@@ -12,14 +12,14 @@ extension FT {
         var names: [String] = []; for x in ss where !names.contains(x.s("ex")) { names.append(x.s("ex")) }
         let vol = volume(ss), n = w.a("sets").count
         let meta = [timeText(w), names.isEmpty ? "" : names.prefix(3).joined(separator: "、") + (names.count > 3 ? " 等" : ""),
-                    n > 0 ? "\(n) 组" : "", !ss.isEmpty && vol > 0 ? "\(Fmt.vol(vol)) kg" : "", w.d("rpe") > 0 ? "RPE \(Fmt.n(w.d("rpe")))" : "", w.s("note")]
+                    n > 0 ? "\(n) 组" : "", !ss.isEmpty && vol > 0 ? "\(Fmt.volAll(vol)) kg" : "", w.d("rpe") > 0 ? "RPE \(Fmt.n(w.d("rpe")))" : "", w.s("note")]
             .filter { !$0.isEmpty }.joined(separator: " · ")
         let rpe = Int(w.d("rpe"))
         var x: JSON = [
             "title": .str(title),
             "sub": .str("\(Fmt.md(w.d("startedAt"))) 周\(Fmt.WD[Fmt.weekday(w.d("startedAt"))]) · \(timeText(w))"),
             "stats": [["时长", .str(Fmt.clock(w.d("durationSec"))), ""], ["组数", .str(n > 0 ? "\(n) 组" : "—"), ""],
-                      ["容量", .str(vol > 0 ? "\(Fmt.vol(vol)) kg" : "—"), ""],
+                      ["容量", .str(vol > 0 ? "\(Fmt.volAll(vol)) kg" : "—"), ""],
                       ["RPE", .str(rpe > 0 ? String(rpe) : "—"), .str(rpe > 0 && rpe < Self.RPE_LABEL.count ? Self.RPE_LABEL[rpe] : "")]],
             "ex": .arr(names.map { nm in ["n": .str(nm), "sets": .arr(ss.filter { $0.s("ex") == nm }.map { .str(fmtSet($0)) })] }),
             "note": .str(w.s("note"))]
@@ -112,7 +112,7 @@ extension FT {
             return ["id": .str(w.s("id")), "kd": .arr(kd.map { .str($0) }), "mv": .arr(order.map { .str("\($0) \(setsLine(by[$0]!))") }), "ty": .str(typeById[w.s("type")] != nil && FT.builtinTypes.contains { $0.id == w.s("type") } ? w.s("type") : "other"),
                     "at": w["startedAt"], "sec": w["durationSec"],
                     "nm": .str(recTitle(w)),
-                    "n": .num(Double(w.a("sets").count)), "vol": .num(volume(ss))]
+                    "n": .num(Double(w.a("sets").count)), "vol": .num(volume(ss)), "end": partsOf(w) != nil ? w["endedAt"] : .null]
         })
     }
     func pagesData(health: Bool) -> JSON {

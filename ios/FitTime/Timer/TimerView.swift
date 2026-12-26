@@ -87,7 +87,7 @@ struct TimerView: View {
                 case .room: RoomSheet(m: m, close: { sheet = nil })
                 case .log: NavigationStack {
                     ExLogView(ex: m.info.cur)
-                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { sheet = nil } } }
+                        .toolbar { if UIDevice.current.userInterfaceIdiom != .phone { ToolbarItem(placement: .confirmationAction) { Button("完成") { sheet = nil } } } } // 2.51 只能看的：手机上往下拉关，不放「完成」
                 }
                 }
             }
@@ -803,7 +803,7 @@ struct WeightStepper: View {
                 // 2.15：没在输入时直接显示现在的值（以前另存一份，只在值变了时同步：被专注模式盖住时漏掉，回来还是旧数）
                 TextField(parts.ph, text: Binding(get: { focused ? text : parts.num }, set: {
                     text = $0
-                    if focused { m.typed = (weight, Double($0.replacingOccurrences(of: ",", with: ".")) ?? 0) }
+                    if focused { m.typed = TimerFace.typed($0, weight: weight).map { (weight, $0) } }
                 }))
                     .keyboardType(weight ? .decimalPad : .numberPad)
                     .multilineTextAlignment(.center)
@@ -821,9 +821,9 @@ struct WeightStepper: View {
         .onChange(of: focused) { f in
             m.editing = f
             if f { text = parts.num; m.typed = nil; return }
-            m.typed = nil
-            let v = Double(text.replacingOccurrences(of: ",", with: ".")) ?? 0
-            if text != parts.num { m.send(.setValue(weight: weight, v: v)) }
+            // 2.51 只交还没交过的：点 ＋ − / 记一组时已经先把打的数记下了（typed 清空），收键盘时不再交一次（以前把 ＋ 撤回、或者写到下一个动作上）
+            let t = m.typed; m.typed = nil
+            if let t = t, t.0 == weight, text != parts.num { m.send(.setValue(weight: weight, v: t.1)) }
         }
 
         .foregroundColor(.accentColor)
@@ -926,7 +926,7 @@ struct MainButton: View {
     var body: some View {
         Button { m.send(b.cmd) } label: {
             Text(b.title).font(big ? .system(size: 22, weight: .bold) : .title3.bold()).frame(maxWidth: .infinity).frame(height: height)
-                .foregroundColor(b.tint == .orange || b.tint == .green ? .black : .white)
+                .foregroundColor(b.tint == .orange || b.tint == .green ? .black : b.tint == .gray ? .primary : .white) // 2.51 灰底用正文色（以前白字，浅色下几乎看不清）
         }
         .background(b.tint == .gray ? Color(.systemGray3) : b.tint.color, in: RoundedRectangle(cornerRadius: corner, style: .continuous))
     }
@@ -1354,8 +1354,7 @@ struct FocusField: View {
     /// 2.17：边输边记（以前收键盘 / 关面板时才记，关面板那一下在 onDisappear 里读 @FocusState，
     /// 面板已经拆掉了，系统直接把 App 停掉——看起来像「退回桌面」）
     private func commit(_ t: String) {
-        let v = Double(t.replacingOccurrences(of: ",", with: ".")) ?? 0
-        guard t != num else { return }
+        guard t != num, let v = TimerFace.typed(t, weight: weight) else { return }
         m.send(.setValue(weight: weight, v: v))
     }
     var body: some View {

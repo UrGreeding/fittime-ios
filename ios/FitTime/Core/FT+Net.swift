@@ -1,6 +1,6 @@
 import Foundation
 
-struct APIError: LocalizedError { let status: Int; let message: String; var errorDescription: String? { message } }
+struct APIError: LocalizedError { let status: Int; let message: String; var retry = false; var errorDescription: String? { message } } // retry：服务器说暂时出错，下次再发
 
 /// 和服务器交互：同步三类数据、账号、动作库（照 web/app.js sync / acctApi / loadMe / switchAccount / loadExLib）
 extension FT {
@@ -35,7 +35,7 @@ extension FT {
         let st = (resp as? HTTPURLResponse)?.statusCode ?? 0, j = JSON.parse(data) ?? [:]
         if !(200..<300).contains(st) {
             let msg = j.s("error").nilIfEmpty ?? (st == 401 ? "没有登录或密钥不对" : st == 404 ? "服务器版本太旧，先升级服务器" : "HTTP \(st)")
-            throw APIError(status: st, message: msg)
+            throw APIError(status: st, message: msg, retry: j.b("retry"))
         }
         return j
     }
@@ -57,14 +57,16 @@ extension FT {
     /// 同步一次：返回（上传几条、更新几条）。失败抛错
     func syncOnce() async throws -> (up: Int, pulled: Int) {
         guard !serverBase().isEmpty else { throw APIError(status: 0, message: "没有服务器") }
+        let base = serverBase()
         var next = syncState, up = 0, pulled = 0, anyTpl = false, anyCyc = false
         for c in Self.colls {
             let started = now()
             let changed = list(c.name).filter { $0.d("updatedAt") > syncState.d(c.push) }
-            if !changed.isEmpty {
-                do { _ = try await api("POST", "/api/\(c.name)/sync", [c.name: .arr(changed)]) }
+            // 2.51 分批传（每批 200 条）：全部重新同步时几千条一次传超过服务器 5MB 的上限，一直同步不上（同网页）
+            for part in stride(from: 0, to: changed.count, by: 200).map({ Array(changed[$0..<min($0 + 200, changed.count)]) }) {
+                do { _ = try await api("POST", "/api/\(c.name)/sync", [c.name: .arr(part)]) }
                 catch let e as APIError { throw e.status == 401 ? APIError(status: 401, message: "密钥错误") : e }
-                up += changed.count
+                up += part.count
             }
             let r = try await api("GET", "/api/\(c.name)?since=\(Fmt.n(syncState.d(c.pull)))")
             var cur = list(c.name), n = 0
@@ -78,9 +80,11 @@ extension FT {
             next[c.push] = .num(started); next[c.pull] = r["now"]
             if c.name == "workouts" { pulled += n } else if n > 0 { pulled += n; if c.name == "cycles" || c.name == "prefs" { anyCyc = true } else { anyTpl = true } }
         }
+        // 2.51 同步途中换了服务器：旧服务器的进度不写回去（换服务器时已清空，写回去新服务器就从旧时间点拉、拉漏），再同步一次
+        if serverBase() != base { net.syncAgain = true; return (up, pulled) }
         next["lastOk"] = .num(now()); syncState = next; kv.set(Key.sync, syncState)
         if anyTpl { dropImportedRcjTpls(); registerTplStatics() }
-        if anyCyc { applyCycles(); applyPrefs() }
+        if anyCyc { applyCycles(); applyPrefs(); fixScheme() }
         seedGoal()
         if pulled > 0 { applyCustomTypes() }
         changed(sync: false)
@@ -133,7 +137,7 @@ extension FT {
             return me
         } catch let e as APIError where e.status == 401 || e.status == 404 { throw e }
     }
-    func wipeUserData() { for k in Key.user { kv.remove(k) } }
+    func wipeUserData() { for k in Key.user { kv.remove(k) }; onWipe?() }
     /// 换账号（登录、邀请建账号、换访问密钥）。返回给用户看的提示；换不了抛错
     func switchAccount(url: String, key: String, user u: JSON?, msg: String = "", confirm: (Int) async -> Bool) async throws -> String {
         var user = u

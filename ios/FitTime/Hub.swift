@@ -49,6 +49,7 @@ final class Hub: NSObject {
         guard !started else { return }
         started = true
         ft.onToast = { [weak self] s in self?.toast(s) }
+        ft.onWipe = { HealthSync.shared.forget() }
         ft.onRcjClash = { [weak self] in Task { @MainActor in await self?.askSame() } }
         ft.onPlanDone = { [weak self] in self?.planDone = true }
         ft.onMyTurn = { [weak self] prev in self?.myTurn(prev) }
@@ -197,7 +198,7 @@ final class Hub: NSObject {
         case .direct:
             askDirect()
         case .bump(let weight, let up):
-            if let a = app.session?.bump(weight: weight, up: up, ws: root?.model.info.ws ?? 2.5), app.tap(a) { UISelectionFeedbackGenerator().selectionChanged() }
+            if let a = app.session?.bump(weight: weight, up: up, ws: app.session?.head?.ex.nilIfEmpty.map { ft.increment($0) } ?? root?.model.info.ws ?? 2.5), app.tap(a) { UISelectionFeedbackGenerator().selectionChanged() }
         case .type:
             askWeight()
         case .setValue(let weight, let v):
@@ -483,6 +484,8 @@ final class Hub: NSObject {
             guard self.pendingAction == act else { return }
             if self.app.session != nil || self.actionTries >= 20 {
                 self.pendingAction = nil
+                // 2.51 和锁屏按钮（press）一样：「做完，记一组」只在做组时算，旧画面上休息时点的不多记一组
+                if act == "lap", !AppState.lapOK(self.app.session) { return }
                 if await self.app.run(act) { self.flushPending() }
                 return
             }

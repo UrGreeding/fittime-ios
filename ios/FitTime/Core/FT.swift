@@ -78,6 +78,7 @@ final class FT: ObservableObject {
     /// 日常记连接状态（服务器说的）
     var rcjState: JSON? = nil
     var rcjFlushing = false
+    var rcjAgain = Set<String>() // 2.51 发的途中又排进日常记队列的
     var exLib: JSON? = nil { didSet { ver += 1 } }
     var selectedType = "strength"
     var devId = ""
@@ -102,6 +103,8 @@ final class FT: ObservableObject {
     var viewingName: String? = nil
     /// 训练里刚冒出来的提示（新纪录、换下一个动作……），界面拿去显示
     var onToast: ((String) -> Void)?
+    /// 2.51 清掉这个人的数据时（退出登录、换账号）：App 里别的地方跟着忘掉（写进健康的记录）
+    var onWipe: (() -> Void)?
     /// 今天的计划最后一组记完了：问要不要结束
     var onPlanDone: (() -> Void)?
     /// 同步状态（顶上那个点）：kind = "" / busy / ok / err，text = 本地 / 同步中 / 已同步 / 离线 / 未登录
@@ -178,7 +181,7 @@ final class FT: ObservableObject {
         if !enabledTypes().contains(where: { $0.id == selectedType }) { selectedType = "strength" }
         curEx = active?.s("curEx") ?? ""
         registerTplStatics()
-        applyCycles(); applyPrefs(); migrateCycles() // 1.36.0（照网页：applyPrefs → applyCycles → migrateCycles → applyRcjPlan）
+        applyCycles(); applyPrefs(); migrateCycles(); fixScheme() // 1.36.0（照网页：applyPrefs → applyCycles → migrateCycles → applyRcjPlan）
         applyRcjPlan()
         restorePick()
         rev += 1
@@ -278,6 +281,14 @@ final class FT: ObservableObject {
         return "0×\(r)"
     }
     func volume(_ sets: [JSON]) -> Double {
-        sets.reduce(0) { a, st in a + (st.d("w") != 0 ? st.d("w") : st.d("bw")) * st.d("r") * (isLR(st.s("ex")) ? 2 : 1) }
+        // 2.51 自重动作加了负重（w 是加的那几公斤）：按体重 + 负重算（照网页 1.38.1）
+        // 1.38.1 重量栏填的就是体重的算自重（loadW）；计时动作（次数是秒）不算容量
+        sets.reduce(0) { a, st in
+            let w = st.d("w"), ex = st.s("ex")
+            if isTimed(ex) { return a }
+            let L = isBW(ex) ? loadW(st) : 0
+            let load = L != 0 ? (st.d("bw") != 0 ? st.d("bw") : bodyWeight()) + L : w != 0 ? w : st.d("bw")
+            return a + load * st.d("r") * (isLR(ex) ? 2 : 1)
+        }
     }
 }

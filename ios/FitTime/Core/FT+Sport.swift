@@ -109,7 +109,7 @@ extension FT {
         for w in all {
             guard let to = recTo(w) else { continue }
             let l = Self.recTimes(type, w.a("sets"))
-            let trips = l.isEmpty ? [(at: w.d("startedAt"), sec: w.d("durationSec"))] : l.map { (at: w.d("startedAt") + ($0.d("t") - $0.d("d")) * 1000, sec: $0.d("d")) }
+            let trips = l.isEmpty ? [(at: w.d("startedAt"), sec: w.d("durationSec"))] : l.map { (at: recEndMs(w, $0, start: w.d("startedAt")) - $0.d("d") * 1000, sec: $0.d("d")) }
             if let i = by.firstIndex(where: { $0.to.s("name") == to.s("name") }) { by[i].trips += trips } else { by.append((to: to, trips: trips)) }
         }
         // 设置里改成不写：今天的拿掉，以前写过的不动

@@ -192,6 +192,18 @@ final class MergeTests: XCTestCase {
         XCTAssertEqual(ft.rcjQueue, ["m3"]); XCTAssertEqual(ft.kv.get(Key.rcjQueue)?.arr?.count, 1)
     }
 
+    /// 2.51 日常记暂时出错（服务器标了 retry）：留着下次再发；数据不对的：拿掉
+    func testQueueRetry() async throws {
+        var n = 0
+        let ft = try server { _ in n += 1; return ["_status": 502, "error": "ENOSPC", "retry": true] }
+        ft.queueRcjLog("m1")
+        try await until("暂时出错") { n == 1 && !ft.rcjFlushing }
+        XCTAssertEqual(ft.rcjQueue, ["m1"], "留着")
+        FakeServer.handler = { _ in n += 1; return ["_status": 502, "error": "bad request"] }
+        _ = await ft.flushRcjQueue()
+        XCTAssertEqual(n, 2); XCTAssertTrue(ft.rcjQueue.isEmpty, "数据不对：拿掉")
+    }
+
     /// 2.36 跑步也写；这次换一档 / 这次不写只改这一条；设置里换了，今天的跟着改；添加运动一次配好
     func testSportQueue() async throws {
         var got: [JSON] = []
@@ -250,7 +262,7 @@ final class FakeServer: URLProtocol {
             guard let f = Self.handler, let r = f(JSON.parse(body) ?? [:]) else { client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet)); return }
             j = r
         }
-        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: log ? 200 : 404, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: log ? (j.d("_status") > 0 ? Int(j.d("_status")) : 200) : 404, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: j.data); client?.urlProtocolDidFinishLoading(self)
     }
 }

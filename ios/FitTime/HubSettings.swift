@@ -20,7 +20,7 @@ extension Hub {
     private var s: JSON { ft.settings }
     private func setS(_ k: String, _ v: JSON) {
         ft.settings[k] = v; ft.saveSettings()
-        if ["sound", "volume", "soundRepeat", "soundOn"].contains(k) { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { AppState.prepareSounds() } }
+        if ["sound", "volume", "soundRepeat", "soundOn"].contains(k) { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { AppState.prepareSounds(); self.app.resetAlerts() } } // 2.51 已经排好的提醒也换成新的声音 / 关掉声音
     }
 
     // MARK: 一级
@@ -173,6 +173,7 @@ extension Hub {
     func openTypeDialog(_ id: String?, name0: String = "") {
         let t = id.flatMap { i in s.a("customTypes").first { $0.s("id") == i } }
         var name = t?.s("name") ?? name0, ico = t?.s("ico").nilIfEmpty ?? Self.TYPE_ICONS[0], mode = t == nil || t!["sets"].bool != false ? "sets" : "cont"
+        let first = (name, ico, mode) // 2.51 打开时的样子：改了往下拉先问
         let did = "typeDialog"
         open(did) { [self] in
             var ns: [MNode] = [NUI.row("名字", "", ui.txt("td.name", name, ph: "比如：跳绳", maxLen: 12, input: { name = $0 }) { name = $0 })]
@@ -198,7 +199,7 @@ extension Hub {
                     }
                 }))
             }
-            ns.append(NUI.line([ui.btn("td.cancel", "取消") { [self] in close(did) }, ui.btn("td.save", "保存", st: "p") { [self] in
+            let saveNow: () -> Void = { [self] in
                 let nm = FT.cleanName(name, 12)
                 if nm.isEmpty { toast("先填个名字"); return }
                 if ft.types.contains(where: { $0.name == nm && $0.id != (t?.s("id") ?? "") }) { toast("已经有「\(nm)」了"); return }
@@ -213,8 +214,9 @@ extension Hub {
                 ft.settings["customTypes"] = .arr(list); ft.saveSettings(); ft.applyCustomTypes(); close(did)
                 let to = ft.rcjWriting() ? ft.guessCardio(nm) : nil
                 toast(t != nil ? "已保存「\(nm)」" : to != nil ? "已添加「\(nm)」，练完写进日常记的「\(to!.s("name"))」" : "已添加「\(nm)」，在计时页就能选")
-            }]))
-            return dialog(did, t != nil ? "编辑运动" : "添加运动", ns)
+            }
+            return dialog(did, t != nil ? "编辑运动" : "添加运动", ns, left: ui.btn("td.cancel", "取消") { [self] in tryClose(did) }, right: ui.btn("td.save", "保存", st: "p") { saveNow() },
+                          dirty: { first != (name, ico, mode) }, save: saveNow)
         }
     }
 
@@ -291,6 +293,7 @@ extension Hub {
 
     func openServerDialog() {
         var url = s.s("serverUrl"), key = "", clear = false
+        let url0 = url
         let did = "syncForm"
         open(did) { [self] in
             let hasKey = !s.s("apiKey").isEmpty
@@ -300,7 +303,7 @@ extension Hub {
                         ui.txt("y.key", key, ph: hasKey ? "已设置，不改就留空" : "", sec: true, kb: "password", input: { key = $0 }) { key = $0 }),
             ]
             if hasKey { ns.append(NUI.row("清除已保存的访问密钥", "", ui.tog("y.clear", clear) { clear = $0 })) }
-            ns.append(NUI.line([ui.btn("y.cancel", "取消") { [self] in close(did) }, ui.btn("y.save", "保存", st: "p") { [self] in
+            let saveNow: () -> Void = { [self] in
                 let u = url.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "/+$", with: "", options: .regularExpression)
                 let k = key.trimmingCharacters(in: .whitespaces)
                 let newKey = !k.isEmpty ? k : clear ? "" : s.s("apiKey")
@@ -311,8 +314,9 @@ extension Hub {
                     close(did); toast("设置已保存")
                     await afterLogin()
                 }
-            }]))
-            return dialog(did, "服务器", ns)
+            }
+            return dialog(did, "服务器", ns, left: ui.btn("y.cancel", "取消") { [self] in tryClose(did) }, right: ui.btn("y.save", "保存", st: "p") { saveNow() },
+                          dirty: { url != url0 || !key.isEmpty || clear }, save: saveNow)
         }
     }
 
@@ -327,7 +331,7 @@ extension Hub {
             ns.append(NUI.row(inv ? "设一个密码（至少 4 位）" : "密码", "", ui.txt("g.pw", pw, sec: true, kb: "password", maxLen: 64, input: { pw = $0 }) { pw = $0 }))
             ns.append(NUI.p(inv ? "建好就登录了，你的记录、计划只有你自己能看到。这台设备上原来那个人的记录会先同步上去，再从这台设备清掉"
                             : "用管理员给你的名字和密码登录。换账号时，这台设备上原来那个人的记录会先同步上去，再从这台设备清掉", "m"))
-            ns.append(NUI.line([ui.btn("g.cancel", "取消") { [self] in close(did) }, ui.btn("g.go", inv ? "建账号并登录" : "登录", st: "p") { [self] in
+            let go: () -> Void = { [self] in
                 let n = name.trimmingCharacters(in: .whitespaces), cc = c.trimmingCharacters(in: .whitespaces)
                 if inv && cc.isEmpty { toast("请填写邀请码"); return }
                 if n.isEmpty || pw.isEmpty { toast("请填写名字和密码"); return }
@@ -340,9 +344,10 @@ extension Hub {
                         if await doSwitch(url: s.s("serverUrl"), key: r.s("token"), user: r["user"], msg: inv ? "账号建好了，欢迎「\(r["user"].s("name"))」" : "已登录：\(r["user"].s("name"))") { close(did) }
                     } catch { toast((error as? APIError)?.message ?? "连不上服务器") }
                 }
-            }]))
+            }
             ns.append(NUI.btnRow(ui.btn("g.mode", inv ? "已经有账号？用名字和密码登录" : "有邀请码？自己建账号") { inv.toggle() }))
-            return dialog(did, inv ? "用邀请码建账号" : "登录", ns)
+            return dialog(did, inv ? "用邀请码建账号" : "登录", ns, left: ui.btn("g.cancel", "取消") { [self] in tryClose(did) }, right: ui.btn("g.go", inv ? "建账号" : "登录", st: "p") { go() },
+                          dirty: { !name.isEmpty || !pw.isEmpty || c != code }, save: go)
         }
     }
 
@@ -526,6 +531,7 @@ extension Hub {
                         await loadRcjProfiles()
                         toast(await ft.loadRcjPlan())
                         refresh()
+                        _ = await ft.flushRcjQueue() // 2.51 没连上时排着的训练这时写进去
                     } catch { toast("连接失败：\((error as? APIError)?.message ?? "连不上服务器")") }
                 }
             }]))
@@ -700,8 +706,12 @@ extension Hub {
         var n = 0, nt = 0
         let t = ft.now()
         for w in d.a("workouts") {
-            guard !w.s("id").isEmpty, w.n("startedAt") != nil, w.n("durationSec") != nil, !ft.workouts.contains(where: { $0.s("id") == w.s("id") }) else { continue }
-            var x = w; x["updatedAt"] = .num(t); ft.workouts.append(x); n += 1
+            guard !w.s("id").isEmpty, w.n("startedAt") != nil, w.n("durationSec") != nil, w.s("type").range(of: "^[A-Za-z0-9_-]{1,40}$", options: .regularExpression) != nil else { continue }
+            var x = w; x["updatedAt"] = .num(t)
+            if let i = ft.workouts.firstIndex(where: { $0.s("id") == w.s("id") }) {
+                guard ft.workouts[i].b("deleted"), !w.b("deleted") else { continue } // 2.51 误删了用备份找回（以前跳过）
+                x["deleted"] = nil; ft.workouts[i] = x; n += 1
+            } else { ft.workouts.append(x); n += 1 }
         }
         for tp in d.a("templates") {
             guard !tp.s("id").isEmpty, !tp.s("name").isEmpty, tp["items"].arr != nil, !ft.templates.contains(where: { $0.s("id") == tp.s("id") }) else { continue }

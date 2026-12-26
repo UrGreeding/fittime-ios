@@ -121,7 +121,7 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
         guard isViewLoaded else { return }
         host.view.isHidden = !showsNative
         pagesHost.view.isHidden = !pagesNative
-        toastTop.isActive = tabIndex == 0; toastBottom.isActive = tabIndex != 0
+        if toastBar.superview === view { toastTop.isActive = tabIndex == 0; toastBottom.isActive = tabIndex != 0 }
         if nav.tab != tabIndex { nav.tab = tabIndex }
         syncDialogs()
     }
@@ -302,12 +302,34 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
         guard covering, !s.isEmpty else { return }
         toastAct = nil
         toastBar.set(s, act: act)
-        view.bringSubviewToFront(toastBar)
+        seatToast()
         UIView.animate(withDuration: 0.2) { self.toastBar.alpha = 1 }
         toastHide?.cancel()
         let w = DispatchWorkItem { [weak self] in UIView.animate(withDuration: 0.3) { self?.toastBar.alpha = 0 } }
         toastHide = w
         DispatchQueue.main.asyncAfter(deadline: .now() + keep, execute: w)
+    }
+
+    /// 2.51 提示条挂在最上面那层：弹窗开着时挂到弹窗上（贴弹窗顶），以前挂在主界面上被弹窗整个盖住，弹窗里的提示、撤销都看不到
+    private func seatToast() {
+        var top: UIViewController = self
+        while let p = top.presentedViewController, !p.isBeingDismissed, !(p is UIAlertController) { top = p }
+        let host: UIView = top === self ? view : top.view
+        if toastBar.superview !== host {
+            toastBar.removeFromSuperview(); host.addSubview(toastBar)
+            NSLayoutConstraint.activate([
+                toastBar.centerXAnchor.constraint(equalTo: host.centerXAnchor),
+                toastBar.widthAnchor.constraint(lessThanOrEqualTo: host.widthAnchor, constant: -48),
+            ])
+            if host === view {
+                toastTop = toastBar.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8)
+                toastBottom = toastBar.bottomAnchor.constraint(equalTo: bar.topAnchor, constant: -16)
+                toastTop.isActive = tabIndex == 0; toastBottom.isActive = tabIndex != 0
+            } else {
+                toastBar.topAnchor.constraint(equalTo: host.safeAreaLayoutGuide.topAnchor, constant: 8).isActive = true
+            }
+        }
+        host.bringSubviewToFront(toastBar)
     }
 
     /// 在最上面弹一个（提示框等）

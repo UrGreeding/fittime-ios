@@ -188,6 +188,7 @@ extension AppIntent {
             }
         }
         guard app.session?.can("start") == true else { return "现在开始不了，打开 FitTime 看看。" }
+        guard app.startFresh else { return "打开 FitTime 更新一下今天的计划，再开始。" } // 2.51 过了半夜还是昨天的计划
         let name = app.dayTitle.isEmpty ? (app.session?.name ?? "训练") : app.dayTitle
         let n = app.widget.items.count
         try await requestConfirmation(result: .result(dialog: "\("开始\(name)？" + (n > 0 ? "共 \(n) 个动作。" : ""))"),
@@ -285,7 +286,8 @@ struct SiriAdjustIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         Hub.shared.start() // 在后台被叫起来的还没启动：要先有「每次加减多少」
-        let ws = AppState.shared.hub?.root?.model.info.ws ?? 2.5, w = what
+        // 2.51 按现在这组的动作算一档（以前取界面上的：在后台被叫起来时没有界面，一律 2.5；用 Siri 换了动作后也是旧的）
+        let ex = AppState.shared.session?.head?.ex ?? "", ws = ex.isEmpty ? 2.5 : FT.shared.increment(ex), w = what
         let t = await SiriRun.act({ $0.bump(weight: w == .heavier || w == .lighter, up: w == .heavier || w == .more, ws: ws) }, no: "现在改不了。") { SiriText.now($0) }
         return .result(dialog: "\(SiriRun.say(t))")
     }
@@ -316,6 +318,8 @@ struct SiriFinishIntent: AppIntent {
         if app.session?.ro == true { return .result(dialog: "这台手机在看别的设备上的训练，请在那台上结束。") }
         guard let hub = app.hub, hub.root != nil else { return .result(dialog: "FitTime 还没准备好，请在 App 里点结束。") }
         if hub.stack.isEmpty { hub.go("timer", sec: ""); hub.timer(.finish) }
+        // 2.51 开着别的窗口（计划、改一组、设置）时结束面板出不来：照实说，不说「点保存」
+        else if !hub.stack.contains(where: { $0.id == "editDialog" }) { return .result(dialog: "App 里开着别的窗口，关掉后点结束。") }
         return .result(dialog: "看一下，没问题就点保存。")
     }
 }

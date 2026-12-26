@@ -220,6 +220,76 @@ final class NativeTests: XCTestCase {
         XCTAssertTrue(p.write.isEmpty && p.delete.isEmpty)
     }
 
+    /// 2.51 锁屏上已经开始练了，打开 App 补记时今天变成了休息日：照样补上，不丢整次训练；App 里自己点开始还是拦着
+    @MainActor func testReplayOnRestDay() {
+        let kv = KV(dir: FileManager.default.temporaryDirectory.appendingPathComponent("ft-rest-" + UUID().uuidString))
+        let ft = FT(kv: kv); ft.selectedType = "strength"
+        // 日常记的计划要有练的天（全是休息日的计划不算一套方案，会换回内置的）；今天轮到第 0 天：休息
+        ft.rcjPlan = ["program": ["days": [["id": "r", "rest": true], ["id": "a", "name": "A", "items": [["ex": "杠铃卧推", "sets": 3, "reps": 8]]]]],
+                      "today": ["idx": 0, "date": .str(Fmt.dayKey(ft.now()))]]
+        ft.settings["splitScheme"] = "rcj"; ft.applyRcjPlan()
+        XCTAssertEqual(ft.currentScheme(), "rcj")
+        XCTAssertTrue(ft.restMode())
+        XCTAssertFalse(ft.runAct("start"), "App 里点开始：休息日拦着")
+        let t = ft.now() - 600_000
+        let n = ft.replay([PendingAct(act: "start", at: t, id: t), PendingAct(act: "lap", at: t + 120_000, id: t, ex: "杠铃卧推", w: 60, r: 8)])
+        XCTAssertEqual(n, 2, "开始和这一组都补上")
+        XCTAssertEqual(ft.active?.a("laps").count, 1)
+    }
+
+    /// 2.51 App 被关掉时从锁屏 / 小组件开始的爬楼梯：打开 App 时选择已经重置成力量，补记照样开始爬楼梯
+    @MainActor func testReplayStartKeepsType() {
+        let kv = KV(dir: FileManager.default.temporaryDirectory.appendingPathComponent("ft-st-" + UUID().uuidString))
+        let ft = FT(kv: kv)
+        guard let other = ft.typeById.keys.sorted().first(where: { $0 != "strength" }) else { return XCTFail("没有别的运动") }
+        var s = OfflineSession.from(["type": other, "name": "x", "strength": false, "queue": [] as [Any]])!
+        let p = s.apply(.start)!
+        XCTAssertEqual(p.type, other, "开始的补记带上运动")
+        ft.selectedType = "strength" // 打开 App：选择重置成力量
+        XCTAssertEqual(ft.replay([p]), 1)
+        XCTAssertEqual(ft.active?.s("type"), other, "补记开始的还是那个运动")
+    }
+
+    /// 2.51 正在用的周期删了：换成还在的；记录里的容量写全（同网页）
+    @MainActor func testFixSchemeAndVol() {
+        let kv = KV(dir: FileManager.default.temporaryDirectory.appendingPathComponent("ft-fs-" + UUID().uuidString))
+        kv.set(Key.settings, ["splitScheme": "c_gone"])
+        let ft = FT(kv: kv)
+        XCTAssertEqual(ft.scheme, ft.visCycles.first?.s("id") ?? "ppl", "删掉的周期：换成第一个周期（同网页）")
+        XCTAssertNotNil(Strength.Split.find(ft.splits, ft.scheme))
+        XCTAssertEqual(Fmt.volAll(12345), "12,345")
+        XCTAssertEqual(Fmt.volAll(980.5), "980.5")
+    }
+
+    /// 2.51 记录改成不是力量的：力量组不留；容量：计时动作不算
+    @MainActor func testKeepSetsAndVolume() {
+        let kv = KV(dir: FileManager.default.temporaryDirectory.appendingPathComponent("ft-ks-" + UUID().uuidString))
+        let ft = FT(kv: kv)
+        let l: [JSON] = [["ex": "深蹲", "w": 60, "r": 8], ["t": 300, "d": 120], 600]
+        XCTAssertEqual(FT.keepSets("run", l).count, 2); XCTAssertEqual(FT.keepSets("strength", l).count, 3)
+        if let timed = ft.exMuscleMap().keys.sorted().first(where: { ft.isTimed($0) }) {
+            XCTAssertEqual(ft.volume([["ex": .str(timed), "w": 10, "r": 60]]), 0, "计时动作不算容量")
+        }
+    }
+
+    /// 2.51 退出登录：不再跟踪写过的（不删健康里的）；之后来的记录（空的不算）都算以前的，不自动写
+    @MainActor func testHealthForget() {
+        let h = HealthSync.shared, d = UserDefaults.standard
+        let keep = (d.object(forKey: "hk.done"), d.object(forKey: "hk.old"))
+        defer { d.set(keep.0, forKey: "hk.done"); d.set(keep.1, forKey: "hk.old") }
+        let rec: (String) -> [String: Any] = { ["id": $0, "ty": "run", "at": 1_700_000_000_000.0, "sec": 600] }
+        h.forget()
+        XCTAssertTrue(h.done.isEmpty, "写过的不再跟踪")
+        h.pages([] as [Any])
+        XCTAssertTrue(h.old.isEmpty)
+        h.pages([rec("a"), rec("b")])
+        XCTAssertEqual(h.old, ["a", "b"], "下一个人的记录来了：都算以前的")
+        let l = HKItem.list([rec("a"), rec("b"), rec("c")])!
+        XCTAssertEqual(HKPlan.diff(l, done: h.done, old: h.old, backfill: false).write.map { $0.id }, ["c"], "只写之后练的")
+        h.pages([rec("a"), rec("b"), rec("c")])
+        XCTAssertEqual(h.old, ["a", "b"], "算过一次就不再改")
+    }
+
     /// 2.37 写进「健康」：自己加的运动按名字对上苹果的种类、动作写进细则；以前写过的只重写不一样的
     func testHealthKinds() throws {
         let want: [(String, HKWorkoutActivityType?)] = [("打羽毛球", .badminton), ("篮球", .basketball), ("乒乓球", .tableTennis), ("跳 绳", .jumpRope), ("爬楼机", .stairClimbing), ("爬楼梯", .stairs), ("椭圆机", .elliptical), ("划船机", .rowing),
@@ -649,6 +719,16 @@ final class NativeTests: XCTestCase {
         XCTAssertEqual(AlertPlan.make(try resting(",\"ro\":true"), remind: true, now: at(101)), [], "只在看别的设备")
         XCTAssertEqual(AlertPlan.make(try resting(",\"rm\":true"), remind: true, now: at(101)).map { $0.key }, [.done], "一起练：要等别人，不催")
         XCTAssertEqual(AlertPlan.make(nil, remind: true), [])
+    }
+
+    /// 2.51 休息时按到小组件旧画面上的「做完，记一组」不记；做组时、连续记的照常
+    func testLapOnlyInSet() throws {
+        var s = try resting()
+        XCTAssertFalse(AppState.lapOK(s), "休息中：不记")
+        XCTAssertNotNil(s.apply(.setstart, now: at(230))); XCTAssertTrue(AppState.lapOK(s), "做组中：记")
+        var c = try resting(",\"cont\":true"); c.setAt = nil
+        XCTAssertTrue(AppState.lapOK(c), "连续记的（跑步记一圈）：照常")
+        XCTAssertFalse(AppState.lapOK(nil))
     }
 
     func testAlertLastSet() {
