@@ -117,3 +117,27 @@ jobs:
             [ "$(line "$t")" = "$mine" ] || continue
             echo "删除旧版本 $t"; gh release delete "$t" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag
           done || true
+
+      # 出包完推到手机（Bark）：成功、失败各一条，点开是发布页 / 这次运行。地址放在仓库的 Secret「BARK_URL」里，没设就不推
+      - name: 推到手机
+        if: always()
+        env:
+          BARK_URL: ${{ secrets.BARK_URL }}
+          STATUS: ${{ job.status }}
+          VER: ${{ steps.ver.outputs.version }}
+          REUSED: ${{ steps.reuse.outputs.hit }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [ -n "$BARK_URL" ] || { echo "没设 BARK_URL，不推"; exit 0; }
+          if [ "$STATUS" = success ]; then
+            title="FitTime iPhone${VER:+ $VER} 出包成功"
+            if [ "${GITHUB_REF_TYPE}" = tag ]; then body="已发布到 Releases"; url="${{ github.server_url }}/${{ github.repository }}/releases/tag/${GITHUB_REF_NAME}"
+            else body="手动运行：安装包在这次运行的附件里"; url="$RUN_URL"; fi
+            [ "$REUSED" = true ] && body="$body（用的是试改测试时编好的包）"
+          elif [ "$STATUS" = cancelled ]; then
+            title="FitTime iPhone${VER:+ $VER} 出包取消了"; body=""; url="$RUN_URL"
+          else
+            title="FitTime iPhone${VER:+ $VER} 出包失败"; body="点开看这次运行哪一步出错"; url="$RUN_URL"
+          fi
+          jq -n --arg t "$title" --arg b "$body" --arg u "$url" '{title: $t, body: $b, url: $u, group: "FitTime"}' |
+            curl -sS -m 20 -H 'Content-Type: application/json; charset=utf-8' -d @- "${BARK_URL%/}" || echo "推送没成功（不影响出包结果）"

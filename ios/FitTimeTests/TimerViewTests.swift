@@ -7,7 +7,7 @@ import SwiftUI
 /// 状态都从 parity.json 里网页走过的训练来（原生照样走一遍），所以截的就是真实训练里会出现的样子
 @MainActor
 final class TimerViewTests: XCTestCase {
-    private struct Shot { var name: String; var s: OfflineSession?; var now: Date; var info: TimerInfo; var light = false }
+    private struct Shot { var name: String; var s: OfflineSession?; var now: Date; var info: TimerInfo; var light = false; var plan: [PlanItem]? = nil }
 
     /// 原生照 parity.json 走一遍，返回每一步（秒 → 那一步之后的状态）
     private func walk(_ i: Int) throws -> (OfflineSession, [Int: OfflineSession]) {
@@ -60,8 +60,17 @@ final class TimerViewTests: XCTestCase {
             Shot(name: "09-连续-跑步", s: run[240], now: at(410), info: TimerInfo(title: "跑步", ico: "🏃")),
             Shot(name: "10-分组-爬楼休息", s: stairs[90], now: at(130), info: TimerInfo(title: "爬楼梯", ico: "🪜")),
             Shot(name: "11-浅色-组间休息", s: st[60], now: at(100), info: TimerInfo(title: "推（胸、肩）", ico: "🏋️", est: 1800, ws: 2.5), light: true),
+            // 放最后：testFaces 按下标取前面的（2.49 放中间时下标全错了）
+            // 2.49 真机上的样子：今天的计划列出来（8 个动作全列出来，同用户截图）、运动、换 / 跳过：最下面的「开始训练」不能被底栏挡住
+            Shot(name: "01b-开始前-今天的计划", s: s0, now: at(0), info: Self.todayInfo, plan: Self.todayPlan),
+            Shot(name: "01c-开始前-今天的计划-浅色", s: s0, now: at(0), info: Self.todayInfo, light: true, plan: Self.todayPlan),
         ]
     }
+
+    static let todayInfo: TimerInfo = {
+        var i = startInfo; i.all = true; i.pm = "推拉腿 · 第 1 / 3 天"; i.sk = true; i.dh = ["胸 · 肩 · 三头"]; i.sy = "ok"; i.syt = "已同步"; return i
+    }()
+    static let todayPlan = [("引体向上", 5), ("正握俯身哑铃划船", 5), ("反握俯身哑铃划船", 5), ("锤式弯举", 5), ("哑铃单臂划船", 5), ("哑铃推举", 4), ("侧平举", 4), ("杠铃卧推", 4)].map { PlanItem(ex: $0.0, sets: $0.1, done: 0) }
 
     // App 2.7：开始前训练日下面那行（今天已练一部分）+ 顶上「已同步」
     static let startInfo27: TimerInfo = {
@@ -147,7 +156,7 @@ final class TimerViewTests: XCTestCase {
             w.rootViewController = root
             w.makeKeyAndVisible()
             root.model.fixedNow = shot.now
-            root.update(session: shot.s, info: shot.info, plan: plan(shot.s))
+            root.update(session: shot.s, info: shot.info, plan: shot.plan ?? plan(shot.s))
             if shot.name.contains("-做一组") { root.model.undoUntil = .distantFuture } // 2.28「已开始 · 撤销」那条
             root.view.layoutIfNeeded()
             RunLoop.main.run(until: Date().addingTimeInterval(0.6))
