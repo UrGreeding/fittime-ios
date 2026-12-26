@@ -254,6 +254,8 @@ struct TimerView: View {
                             mid(f).background(GeometryReader { p in Color.clear.preference(key: MidHeight.self, value: p.size.height) })
                         }
                         .frame(height: s.mid).scrollDisabled(!s.scroll)
+                        // 2.50 要滑时这块按卡片的圆角切：以前下边缘被直接切平，像没画完
+                        .clipShape(RoundedRectangle(cornerRadius: s.scroll ? 14 : 0, style: .continuous))
                     }
                 }
                 .frame(minHeight: TimerRect.small + 20)
