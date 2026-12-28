@@ -151,6 +151,25 @@ struct Footer: View {
     }
 }
 
+/// 2.54：灵动岛缩起时左边 / 只剩一个小圆时：休息中图标外面一圈倒数，跟着时间一点点变短（系统自己走，不用 App 刷新）
+struct RestRing: View {
+    let s: FitTimeAttributes.ContentState
+    let stale: Bool
+    let tint: Color
+    var body: some View {
+        if s.phase == "rest", let a = s.restAt, let e = s.restEnd, e > a, !s.done(stale) {
+            ProgressView(timerInterval: a...e, countsDown: true) { EmptyView() } currentValueLabel: {
+                Image(systemName: s.icon(stale)).font(.system(size: 9, weight: .bold)).foregroundColor(tint)
+            }
+            .progressViewStyle(.circular)
+            .tint(tint)
+            .frame(width: 22, height: 22)
+        } else {
+            Image(systemName: s.icon(stale)).foregroundColor(s.done(stale) ? .green : tint)
+        }
+    }
+}
+
 struct RestBar: View {
     let s: FitTimeAttributes.ContentState
     let stale: Bool

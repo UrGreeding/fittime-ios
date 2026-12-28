@@ -142,7 +142,7 @@ enum SiriRun {
         switch k {
         case .done: UINotificationFeedbackGenerator().notificationOccurred(.success)
         case .fail: UINotificationFeedbackGenerator().notificationOccurred(.error)
-        case .info: UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        case .info: break // 2.54：只是回答信息，不震
         }
         return t
     }

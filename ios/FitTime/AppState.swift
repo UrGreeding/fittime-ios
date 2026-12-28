@@ -169,7 +169,7 @@ final class AppState {
         if case .lap = a { widget.countLap(p.ex) }
         let live = s.live()
         widget.live = live; widget.startOK = false
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        Haptic.play(a) // 2.54：和计时页一样，只有开始 / 记一组震
         save() // 小组件、锁屏一起马上刷新，按钮立刻有反应
         await LiveActivity.set(live) // 先更新锁屏、灵动岛，再排提醒（2.24：提醒要准备提示音，别让锁屏等它）
         syncAlerts()

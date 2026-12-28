@@ -453,7 +453,7 @@ struct TimerView: View {
                 HStack(spacing: 10) {
                     Text(f.hint).font(.footnote).foregroundColor(.secondary).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                     if m.info.lg {
-                        SwiftUI.Button { Haptic.tap(); m.endEditing(); sheet = .log } label: {
+                        SwiftUI.Button { m.endEditing(); sheet = .log } label: {
                             Text("以前练的").font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 34).fixedSize()
                                 .background(Color.accentColor.opacity(0.15), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         }
@@ -897,14 +897,14 @@ struct RestPick: View {
     @AppStorage("ft.restAdd") private var def = 30
     var body: some View {
         HStack(spacing: 0) {
-            Button { Haptic.tap(); m.send(.act(.rest(def))) } label: {
+            Button { m.send(.act(.rest(def))) } label: {
                 Text("+\(def)秒").font(.body.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity).frame(height: 56)
             }
             Rectangle().fill(Color(.separator)).frame(width: 1, height: 26)
             Menu {
                 Section("多休息多久（选的就是以后的默认）") {
                     ForEach([10, 20, 30, 60], id: \.self) { n in
-                        Button { def = n; Haptic.tap(); m.send(.act(.rest(n))) } label: {
+                        Button { def = n; m.send(.act(.rest(n))) } label: {
                             if n == def { Label("+\(n) 秒", systemImage: "checkmark") } else { Text("+\(n) 秒") }
                         }
                     }
@@ -944,7 +944,7 @@ struct FootButton: View {
     let title: String
     let action: () -> Void
     var body: some View {
-        Button { Haptic.tap(); action() } label: {
+        Button { action() } label: {
             Text(title.replacingOccurrences(of: " ›", with: "").replacingOccurrences(of: "›", with: ""))
                 .font(.subheadline.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
                 .foregroundColor(.primary).padding(.horizontal, 10).frame(maxWidth: .infinity).frame(height: 40)
@@ -1330,7 +1330,7 @@ struct FocusEdit: View {
                         }
                         Spacer()
                         // 改了马上记上（边输边记），所以右上角是「完成」= 改好了、关掉；也能往下拉关
-                        Button("完成") { Haptic.tap(); dismiss() }.font(.body.weight(.semibold))
+                        Button("完成") { dismiss() }.font(.body.weight(.semibold))
                     }
                     FocusField(m: m, value: f.weight ?? "", weight: true, label: k == "b" ? "负重 kg" : "重量 kg",
                                chips: [(k == "b" ? "自重" : "0 kg", 0)] + ((pg?.w ?? 0) > 0 ? [("建议 \(TimerFace.num(pg!.w)) kg", pg!.w)] : []))

@@ -89,7 +89,7 @@ final class TimerViewTests: XCTestCase {
         // 2.53 震动只给要紧的事：记好一组「成功」，开始 / 开始一组 / 继续 中等，别的轻
         XCTAssertEqual(Haptic.kind(.lap), .success)
         XCTAssertEqual([Haptic.kind(.start), Haptic.kind(.setstart), Haptic.kind(.resume)], [.firm, .firm, .firm])
-        XCTAssertEqual([Haptic.kind(.pause), Haptic.kind(.unset)], [.light, .light])
+        XCTAssertEqual([Haptic.kind(.pause), Haptic.kind(.unset), Haptic.kind(.rest(30))], [.quiet, .quiet, .quiet]) // 2.54：不要紧的不震
     }
 
     /// next：emoji 画成系统图标：表里的图标名都真有；开头的 emoji 拆出来，认不出的照写

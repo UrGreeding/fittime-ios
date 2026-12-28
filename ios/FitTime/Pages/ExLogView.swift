@@ -44,7 +44,7 @@ struct ExLogView: View {
                     }
                     .padding(.vertical, 2)
                 }
-                if show.count < list.count { Button("更早的 \(list.count - show.count) 次") { Haptic.tap(); all = true }.frame(maxWidth: .infinity) }
+                if show.count < list.count { Button("更早的 \(list.count - show.count) 次") { all = true }.frame(maxWidth: .infinity) }
             }
         }
         .listStyle(.insetGrouped).readableWidth()
