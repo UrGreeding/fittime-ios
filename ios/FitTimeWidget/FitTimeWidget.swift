@@ -198,7 +198,7 @@ struct FitTimeLive: Widget {
                     .padding(.horizontal, 4)
                 }
             } compactLeading: {
-                Image(systemName: s.icon(stale)).foregroundColor(s.done(stale) ? .green : c)
+                RestRing(s: s, stale: stale, tint: c)
             } compactTrailing: {
                 // 缩起时右边地方很小（15 Pro 约 50pt）：字小一点、固定宽、放不下就缩
                 MainTimer(s: s, stale: stale)
@@ -209,7 +209,7 @@ struct FitTimeLive: Widget {
                     .minimumScaleFactor(0.6)
                     .frame(width: 46, alignment: .trailing)
             } minimal: {
-                Image(systemName: s.icon(stale)).foregroundColor(s.done(stale) ? .green : c)
+                RestRing(s: s, stale: stale, tint: c)
             }
             .widgetURL(url("open"))
             .keylineTint(c)
