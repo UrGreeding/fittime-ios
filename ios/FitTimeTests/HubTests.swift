@@ -474,7 +474,7 @@ final class HubTests: XCTestCase {
         let t = Date().addingTimeInterval(-10) // 按下那一刻：真实时间已经过去 10 秒
         let ok = await app.press("setstart", now: t); XCTAssertTrue(ok)
         let arm = try XCTUnwrap(app.widget.live?.arm, "第一下：变成「再点一下」")
-        app.pageLive(try XCTUnwrap(ft.liveActivityState()?.any, "网页这时的锁屏状态"))
+        let lv = try XCTUnwrap(ft.liveActivityState(), "网页这时的锁屏状态"); app.pageLive(lv.any)
         XCTAssertEqual(app.widget.live?.arm, arm, "网页状态晚到也不清掉；到点由 disarm 清")
         await app.disarm(arm); XCTAssertNil(app.widget.live?.arm)
     }
