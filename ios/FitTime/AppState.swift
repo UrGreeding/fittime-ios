@@ -57,7 +57,9 @@ final class AppState {
         guard pending.isEmpty else { return }
         var s = FitTimeAttributes.ContentState.from(v)
         if s != nil { s?.ok = session?.started == true ? session?.okActs : nil }
-        if let l = widget.live, l.armed(), s?.phase == l.phase { s?.arm = l.arm }
+        // 2.53 「再点一下」只要还在、阶段没变就留着：到点由 arm() 里排的 disarm 清掉（读的地方都用 armed(now) 看过没过期）。
+        // 以前这里用当下时间判断过没过期：锁屏更新慢（云上模拟器 5 秒以上）时网页的新状态一来就把刚设的清掉了（testMisstart 偶尔失败）
+        if let l = widget.live, l.arm != nil, s?.phase == l.phase { s?.arm = l.arm }
         LiveActivity.apply(s)
         widget.live = s; save(); syncAlerts()
     }

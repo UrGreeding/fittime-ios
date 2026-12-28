@@ -279,6 +279,8 @@ struct MirrorLineButton: ButtonStyle {
             .background(RoundedRectangle(cornerRadius: small ? 10 : 12, style: .continuous).fill(bg))
             .overlay(RoundedRectangle(cornerRadius: small ? 10 : 12, style: .continuous).strokeBorder(kind == .primary ? Color.clear : Color.btnEdge, lineWidth: 1))
             .opacity(!enabled ? 0.4 : configuration.isPressed ? 0.6 : 1)
+            .scaleEffect(configuration.isPressed && !A11y.reduceMotion ? 0.97 : 1) // 2.53 按下就缩一点（apple-design §1）
+            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
             .contentShape(Rectangle())
     }
 }

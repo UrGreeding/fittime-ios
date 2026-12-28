@@ -464,6 +464,21 @@ final class HubTests: XCTestCase {
         XCTAssertTrue(LiveActivity.tells(.active)); XCTAssertFalse(LiveActivity.tells(.background) || LiveActivity.tells(.inactive), "在后台没开起来：先不说")
     }
 
+    /// 2.53 锁屏点了第一下（「再点一下」），锁屏更新慢、网页的新状态晚到（按真实时间已经过了 5 秒）：不能把「再点一下」清掉
+    /// （以前按当下时间判断，云上模拟器慢时 testMisstart 偶尔失败；到点由 disarm 清）
+    func testArmKeptWhenLiveLate() async throws {
+        try seed(active: true); let app = hub.app
+        if app.session?.setAt != nil { XCTAssertTrue(app.tap(.lap, now: Date().addingTimeInterval(-30))) }
+        hub.flushPending(); hub.refreshNow()
+        XCTAssertTrue(app.pending.isEmpty, "先交完：网页状态才会被听")
+        let t = Date().addingTimeInterval(-10) // 按下那一刻：真实时间已经过去 10 秒
+        let ok = await app.press("setstart", now: t); XCTAssertTrue(ok)
+        let arm = try XCTUnwrap(app.widget.live?.arm, "第一下：变成「再点一下」")
+        let lv = try XCTUnwrap(ft.liveActivityState(), "网页这时的锁屏状态"); app.pageLive(lv.any)
+        XCTAssertEqual(app.widget.live?.arm, arm, "网页状态晚到也不清掉；到点由 disarm 清")
+        await app.disarm(arm); XCTAssertNil(app.widget.live?.arm)
+    }
+
     /// 2.39 灵动岛上「开始第 N 组」点一下就开始；刚记完一组手快多点的不算
     func testIslandStart() async throws {
         try seed(active: true); let app = hub.app, t = Date().addingTimeInterval(60)

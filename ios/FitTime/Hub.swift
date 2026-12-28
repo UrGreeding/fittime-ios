@@ -192,7 +192,7 @@ final class Hub: NSObject {
         switch cmd {
         case .act(let a):
             if app.tap(a) {
-                if case .lap = a { UIImpactFeedbackGenerator(style: .medium).impactOccurred() } else { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+                Haptic.play(a)
                 root?.model.undoUntil = a == .setstart ? Date().addingTimeInterval(TimerModel.undoSec) : nil // 5 秒内能撤销
             }
         case .direct:

@@ -86,6 +86,10 @@ final class TimerViewTests: XCTestCase {
         for t in [TimerFace.Tint.green, .orange, .blue, .purple] { XCTAssertEqual(MainButton.fill(t), .accentColor, "\(t) 主按钮一律蓝") }
         XCTAssertEqual(MainButton.fill(.red), Color(.systemRed), "危险的红")
         XCTAssertEqual(MainButton.fill(.gray), Color(.systemGray3))
+        // 2.53 震动只给要紧的事：记好一组「成功」，开始 / 开始一组 / 继续 中等，别的轻
+        XCTAssertEqual(Haptic.kind(.lap), .success)
+        XCTAssertEqual([Haptic.kind(.start), Haptic.kind(.setstart), Haptic.kind(.resume)], [.firm, .firm, .firm])
+        XCTAssertEqual([Haptic.kind(.pause), Haptic.kind(.unset)], [.light, .light])
     }
 
     /// next：emoji 画成系统图标：表里的图标名都真有；开头的 emoji 拆出来，认不出的照写

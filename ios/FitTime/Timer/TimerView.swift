@@ -933,8 +933,9 @@ struct MainButton: View {
             Text(b.title).font(big ? .system(size: 22, weight: .bold) : .title3.bold())
                 .lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity).frame(height: height)
                 .foregroundColor(b.tint == .gray ? .primary : .white) // 2.51 灰底用正文色（以前白字，浅色下几乎看不清）
+                .background(Self.fill(b.tint), in: RoundedRectangle(cornerRadius: corner, style: .continuous)) // 2.53 底色放进按钮里：按下连底色一起缩
         }
-        .background(Self.fill(b.tint), in: RoundedRectangle(cornerRadius: corner, style: .continuous))
+        .buttonStyle(PressStyle())
     }
 }
 
@@ -947,8 +948,9 @@ struct FootButton: View {
             Text(title.replacingOccurrences(of: " ›", with: "").replacingOccurrences(of: "›", with: ""))
                 .font(.subheadline.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
                 .foregroundColor(.primary).padding(.horizontal, 10).frame(maxWidth: .infinity).frame(height: 40)
+                .background(Color.btnFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
-        .background(Color.btnFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .buttonStyle(PressStyle())
     }
 }
 
@@ -961,8 +963,9 @@ struct RowButton: View {
         Button { m.send(b.cmd) } label: {
             Text(b.title).font(.body.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75).frame(maxWidth: .infinity).frame(height: height)
                 .foregroundColor(b.tint == .red ? Color(.systemRed) : .accentColor)
+                .background(Color.btnFill, in: RoundedRectangle(cornerRadius: corner, style: .continuous))
         }
-        .background(Color.btnFill, in: RoundedRectangle(cornerRadius: corner, style: .continuous))
+        .buttonStyle(PressStyle())
     }
 }
 
