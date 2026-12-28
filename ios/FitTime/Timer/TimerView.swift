@@ -425,7 +425,7 @@ struct TimerView: View {
     private func card(_ f: TimerFace) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text(f.cardTitle).font(.headline).lineLimit(1)
+                Ico.text(f.cardTitle).font(.headline).lineLimit(1)
                 Spacer()
                 Text(f.cardCount).font(.subheadline).foregroundColor(.secondary).monospacedDigit()
             }
@@ -438,7 +438,7 @@ struct TimerView: View {
             }
             if !f.prog.isEmpty {
                 HStack(alignment: .center, spacing: 10) {
-                    Text(f.prog).font(.footnote).foregroundColor(f.progUp ? .green : .orange).fixedSize(horizontal: false, vertical: true)
+                    Ico.text(f.prog).font(.footnote).foregroundColor(f.progUp ? .green : .orange).fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if let b = f.useProg {
                         SwiftUI.Button { m.send(b.cmd) } label: {
@@ -679,7 +679,7 @@ struct StartCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text(f.cardTitle).font(.headline).lineLimit(1)
+                Ico.text(f.cardTitle).font(.headline).lineLimit(1)
                 Spacer()
                 Text(f.cardCount).font(.subheadline).foregroundColor(.secondary)
             }
@@ -798,6 +798,7 @@ struct WeightStepper: View {
     var body: some View {
         HStack(spacing: 0) {
             RepeatButton(action: { m.endEditing(); m.send(.bump(weight: weight, up: false)) }) { Image(systemName: "minus").frame(width: 44, height: 44) }
+                .accessibilityLabel(weight ? "减重量" : "减次数")
             // 点数字就是键盘（不弹框）：数字居中，单位在后面；收键盘时记下
             HStack(spacing: 4) {
                 // 2.15：没在输入时直接显示现在的值（以前另存一份，只在值变了时同步：被专注模式盖住时漏掉，回来还是旧数）
@@ -817,6 +818,7 @@ struct WeightStepper: View {
             .contentShape(Rectangle())
             .onTapGesture { focused = true }
             RepeatButton(action: { m.endEditing(); m.send(.bump(weight: weight, up: true)) }) { Image(systemName: "plus").frame(width: 44, height: 44) }
+                .accessibilityLabel(weight ? "加重量" : "加次数")
         }
         .onChange(of: focused) { f in
             m.editing = f
@@ -923,12 +925,16 @@ struct MainButton: View {
     var height: CGFloat = 56
     var corner: CGFloat = 14
     var big = false
+    /// next：按钮只用一种主色（苹果规范：一种强调色）。开始、记一组、继续、结束训练都是蓝底白字，
+    /// 结束这类危险的红底，灰的照旧；绿 / 橙只留给圆环、组号这些状态（旁边都有字）
+    static func fill(_ t: TimerFace.Tint) -> Color { t == .gray ? Color(.systemGray3) : t == .red ? Color(.systemRed) : .accentColor }
     var body: some View {
         Button { m.send(b.cmd) } label: {
-            Text(b.title).font(big ? .system(size: 22, weight: .bold) : .title3.bold()).frame(maxWidth: .infinity).frame(height: height)
-                .foregroundColor(b.tint == .orange || b.tint == .green ? .black : b.tint == .gray ? .primary : .white) // 2.51 灰底用正文色（以前白字，浅色下几乎看不清）
+            Text(b.title).font(big ? .system(size: 22, weight: .bold) : .title3.bold())
+                .lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity).frame(height: height)
+                .foregroundColor(b.tint == .gray ? .primary : .white) // 2.51 灰底用正文色（以前白字，浅色下几乎看不清）
         }
-        .background(b.tint == .gray ? Color(.systemGray3) : b.tint.color, in: RoundedRectangle(cornerRadius: corner, style: .continuous))
+        .background(Self.fill(b.tint), in: RoundedRectangle(cornerRadius: corner, style: .continuous))
     }
 }
 
@@ -1200,7 +1206,7 @@ struct FocusView: View {
     @ViewBuilder private func exercise(_ f: TimerFace) -> some View {
         if m.session?.strength == true, !f.cardTitle.isEmpty {
             VStack(spacing: 6) {
-                Text(f.cardTitle).font(.system(size: 28, weight: .bold)).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.7)
+                Ico.text(f.cardTitle).font(.system(size: 28, weight: .bold)).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.7)
                 HStack(spacing: 10) {
                     if !f.cardCount.isEmpty { Text(f.cardCount).foregroundColor(.secondary) }
                     if let w = f.weight, let r = f.reps {

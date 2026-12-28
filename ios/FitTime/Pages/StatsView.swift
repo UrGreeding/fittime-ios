@@ -135,7 +135,7 @@ struct StatsView: View {
                 if i > 0 { Divider() }
                 VStack(alignment: .leading, spacing: 8) {
                     if t.b.isEmpty { tipRow(t) } else {
-                        Button { withAnimation(.easeOut(duration: 0.2)) { openTip = openTip == t.t ? "" : t.t } } label: { tipRow(t) }
+                        Button { withAnimation(A11y.anim(.easeOut(duration: 0.2))) { openTip = openTip == t.t ? "" : t.t } } label: { tipRow(t) }
                             .buttonStyle(.plain).accessibilityHint("看依据")
                         if openTip == t.t {
                             VStack(alignment: .leading, spacing: 6) {
@@ -249,7 +249,7 @@ struct StatsView: View {
         VStack(spacing: 0) {
             if i > 0 { Divider() }
             HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) { Text(t).font(.body.weight(.semibold)); small(s) }.lineLimit(1).minimumScaleFactor(0.75)
+                VStack(alignment: .leading, spacing: 2) { Ico.text(t).font(.body.weight(.semibold)); small(s) }.lineLimit(1).minimumScaleFactor(0.75)
                 Spacer(minLength: 4)
                 Text(v).font(.subheadline.weight(.semibold)).monospacedDigit().lineLimit(1).fixedSize()
                 chip(c, st).frame(minWidth: 76, alignment: .trailing)
@@ -302,7 +302,7 @@ struct StatsView: View {
     // MARK: 「保持」最下面：动作曲线和个人最佳，平时收着
     private var moreCard: some View {
         box {
-            Button { withAnimation(.easeOut(duration: 0.2)) { moreOpen.toggle() } } label: {
+            Button { withAnimation(A11y.anim(.easeOut(duration: 0.2))) { moreOpen.toggle() } } label: {
                 HStack { Text("动作曲线和个人最佳").font(.headline); Spacer(); arrow(moreOpen) }.contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -353,6 +353,10 @@ struct StatsView: View {
                 BarMark(x: .value("周", b.l), y: .value("量", val(b)), width: .ratio(0.55))
                     .foregroundStyle(i == bars.count - 1 ? Color.accentColor.opacity(0.55) : Color.accentColor)
                     .cornerRadius(4)
+                    // next（不只靠颜色）：本周这根还没满，浅色之外写上「本周」；读屏念出哪周多少
+                    .annotation(position: .top) { barTag(i == bars.count - 1 && pickBar == nil) }
+                    .accessibilityLabel(barSay(b, now: i == bars.count - 1))
+                    .accessibilityValue(Text(verbatim: "\(val(b)) \(unit)"))
             }
             if side.G > 0 {
                 RuleMark(y: .value("目标", side.G))
@@ -369,6 +373,7 @@ struct StatsView: View {
                     }
             }
         }
+        .chartYAxisLabel(unit)
         .chartXAxis {
             AxisMarks(values: bars.enumerated().compactMap { i, b in (bars.count <= 6 || (bars.count - 1 - i) % 2 == 0) ? b.l : nil }) { _ in AxisValueLabel() }
         }
@@ -410,6 +415,16 @@ struct StatsView: View {
             if !p.note.isEmpty { small(p.note) } else if p.pts.count > 1 { curveChart(p) }
         }
     }
+    // next：图表的小标注拆成单独的函数（写在图表里面编译器推导太慢，云上编译卡住）
+    @ViewBuilder private func barTag(_ on: Bool) -> some View {
+        if on { Text("本周").font(.caption2).foregroundStyle(.secondary) }
+    }
+    @ViewBuilder private func bestTag(_ on: Bool) -> some View {
+        if on { Text("最好").font(.caption2.weight(.semibold)).foregroundStyle(Color.green) }
+    }
+    private func barSay(_ b: Stats.Bar, now: Bool) -> Text { Text(verbatim: now ? "本周 " + b.r : b.r) }
+    private func ptSay(_ pt: Stats.Pt, best: Bool) -> Text { Text(verbatim: best ? pt.d + " 最好" : pt.d) }
+
     private func curveChart(_ p: Stats.Curve) -> some View {
         let lo = p.pts.map(\.v).min() ?? 0, hi = p.pts.map(\.v).max() ?? 1, pad = max(2.5, (hi - lo) * 0.15)
         return Chart {
@@ -418,7 +433,11 @@ struct StatsView: View {
                     .foregroundStyle(Color.accentColor)
                 PointMark(x: .value("日期", Date(timeIntervalSince1970: pt.at / 1000)), y: .value("成绩", pt.v))
                     .foregroundStyle(i == p.best ? Color.green : Color.accentColor)
-                    .symbolSize(i == p.best ? 80 : 40)
+                    .symbol(i == p.best ? BasicChartSymbolShape.diamond : BasicChartSymbolShape.circle) // next（不只靠颜色）：最好那次绿色之外换成菱形、写「最好」
+                    .symbolSize(i == p.best ? 90 : 40)
+                    .annotation(position: .top) { bestTag(i == p.best && pickPt == nil) }
+                    .accessibilityLabel(ptSay(pt, best: i == p.best))
+                    .accessibilityValue(Text(verbatim: pt.tip))
             }
             if let at = pickPt, let pt = p.pts.min(by: { abs($0.at - at) < abs($1.at - at) }) {
                 RuleMark(x: .value("日期", Date(timeIntervalSince1970: pt.at / 1000)))

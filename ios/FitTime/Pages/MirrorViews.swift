@@ -63,7 +63,7 @@ struct MirrorRow: View {
         case "nav":
             NavigationLink(value: n.to) {
                 HStack(spacing: 12) {
-                    if !n.ico.isEmpty { Text(n.ico).font(.title3) }
+                    if !n.ico.isEmpty { IcoView(s: n.ico, font: .title3) }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(n.t)
                         if !n.s.isEmpty { Text(n.s).font(.footnote).foregroundStyle(.secondary).lineLimit(2) }
@@ -114,12 +114,12 @@ struct MirrorItem: View {
         HStack(spacing: 10) {
             // 2.20 单选（radio / radio-on / radio-dis）：选中的圆圈填满、名字蓝色粗体；ico = none 不放图标，别的字（emoji）照写
             if n.ico == "none" || n.ico == "under" { EmptyView() }
-            else if !["", "done", "cur", "radio", "radio-on", "radio-dis"].contains(n.ico) { Text(n.ico).font(.title3) }
+            else if !["", "done", "cur", "radio", "radio-on", "radio-dis"].contains(n.ico) { IcoView(s: n.ico, font: .title3) }
             else { Image(systemName: n.ico == "done" ? "checkmark.circle.fill" : n.ico == "cur" ? "play.circle.fill" : n.ico == "radio-on" ? "largecircle.fill.circle" : "circle")
                 .foregroundStyle(n.ico == "done" ? Color(.systemGreen) : n.ico == "cur" ? Color(.systemBlue) : n.ico == "radio-on" ? Color.accentColor : Color(.systemGray3))
                 .font(n.ico.hasPrefix("radio") ? .title3 : .body) }
             if n.ico == "under" { under } else { // 2.34 编辑计划：说明写在名字下面，字完整（以前放右边被截成「…」）
-            Text(n.t).fontWeight(n.ico == "cur" || n.ico == "radio-on" ? .semibold : .regular).lineLimit(2)
+            Ico.text(n.t).fontWeight(n.ico == "cur" || n.ico == "radio-on" ? .semibold : .regular).lineLimit(2)
                 .foregroundStyle(n.ico == "radio-on" ? Color.accentColor : n.ico == "radio-dis" ? Color.secondary : Color.primary)
             Spacer(minLength: 6)
             if !n.s.isEmpty { Text(n.s).font(.subheadline).foregroundStyle(.secondary).monospacedDigit().lineLimit(1) }
@@ -152,7 +152,7 @@ struct MirrorLabel: View {
     let t: String, s: String
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            if !t.isEmpty { Text(t) }
+            if !t.isEmpty { Ico.text(t) }
             if !s.isEmpty { Text(s).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
         }
     }
@@ -242,6 +242,7 @@ extension MirrorLine {
         Button { act(b.r, "click", nil) } label: { Image(systemName: b.t == "+" ? "plus" : "minus").frame(width: 34) }
             .buttonStyle(MirrorLineButton(kind: .soft, small: true))
             .disabled(b.dis)
+            .accessibilityLabel((b.t == "+" ? "加" : "减") + (stepper?.label.map { $0.t } ?? ""))
     }
 
     @ViewBuilder func lineButton(_ p: MCtl) -> some View {

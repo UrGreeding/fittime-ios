@@ -80,6 +80,25 @@ final class TimerViewTests: XCTestCase {
         types: [.init(id: "strength", name: "力量", ico: "🏋️"), .init(id: "run", name: "跑步", ico: "🏃"), .init(id: "stairs", name: "爬楼", ico: "🪜")],
         day: "push", sug: "push", days: [.init(id: "push", name: "推（胸、肩）"), .init(id: "pull", name: "拉（背、二头）"), .init(id: "legs", name: "腿")])
 
+    /// next：减弱动态效果；主按钮只用一种主色
+    func testA11y() {
+        XCTAssertEqual(A11y.anim(.easeOut) == nil, UIAccessibility.isReduceMotionEnabled, "减弱动态效果时不做动画")
+        for t in [TimerFace.Tint.green, .orange, .blue, .purple] { XCTAssertEqual(MainButton.fill(t), .accentColor, "\(t) 主按钮一律蓝") }
+        XCTAssertEqual(MainButton.fill(.red), Color(.systemRed), "危险的红")
+        XCTAssertEqual(MainButton.fill(.gray), Color(.systemGray3))
+    }
+
+    /// next：emoji 画成系统图标：表里的图标名都真有；开头的 emoji 拆出来，认不出的照写
+    func testIco() {
+        for (e, n) in Ico.map { XCTAssertNotNil(UIImage(systemName: n), "\(e) → \(n) 没有这个系统图标") }
+        XCTAssertEqual(Ico.split("🏋️ 力量")?.sym, "figure.strengthtraining.traditional")
+        XCTAssertEqual(Ico.split("🏋️ 力量")?.rest, "力量")
+        XCTAssertEqual(Ico.split("📈 加到 62.5 kg")?.rest, "加到 62.5 kg")
+        XCTAssertNil(Ico.split("🍩 甜甜圈"), "认不出的 emoji 照写")
+        XCTAssertNil(Ico.split("杠铃卧推"), "没有 emoji")
+        XCTAssertNil(Ico.sym("🍩"))
+    }
+
     /// 2.51 计时卡片上打错 / 清空次数不变成 0；清空重量 = 自重
     func testTyped() {
         XCTAssertNil(TimerFace.typed("60.5.", weight: true), "打错：当没改")

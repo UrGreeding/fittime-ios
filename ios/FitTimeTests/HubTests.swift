@@ -437,7 +437,7 @@ final class HubTests: XCTestCase {
         XCTAssertEqual(app.session?.can(.setstart), true); let laps = app.session?.laps, t = Date()
         // 锁屏：第一下只是变成「再点一下」，5 秒过了要重新点
         var ok = await app.press("setstart", now: t); XCTAssertTrue(ok)
-        XCTAssertNil(app.session?.setAt, "第一下不开始"); XCTAssertEqual(app.widget.live?.armed(t), true); XCTAssertEqual(app.widget.live?.armed(t.addingTimeInterval(5.1)), false)
+        XCTAssertNil(app.session?.setAt, "第一下不开始"); XCTAssertEqual(app.widget.live?.armed(t), true, "锁屏没变成「再点一下」：started=\(String(describing: app.session?.started)) live.phase=\(String(describing: app.widget.live?.phase)) live.arm=\(String(describing: app.widget.live?.arm)) widget.arm=\(String(describing: app.widget.arm)) t=\(t)"); XCTAssertEqual(app.widget.live?.armed(t.addingTimeInterval(5.1)), false)
         ok = await app.press("setstart", now: t.addingTimeInterval(6)); XCTAssertTrue(ok); XCTAssertNil(app.session?.setAt, "过了 5 秒：又算第一下")
         ok = await app.press("next", now: t.addingTimeInterval(8)); XCTAssertTrue(ok); XCTAssertNotNil(app.session?.setAt, "5 秒内第二下：开始"); XCTAssertNil(app.widget.live?.arm)
         ok = await app.press("lap", now: t.addingTimeInterval(8.5)); XCTAssertFalse(ok, "刚开始 1 秒内再碰到不会记一组"); XCTAssertEqual(app.session?.laps, laps)

@@ -74,7 +74,7 @@ struct HistoryView: View {
             Group {
                 if !FT.exQuery(q).isEmpty { found } else if pages.history.isEmpty && pages.months.isEmpty {
                     VStack(spacing: 10) {
-                        Text("🏁").font(.system(size: 48))
+                        IcoView(s: "🏁", font: .system(size: 48))
                         Text("还没有记录，去「计时」开始第一次训练吧").foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -116,7 +116,7 @@ struct HistoryRow: View {
     let it: HItem
     var body: some View {
         HStack(spacing: 12) {
-            Text(it.ico).font(.title2)
+            IcoView(s: it.ico)
             VStack(alignment: .leading, spacing: 3) {
                 Text(it.t).font(.headline)
                 Text(it.s).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
@@ -134,9 +134,9 @@ struct MultiRow: View {
     let open: Bool
     let tap: () -> Void
     var body: some View {
-        Button { withAnimation(.snappy(duration: 0.25)) { tap() } } label: {
+        Button { withAnimation(A11y.anim(.snappy(duration: 0.25))) { tap() } } label: {
             HStack(spacing: 12) {
-                Text(m.ico).font(.title2)
+                IcoView(s: m.ico)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(m.t).font(.headline)
                     Text(m.s).font(.footnote).monospacedDigit().foregroundStyle(.secondary).lineLimit(2)
@@ -183,7 +183,7 @@ struct RecordView: View {
             List {
                 Section {
                     HStack(spacing: 14) {
-                        Text(it.ico).font(.system(size: 40))
+                        IcoView(s: it.ico, font: .system(size: 40))
                         VStack(alignment: .leading, spacing: 3) {
                             Text(it.title).font(.title3.weight(.semibold))
                             Text(it.sub).font(.subheadline).foregroundStyle(.secondary)

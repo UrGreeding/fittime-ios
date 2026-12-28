@@ -124,7 +124,9 @@
     "bw": 70,
     "bwKg": 70,
     "extra": null,
-    "done": []
+    "done": [],
+    "day": "push",
+    "tpl": null
    },
    "steps": [
     {
