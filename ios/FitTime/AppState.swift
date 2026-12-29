@@ -59,7 +59,8 @@ final class AppState {
         if s != nil { s?.ok = session?.started == true ? session?.okActs : nil }
         // 2.53 「再点一下」只要还在、阶段没变就留着：到点由 arm() 里排的 disarm 清掉（读的地方都用 armed(now) 看过没过期）。
         // 以前这里用当下时间判断过没过期：锁屏更新慢（云上模拟器 5 秒以上）时网页的新状态一来就把刚设的清掉了（testMisstart 偶尔失败）
-        if let l = widget.live, l.arm != nil, s?.phase == l.phase { s?.arm = l.arm }
+        // 2.55：过期 10 秒以上的不抄（App 在 5 秒内被杀、disarm 没跑时，过期的会一直留着，锁屏休息到点也不变「休息够了」）
+        if let l = widget.live, l.armed(Date().addingTimeInterval(-10)), s?.phase == l.phase { s?.arm = l.arm }
         LiveActivity.apply(s)
         widget.live = s; save(); syncAlerts()
     }
@@ -154,14 +155,14 @@ final class AppState {
         await LiveActivity.set(l)
     }
 
-    func run(_ act: String) async -> Bool {
+    func run(_ act: String, haptic: Bool = true) async -> Bool {
         // 控制中心 / 操作按钮的 next：做现在该做的那一步
         guard let a = act == "next" ? session?.nextAct : SessionAct(act) else { return false }
-        return await run(a)
+        return await run(a, haptic: haptic)
     }
 
     /// 2.23：Siri 还能多休息、加减重量次数、换动作
-    func run(_ a: SessionAct) async -> Bool {
+    func run(_ a: SessionAct, haptic: Bool = true) async -> Bool {
         // 2.51 过了半夜还没打开过 App：存的是昨天的计划，开始了会照昨天的动作练（主屏小组件早就这样拦着，控制中心、Siri 没拦）
         if a == .start, !startFresh { return false }
         guard var s = session, let p = s.apply(a) else { return false }
@@ -169,7 +170,7 @@ final class AppState {
         if case .lap = a { widget.countLap(p.ex) }
         let live = s.live()
         widget.live = live; widget.startOK = false
-        Haptic.play(a) // 2.54：和计时页一样，只有开始 / 记一组震
+        if haptic { Haptic.play(a) } // 2.54：和计时页一样，只有开始 / 记一组震；2.55 Siri 自己在回复时震，这里不再震（不连震两下）
         save() // 小组件、锁屏一起马上刷新，按钮立刻有反应
         await LiveActivity.set(live) // 先更新锁屏、灵动岛，再排提醒（2.24：提醒要准备提示音，别让锁屏等它）
         syncAlerts()

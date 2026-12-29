@@ -3,7 +3,8 @@ import Foundation
 /// 日期和文字格式（照 web/app.js 的 fmtClock / fmtMin / dayKey / weekStart…；按手机所在时区算）
 enum Fmt {
     /// 时区：手机所在的（对拍测试里换成 UTC）
-    static var tz: TimeZone = .current
+    /// 2.55 跟着手机时区变（以前是启动时那个：出差换了时区，App 没被关掉就一直按原来的算日期，写进日常记的日期错一天）
+    static var tz: TimeZone = .autoupdatingCurrent
     static var cal: Calendar { var c = Calendar(identifier: .gregorian); c.timeZone = tz; c.firstWeekday = 2; return c }
     static let DAY = 86_400_000.0
     static func date(_ ms: Double) -> Date { Date(timeIntervalSince1970: ms / 1000) }

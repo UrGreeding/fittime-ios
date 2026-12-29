@@ -126,7 +126,7 @@ enum SiriRun {
         last = .fail
         if let why = SiriText.blocked(app.session) { return why + status() }
         let act = name == "next" ? (app.session?.nextAct?.name ?? "") : name
-        guard !act.isEmpty, await app.run(act) else { return "现在做不了这一步。" + status() }
+        guard !act.isEmpty, await app.run(act, haptic: false) else { return "现在做不了这一步。" + status() }
         last = .done
         return SiriText.did(act) + status()
     }
@@ -153,7 +153,7 @@ enum SiriRun {
         last = .fail
         if let why = SiriText.blocked(app.session) { return why }
         guard let s = app.session, s.started else { return "还没开始训练。" }
-        guard let x = a(s), await app.run(x) else { return no }
+        guard let x = a(s), await app.run(x, haptic: false) else { return no }
         last = .done
         return done(app.session)
     }

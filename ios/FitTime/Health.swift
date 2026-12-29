@@ -200,6 +200,8 @@ final class HealthSync {
                 else { done[id] = nil }
             }
             for w in plan.write where !(had.contains(w.id) && done[w.id] != nil) { // 旧的没删掉就先不写，免得变成两条
+                // 2.55 写以前的：退出登录 / 重装后「写过哪些」清空了，「健康」里可能已经有这条（以前会变成两条）→ 先删同一个编号的
+                if force, !had.contains(w.id), await remove(w.id) == nil { continue }
                 if await write(w) { done[w.id] = w.sig; last = Self.label(w) }
             }
             if g == gen { self.done = done }

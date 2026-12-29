@@ -97,6 +97,8 @@ extension FT {
     func alertTick() -> String? {
         guard let a = active, !viewing(), !a.has("pausedAt"), !a.has("setAt"), isSets(a.s("type")), let last = a.a("laps").last else { return nil }
         if roomTogether { net.restAlerted = true; net.preAlerted = true; return nil }
+        // 2.55 计划都做完了（锁屏上是「计划做完了」）：不倒计时休息。以前只靠记一组那一刻设的标记，App 重开后又会响「休息够了」
+        if a.s("type") == "strength", !getPlan().isEmpty, nextPlanItem() == nil { return nil }
         let rest = activeMs() / 1000 - last.d("t"), target = Double(restTarget())
         if target > 0 && rest >= target {
             if !net.restAlerted { net.restAlerted = true; net.preAlerted = true; if rest - target <= Self.ALERT_LATE { return "done" } }

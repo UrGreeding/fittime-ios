@@ -294,7 +294,7 @@ extension Hub {
     func openServerDialog() {
         var url = s.s("serverUrl"), key = "", clear = false
         let url0 = url
-        let did = "syncForm"
+        let did = "syncForm", busy = BusyFlag()
         open(did) { [self] in
             let hasKey = !s.s("apiKey").isEmpty
             var ns: [MNode] = [
@@ -304,10 +304,13 @@ extension Hub {
             ]
             if hasKey { ns.append(NUI.row("清除已保存的访问密钥", "", ui.tog("y.clear", clear) { clear = $0 })) }
             let saveNow: () -> Void = { [self] in
+                if busy.on { return } // 2.55 网慢时连点两下：不同时换两次账号
                 let u = url.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "/+$", with: "", options: .regularExpression)
                 let k = key.trimmingCharacters(in: .whitespaces)
                 let newKey = !k.isEmpty ? k : clear ? "" : s.s("apiKey")
+                busy.on = true
                 Task {
+                    defer { busy.on = false }
                     if newKey != s.s("apiKey") { await doSwitch(url: u, key: newKey, user: nil, msg: ""); close(did); return }
                     if u != s.s("serverUrl") { ft.kv.remove(Key.sync); ft.syncState = ["lastPushLocal": 0, "lastPullServer": 0, "tplPush": 0, "tplPull": 0, "planPush": 0, "planPull": 0, "lastOk": 0] }
                     ft.settings["serverUrl"] = .str(u); ft.settings["localOnly"] = false; ft.saveSettings()
@@ -323,7 +326,7 @@ extension Hub {
     func openLogin(invite: Bool, code: String = "") {
         if ft.serverBase(real: true).isEmpty { toast("请先填写服务器地址"); openServerDialog(); return }
         var inv = invite, c = code, name = "", pw = ""
-        let did = "loginForm"
+        let did = "loginForm", busy = BusyFlag()
         open(did) { [self] in
             var ns: [MNode] = []
             if inv { ns.append(NUI.row("邀请码", "", ui.txt("g.code", c, ph: "管理员发给你的 6 位邀请码", maxLen: 9, input: { c = $0 }) { c = $0 })) }
@@ -336,7 +339,10 @@ extension Hub {
                 if inv && cc.isEmpty { toast("请填写邀请码"); return }
                 if n.isEmpty || pw.isEmpty { toast("请填写名字和密码"); return }
                 if ft.active != nil { toast("先结束当前训练，再换账号"); return }
+                if busy.on { return } // 2.55 网慢时连点两下：不发两次登录、不同时换两次账号
+                busy.on = true
                 Task {
+                    defer { busy.on = false }
                     do {
                         let base = ft.serverBase(real: true)
                         let r = inv ? try await ft.api("POST", "/api/invite/accept", ["code": .str(cc), "name": .str(n), "password": .str(pw), "dev": .str(FT.DEV_NAME)], base: base, key: "")
@@ -722,3 +728,6 @@ extension Hub {
         toast("导入 \(n) 条记录" + (nt > 0 ? "、\(nt) 个计划" : ""))
     }
 }
+
+/// 2.55 按钮正在做事（联网）：再点不算
+final class BusyFlag { var on = false }

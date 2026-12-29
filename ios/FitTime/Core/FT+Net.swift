@@ -58,17 +58,21 @@ extension FT {
     func syncOnce() async throws -> (up: Int, pulled: Int) {
         guard !serverBase().isEmpty else { throw APIError(status: 0, message: "没有服务器") }
         let base = serverBase()
+        // 2.55 同步途中换了账号（同一台服务器）：回来的是旧账号的，不往新账号里放、不写进度
+        let who = { [unowned self] in self.serverBase() + "|" + self.settings.s("apiKey") }, me = who()
         var next = syncState, up = 0, pulled = 0, anyTpl = false, anyCyc = false
         for c in Self.colls {
             let started = now()
             let changed = list(c.name).filter { $0.d("updatedAt") > syncState.d(c.push) }
             // 2.51 分批传（每批 200 条）：全部重新同步时几千条一次传超过服务器 5MB 的上限，一直同步不上（同网页）
             for part in stride(from: 0, to: changed.count, by: 200).map({ Array(changed[$0..<min($0 + 200, changed.count)]) }) {
+                if who() != me { net.syncAgain = true; return (up, pulled) } // 2.55 传的中途换了账号：后面几批不带新密钥传进新账号
                 do { _ = try await api("POST", "/api/\(c.name)/sync", [c.name: .arr(part)]) }
                 catch let e as APIError { throw e.status == 401 ? APIError(status: 401, message: "密钥错误") : e }
                 up += part.count
             }
             let r = try await api("GET", "/api/\(c.name)?since=\(Fmt.n(syncState.d(c.pull)))")
+            if who() != me { net.syncAgain = true; return (up, pulled) }
             var cur = list(c.name), n = 0
             for var w in r.a(c.name) {
                 w["_srv"] = nil
@@ -81,7 +85,7 @@ extension FT {
             if c.name == "workouts" { pulled += n } else if n > 0 { pulled += n; if c.name == "cycles" || c.name == "prefs" { anyCyc = true } else { anyTpl = true } }
         }
         // 2.51 同步途中换了服务器：旧服务器的进度不写回去（换服务器时已清空，写回去新服务器就从旧时间点拉、拉漏），再同步一次
-        if serverBase() != base { net.syncAgain = true; return (up, pulled) }
+        if serverBase() != base || who() != me { net.syncAgain = true; return (up, pulled) }
         next["lastOk"] = .num(now()); syncState = next; kv.set(Key.sync, syncState)
         if anyTpl { dropImportedRcjTpls(); registerTplStatics() }
         if anyCyc { applyCycles(); applyPrefs(); fixScheme() }
@@ -141,7 +145,14 @@ extension FT {
     /// 换账号（登录、邀请建账号、换访问密钥）。返回给用户看的提示；换不了抛错
     func switchAccount(url: String, key: String, user u: JSON?, msg: String = "", confirm: (Int) async -> Bool) async throws -> String {
         var user = u
-        if user == nil { user = try? await api("GET", "/api/me", base: serverBase(url, real: true), key: key) }
+        if user == nil {
+            do { user = try await api("GET", "/api/me", base: serverBase(url, real: true), key: key) }
+            catch let e as APIError where e.status == 401 && !key.isEmpty { throw APIError(status: 0, message: "访问密钥不对") }
+            catch { // 2.55 已经登录着、要换成别的密钥时连不上：不知道是不是换了人，先不换（以前照样存下新密钥，本机记录传进另一个账号）；清掉密钥（key 空）照常
+                if !key.isEmpty && !settings.s("uid").isEmpty && key != settings.s("apiKey") { throw APIError(status: 0, message: "连不上服务器，稍后再换") }
+            }
+        }
+        if let us = user, us.s("id").isEmpty { user = nil } // 回的不是账号（比如旧服务器）：当没拿到
         let fresh = settings.s("apiKey").isEmpty && settings.s("uid").isEmpty
         let adopt = fresh && user != nil && workouts.count + templates.count + plansList.count > 0
         let other = user != nil && user!.s("id") != curUid && !fresh

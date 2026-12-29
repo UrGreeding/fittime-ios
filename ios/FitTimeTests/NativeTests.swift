@@ -773,6 +773,10 @@ final class NativeTests: XCTestCase {
         l.restEnd = Date().addingTimeInterval(60); XCTAssertFalse(l.over(true), "这时的过时不是休息够了")
         var o = l; XCTAssertTrue(l.near(o)); o.endAt = l.endAt?.addingTimeInterval(20); o.startAt += 1; XCTAssertTrue(l.near(o), "差一点点：不重刷")
         o.arm = nil; XCTAssertFalse(l.near(o)); o = l; o.setNo += 1; XCTAssertFalse(l.near(o)); o = l; o.restEnd? += 10; XCTAssertFalse(l.near(o), "多休息 10 秒要刷")
+
+        // 2.55：「再点一下」已经过期（App 被杀，disarm 没跑）→ 当没有：休息到点时照常标成过时，显示「休息够了」
+        var x = l; x.arm = Date().addingTimeInterval(-30); x.restEnd = Date().addingTimeInterval(60)
+        XCTAssertEqual(x.staleDate, x.restEnd, "过期的不能让锁屏停在 0:00")
     }
 
     func testFocusDim() throws {

@@ -192,7 +192,13 @@ extension Hub {
         }
         // 2.20：删了一个动作，上面一行能撤销（不点保存不算数）
         if let u = box.undo {
-            ns.append(NUI.line([MCtl(c: "lbl", r: "", t: "已删掉「\(u.ex)」"), ui.btn("rx.undo", "撤销") { [self] in box.sets = u.sets; box.undo = nil; refresh() }]))
+            ns.append(NUI.line([MCtl(c: "lbl", r: "", t: "已删掉「\(u.ex)」"), ui.btn("rx.undo", "撤销") { [self] in
+                // 2.55 只放回这个动作的组（以前整份换回删的那一刻，之后改的组、加的组都没了）
+                if !box.sets.contains(where: { $0.s("ex") == u.ex }) {
+                    let first = u.sets.firstIndex { $0.s("ex") == u.ex } ?? box.sets.count
+                    box.sets.insert(contentsOf: u.sets.filter { $0.s("ex") == u.ex }, at: min(first, box.sets.count))
+                }
+                box.undo = nil; refresh() }]))
         }
         for ex in order {
             let ii = idx[ex]!

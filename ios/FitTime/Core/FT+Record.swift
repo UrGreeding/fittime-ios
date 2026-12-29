@@ -151,6 +151,9 @@ extension FT {
             }
             Self.moveSets(&sets, shift)
             sets = Self.keepSets(d.type, sets)
+            // 2.55 和编辑记录一样：整个挪到别的时候（改了日子），每组的钟点跟着挪
+            let move = d.start - a.d("startedAt")
+            if shift == 0 && move != 0 { sets = sets.map { x in var o = x; if let at = x.n("at"), at > 0 { o["at"] = .num(at + move) }; return o } }
             // 2.51 和编辑记录一样：改了时长，结束 = 开始 + 时长（以前一律是点结束的那一刻，「几点到几点」和时长对不上）
             let paused = a.n("pausedAt") ?? t
             let endedAt = shift != 0 ? paused : d.durMin == d.initDur ? paused + (d.start - a.d("startedAt")) : d.start + Double(d.durMin) * 60_000

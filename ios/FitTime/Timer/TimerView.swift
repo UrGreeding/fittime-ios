@@ -128,6 +128,8 @@ struct TimerView: View {
         guard lastSize != .zero else { return }
         let want = auto.update(phone: UIDevice.current.userInterfaceIdiom == .phone, land: lastSize.width > lastSize.height,
                                started: m.session?.started == true && m.session != nil, focus: focus)
+        // 2.55 开着窗口（改一组…）时不自动进：系统会把窗口一起关掉，Hub 还当它开着，之后又突然弹出来
+        if want == true, !focus, !(AppState.shared.hub?.stack.isEmpty ?? true) { return }
         if let w = want, w != focus { if w { sheet = nil; m.endEditing() }; focus = w }
     }
 
@@ -822,7 +824,8 @@ struct WeightStepper: View {
         }
         .onChange(of: focused) { f in
             m.editing = f
-            if f { text = parts.num; m.typed = nil; return }
+            // 2.55 从另一个框直接点过来：那个框打的数先交掉（两个框共用 typed，失焦那边有时后跑、读到的已经被这里清空了）
+            if f { if let t = m.typed, t.0 != weight { m.send(.setValue(weight: t.0, v: t.1)) }; text = parts.num; m.typed = nil; return }
             // 2.51 只交还没交过的：点 ＋ − / 记一组时已经先把打的数记下了（typed 清空），收键盘时不再交一次（以前把 ＋ 撤回、或者写到下一个动作上）
             let t = m.typed; m.typed = nil
             if let t = t, t.0 == weight, text != parts.num { m.send(.setValue(weight: weight, v: t.1)) }
@@ -1254,12 +1257,17 @@ struct RepeatButton<Label: View>: View {
     @ViewBuilder let label: () -> Label
     @State private var pressed = false
     @State private var timer: Timer?
+    /// 2.55 系统打断手势（来电、拉控制中心、弹系统提示）时不调 onEnded：靠它变回 false 停下（以前一直加到 1000 kg）
+    @GestureState private var holding = false
+
+    private func stop() { pressed = false; timer?.invalidate(); timer = nil }
 
     var body: some View {
         label()
             .opacity(pressed ? 0.45 : 1)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
+                .updating($holding) { _, st, _ in st = true }
                 .onChanged { _ in
                     guard !pressed else { return }
                     pressed = true
@@ -1268,11 +1276,10 @@ struct RepeatButton<Label: View>: View {
                         timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in action() }
                     }
                 }
-                .onEnded { _ in
-                    pressed = false
-                    timer?.invalidate(); timer = nil
-                })
-            .onDisappear { timer?.invalidate(); timer = nil }
+                .onEnded { _ in stop() })
+            .onChange(of: holding) { h in if !h { stop() } }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in stop() }
+            .onDisappear { stop() }
     }
 }
 

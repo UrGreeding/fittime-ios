@@ -57,7 +57,8 @@ extension FitTimeAttributes.ContentState {
     /// 2.28：点过一下「开始」时，到时间没点第二下也靠这个变回去
     var staleDate: Date? {
         let rest = phase == "rest" ? restEnd : nil
-        guard let a = arm else { return rest }
+        // 2.55：已经过期的「再点一下」当没有（不然返回过去的时间，休息到点时系统不会再标一次过时）
+        guard let a = arm, a > Date() else { return rest }
         if let r = rest, r > Date(), r < a { return r }
         return a
     }

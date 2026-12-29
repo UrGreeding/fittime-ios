@@ -113,6 +113,20 @@ final class MergeTests: XCTestCase {
         }
     }
 
+    /// 2.55 计划都做完了：App 重开（提醒标记按时间重算）以后也不再响「休息够了」
+    func testPlanDoneQuiet() throws {
+        let kv = KV(dir: FileManager.default.temporaryDirectory.appendingPathComponent("ft-pd-" + UUID().uuidString))
+        let ft = FT(kv: kv); var t = 1_800_000_000_000.0; ft.now = { t }; ft.reload()
+        ft.selectedType = "strength"
+        ft.setPlan([PItem(ex: "杠铃卧推", sets: 1, reps: 8, rest: 90)])
+        XCTAssertTrue(ft.runAct("start")); t += 10_000; _ = ft.runAct("setstart"); t += 30_000
+        XCTAssertTrue(ft.runAct("lap", w: 60, r: 8)); XCTAssertNil(ft.nextPlanItem())
+        t += 5_000; ft.resetAlerts(passed: true)
+        var rang: [String] = []
+        for _ in 0..<300 { t += 1_000; if let a = ft.alertTick() { rang.append(a) } }
+        XCTAssertEqual(rang, [], "每秒看一次，5 分钟都不响")
+    }
+
     /// 改成别的计划、不合了：早上那次的备注不带过来；开始时提示一句
     func testNoteAndStart() throws {
         let (T, m) = try fixture(), ft = make(m["ls"], T)
