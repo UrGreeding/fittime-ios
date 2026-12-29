@@ -98,7 +98,7 @@ extension Hub {
                 ft.cycles.append(x); ft.persistCycles()
             }
             if let pd = ft.pickedDay, id == ft.currentScheme(), !days.contains(where: { $0.s("id") == pd && !$0.b("rest") }) { ft.pickedDay = nil; ft.savePick() }
-            close(did); toast("周期「\(n)」已保存"); refreshTimer(); refresh()
+            close(did); refreshTimer(); refresh()
             if isNew && ft.active == nil && ft.currentScheme() != id {
                 Task {
                     guard await ask("现在就用「\(n)」？", text: "今天的计划会换成这个周期轮到的那天", ok: "用它", cancel: "先不用") != nil else { return }

@@ -12,6 +12,18 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
     private let host: UIHostingController<TimerView>
     private let pagesHost: UIHostingController<PagesRoot>
     private let bar = UITabBar()
+    /// 2.56 底栏浮起来（iOS 26 的样子，三个 App 一样，用户 2026-12-29 定）：手机上一条圆角条离开底边浮着
+    /// （左右各 12、离底边「安全区 + 14」、高 62），半透明虚化、细边、淡阴影；记录页右边单独一个圆形主色「＋」（= 补录）。
+    /// 平板（宽屏）还是贴底的整条
+    let barWrap = UIView()
+    private let barGlass = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
+    let addButton = UIButton(type: .system)
+    static let fbarH: CGFloat = 62, fbarB: CGFloat = 14, fbarGap: CGFloat = 10
+    private var floatCs: [NSLayoutConstraint] = [], flatCs: [NSLayoutConstraint] = []
+    private var barRight: NSLayoutConstraint!
+    /// 弹窗后面虚化的一层，盖住页面、底栏和「＋」
+    private(set) lazy var blur = BackBlur(root: self)
+    var floating: Bool { traitCollection.horizontalSizeClass != .regular }
     private let toastBar = ToastBar()
     /// 2.41：计时页的提示条放顶上（底部是「开始训练」，会被盖住），别的页在底部，和安卓一样
     private var toastTop: NSLayoutConstraint!, toastBottom: NSLayoutConstraint!
@@ -62,23 +74,58 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
             h.view.backgroundColor = .clear
         }
         pagesHost.view.backgroundColor = .systemGroupedBackground
-        view.addSubview(bar)
+        view.addSubview(barWrap)
+        barWrap.addSubview(barGlass); barWrap.addSubview(bar)
         bar.delegate = self
         let icons = ["timer", "list.bullet", "chart.bar", "gearshape"], titles = ["计时", "记录", "统计", "设置"]
         bar.items = (0..<4).map { UITabBarItem(title: titles[$0], image: UIImage(systemName: icons[$0]), tag: $0) }
         bar.selectedItem = bar.items?.first
-        for v in [host.view!, pagesHost.view!, bar] { v.translatesAutoresizingMaskIntoConstraints = false }
+        for v in [host.view!, pagesHost.view!, bar, barWrap, barGlass, addButton] { v.translatesAutoresizingMaskIntoConstraints = false }
+        // 圆角条：玻璃底（圆角、裁边）+ 细边，阴影画在外面那层（不裁边）
+        barGlass.layer.cornerRadius = Self.fbarH / 2; barGlass.layer.cornerCurve = .continuous; barGlass.clipsToBounds = true
+        barGlass.layer.borderWidth = 0.5; barGlass.layer.borderColor = UIColor.separator.cgColor
+        barWrap.layer.shadowColor = UIColor.black.cgColor; barWrap.layer.shadowOpacity = 0.12; barWrap.layer.shadowRadius = 14; barWrap.layer.shadowOffset = CGSize(width: 0, height: 8)
+        let ap = UITabBarAppearance(); ap.configureWithTransparentBackground()
+        bar.standardAppearance = ap; bar.scrollEdgeAppearance = ap
+        // 右边的圆「＋」
+        var cfg = UIButton.Configuration.filled(); cfg.cornerStyle = .capsule
+        cfg.image = UIImage(systemName: "plus", withConfiguration: UIImage.SymbolConfiguration(pointSize: 24, weight: .semibold))
+        addButton.configuration = cfg
+        addButton.accessibilityLabel = "补录训练"
+        addButton.layer.shadowColor = UIColor.black.cgColor; addButton.layer.shadowOpacity = 0.18; addButton.layer.shadowRadius = 12; addButton.layer.shadowOffset = CGSize(width: 0, height: 8)
+        addButton.addAction(UIAction { [weak self] _ in self?.pages.page("new", nil) }, for: .touchUpInside)
+        view.addSubview(addButton)
         var cs: [NSLayoutConstraint] = [
-            bar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            bar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            bar.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            bar.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -49),
+            barGlass.topAnchor.constraint(equalTo: barWrap.topAnchor), barGlass.bottomAnchor.constraint(equalTo: barWrap.bottomAnchor),
+            barGlass.leadingAnchor.constraint(equalTo: barWrap.leadingAnchor), barGlass.trailingAnchor.constraint(equalTo: barWrap.trailingAnchor),
+            bar.leadingAnchor.constraint(equalTo: barWrap.leadingAnchor, constant: 6), bar.trailingAnchor.constraint(equalTo: barWrap.trailingAnchor, constant: -6),
+            addButton.widthAnchor.constraint(equalToConstant: Self.fbarH), addButton.heightAnchor.constraint(equalToConstant: Self.fbarH),
+            addButton.centerYAnchor.constraint(equalTo: barWrap.centerYAnchor),
+            addButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -12),
         ]
         for h in [host.view!, pagesHost.view!] {
             cs += [h.topAnchor.constraint(equalTo: view.topAnchor), h.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-                   h.trailingAnchor.constraint(equalTo: view.trailingAnchor), h.bottomAnchor.constraint(equalTo: bar.topAnchor)]
+                   h.trailingAnchor.constraint(equalTo: view.trailingAnchor), h.bottomAnchor.constraint(equalTo: view.bottomAnchor)]
         }
         NSLayoutConstraint.activate(cs)
+        // 手机：浮着；内容一直铺到屏幕底（条后面能看到内容），底下用 additionalSafeAreaInsets 让出条的高度
+        barRight = barWrap.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -12)
+        floatCs = [
+            barWrap.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 12), barRight,
+            barWrap.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -Self.fbarB),
+            barWrap.heightAnchor.constraint(equalToConstant: Self.fbarH),
+            bar.centerYAnchor.constraint(equalTo: barWrap.centerYAnchor), bar.heightAnchor.constraint(equalToConstant: 49),
+        ]
+        // 平板：贴底的整条（和以前一样）
+        flatCs = [
+            barWrap.leadingAnchor.constraint(equalTo: view.leadingAnchor), barWrap.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            barWrap.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            barWrap.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -49),
+            bar.topAnchor.constraint(equalTo: barWrap.topAnchor), bar.bottomAnchor.constraint(equalTo: barWrap.bottomAnchor),
+        ]
+        layoutBar()
+        blur.frame = view.bounds; blur.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(blur)
 
         // 网页的小提示（toast）：原生页上也看得到
         toastBar.translatesAutoresizingMaskIntoConstraints = false
@@ -90,8 +137,29 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
             toastBar.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -48),
         ])
         toastTop = toastBar.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8)
-        toastBottom = toastBar.bottomAnchor.constraint(equalTo: bar.topAnchor, constant: -16)
+        toastBottom = toastBar.bottomAnchor.constraint(equalTo: barWrap.topAnchor, constant: -16)
         refresh()
+    }
+
+    /// 手机浮着 / 平板贴底：换约束、换样子；「＋」只在手机的记录页
+    func layoutBar() {
+        let f = floating
+        NSLayoutConstraint.deactivate(f ? flatCs : floatCs); NSLayoutConstraint.activate(f ? floatCs : flatCs)
+        barGlass.layer.cornerRadius = f ? Self.fbarH / 2 : 0; barGlass.layer.borderWidth = f ? 0.5 : 0
+        barWrap.layer.shadowOpacity = f ? 0.12 : 0
+        if !f { let ap = UITabBarAppearance(); ap.configureWithDefaultBackground(); bar.standardAppearance = ap; bar.scrollEdgeAppearance = ap; barGlass.isHidden = true }
+        else { let ap = UITabBarAppearance(); ap.configureWithTransparentBackground(); bar.standardAppearance = ap; bar.scrollEdgeAppearance = ap; barGlass.isHidden = false }
+        let add = f && tabIndex == 1
+        addButton.isHidden = !add
+        barRight.constant = add ? -(12 + Self.fbarH + Self.fbarGap) : -12
+        // 页面底下让出条的高度（条高 + 离底边 + 一点空），最后一张卡片能滚到条上面；平板贴底时内容本来就在条上面
+        let inset: CGFloat = f ? Self.fbarH + Self.fbarB + 8 : 49
+        for h in [host, pagesHost] as [UIViewController] where h.additionalSafeAreaInsets.bottom != inset { h.additionalSafeAreaInsets.bottom = inset }
+    }
+
+    override func traitCollectionDidChange(_ previous: UITraitCollection?) {
+        super.traitCollectionDidChange(previous)
+        if previous?.horizontalSizeClass != traitCollection.horizontalSizeClass { layoutBar() }
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -122,6 +190,7 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
         host.view.isHidden = !showsNative
         pagesHost.view.isHidden = !pagesNative
         if toastBar.superview === view { toastTop.isActive = tabIndex == 0; toastBottom.isActive = tabIndex != 0 }
+        layoutBar()
         if nav.tab != tabIndex { nav.tab = tabIndex }
         syncDialogs()
     }
@@ -206,7 +275,7 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
         let d = want[shown.count]
         let vc = d.ask ? alert(d) : sheet(d)
         shown.append((d.id, vc))
-        syncing = true; unstick()
+        syncing = true; unstick(); blur.start()
         topController.present(vc, animated: true) { [weak self] in self?.syncing = false; self?.syncDialogs() }
     }
 
@@ -323,7 +392,7 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
             ])
             if host === view {
                 toastTop = toastBar.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8)
-                toastBottom = toastBar.bottomAnchor.constraint(equalTo: bar.topAnchor, constant: -16)
+                toastBottom = toastBar.bottomAnchor.constraint(equalTo: barWrap.topAnchor, constant: -16)
                 toastTop.isActive = tabIndex == 0; toastBottom.isActive = tabIndex != 0
             } else {
                 toastBar.topAnchor.constraint(equalTo: host.safeAreaLayoutGuide.topAnchor, constant: 8).isActive = true
@@ -333,7 +402,7 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
     }
 
     /// 在最上面弹一个（提示框等）
-    func present(top vc: UIViewController) { topController.present(vc, animated: true) }
+    func present(top vc: UIViewController) { blur.start(); topController.present(vc, animated: true) }
 
     func share(name: String, text: String) {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(name.replacingOccurrences(of: "/", with: "-"))

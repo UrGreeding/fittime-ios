@@ -174,7 +174,7 @@ extension FT {
         if other { return msg.nilIfEmpty ?? "现在是「\(user!.s("name"))」，正在同步这个账号的记录" }
         var m = msg
         if adopt { m = (m.isEmpty ? "" : m + "。") + "这台设备上原来的 \(count) 条记录归到「\(user!.s("name"))」，正在上传" }
-        return m.nilIfEmpty ?? "设置已保存"
+        return m // 2.56 存好不弹「已保存」（空就不提示）
     }
     /// 退出登录（没同步完的先问过了）：清掉这个人的数据
     func logout() async {

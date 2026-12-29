@@ -2,6 +2,7 @@ import SwiftUI
 
 /// 记录页：按月收起（本月、上个月展开，更早的一行「10月 · 18 次 · 14 小时」，点开再看），月里按天分组的系统列表；点一条看详情（原生），左滑删除（先问一下），右上「＋」补录（网页的补录表单，翻译成原生的面板）
 struct HistoryView: View {
+    @Environment(\.horizontalSizeClass) private var hSize
     @ObservedObject var pages: PagesModel
     @State private var askDel: HItem?
     @State private var q: String // 2.32 搜动作
@@ -100,8 +101,11 @@ struct HistoryView: View {
             .navigationDestination(for: ExLogKey.self) { ExLogView(ex: $0.ex) }
             .navigationDestination(for: String.self) { id in RecordView(pages: pages, id: id) }
             .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button { pages.page("new", nil) } label: { Label("补录", systemImage: "plus") }
+                // 2.56 手机上由浮着的底栏右边的圆「＋」补录；平板（宽屏）底栏贴底，还在右上角
+                if hSize == .regular {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button { pages.page("new", nil) } label: { Label("补录", systemImage: "plus") }
+                    }
                 }
             }
             .confirmationDialog("删除这条记录？", isPresented: Binding(get: { askDel != nil }, set: { if !$0 { askDel = nil } }), titleVisibility: .visible) {

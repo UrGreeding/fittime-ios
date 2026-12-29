@@ -145,7 +145,7 @@ extension Hub {
                 guard let cd = ft.cycleDay(key) else { return }
                 var days = ft.cycles[cd.ci].a("days"); days[cd.di]["items"] = .arr(list.map { $0.json }); days[cd.di]["name"] = .str(n)
                 ft.cycles[cd.ci]["days"] = .arr(days); ft.cycles[cd.ci]["updatedAt"] = .num(ft.now()); ft.persistCycles()
-                ft.registerTplStatics(); ft.curExPicked = false; close("tplEditDialog"); toast("计划已保存"); refreshTimer()
+                ft.registerTplStatics(); ft.curExPicked = false; close("tplEditDialog"); refreshTimer()
             }), note: "以后轮到「\(dn)」都按这个练")
             return
         }
@@ -159,7 +159,7 @@ extension Hub {
                     ft.plansList[i]["deleted"] = true; ft.plansList[i]["updatedAt"] = .num(ft.now()); ft.persistPlans()
                 }
             } else { ft.setPlan(list) }
-            ft.curExPicked = false; close("tplEditDialog"); toast("计划已保存"); refreshTimer()
+            ft.curExPicked = false; close("tplEditDialog"); refreshTimer()
         }), note: rcj ? "只在 FitTime 里微调，日常记那边不变" : "以后轮到「\(dn)」都按这个练", fixedName: true,
            reset: ft.customPlan(key) != nil ? (title: rcj ? "恢复为日常记的" : "恢复默认", items: def) : nil, asTpl: false)
     }

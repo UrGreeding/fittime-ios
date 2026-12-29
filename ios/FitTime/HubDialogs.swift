@@ -798,7 +798,7 @@ extension Hub {
                 ft.persistTemplates()
             }
             ft.registerTplStatics()
-            close(did); toast("计划「\(n)」已保存"); refreshTimer()
+            close(did); refreshTimer()
         }
         open(did) { [self] in
             var ns: [MNode] = []

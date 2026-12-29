@@ -78,6 +78,7 @@ struct TimerView: View {
             if m.editing { doneBar }
         }
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .onChange(of: sheet != nil) { if $0 { Hub.shared.root?.blur.start() } } // 2.56 弹窗后面虚化
         .sheet(item: $sheet) { s in
             Group {
                 switch s {

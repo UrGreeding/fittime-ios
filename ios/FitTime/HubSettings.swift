@@ -213,7 +213,7 @@ extension Hub {
                 }
                 ft.settings["customTypes"] = .arr(list); ft.saveSettings(); ft.applyCustomTypes(); close(did)
                 let to = ft.rcjWriting() ? ft.guessCardio(nm) : nil
-                toast(t != nil ? "已保存「\(nm)」" : to != nil ? "已添加「\(nm)」，练完写进日常记的「\(to!.s("name"))」" : "已添加「\(nm)」，在计时页就能选")
+                if t == nil { toast(to != nil ? "已添加「\(nm)」，练完写进日常记的「\(to!.s("name"))」" : "已添加「\(nm)」，在计时页就能选") }
             }
             return dialog(did, t != nil ? "编辑运动" : "添加运动", ns, left: ui.btn("td.cancel", "取消") { [self] in tryClose(did) }, right: ui.btn("td.save", "保存", st: "p") { saveNow() },
                           dirty: { first != (name, ico, mode) }, save: saveNow)
@@ -314,7 +314,7 @@ extension Hub {
                     if newKey != s.s("apiKey") { await doSwitch(url: u, key: newKey, user: nil, msg: ""); close(did); return }
                     if u != s.s("serverUrl") { ft.kv.remove(Key.sync); ft.syncState = ["lastPushLocal": 0, "lastPullServer": 0, "tplPush": 0, "tplPull": 0, "planPush": 0, "planPull": 0, "lastOk": 0] }
                     ft.settings["serverUrl"] = .str(u); ft.settings["localOnly"] = false; ft.saveSettings()
-                    close(did); toast("设置已保存")
+                    close(did)
                     await afterLogin()
                 }
             }
@@ -364,7 +364,7 @@ extension Hub {
             let m = try await ft.switchAccount(url: url, key: key, user: user, msg: msg) { [self] left in
                 await ask("换账号", text: "这台设备上还有 \(left) 条记录没同步到「\(s.s("userName").nilIfEmpty ?? "原来的账号")」，换账号后会从这台设备清掉。确定换吗？", ok: "换账号", danger: true) != nil
             }
-            toast(m)
+            if !m.isEmpty { toast(m) }
             await afterLogin()
             return true
         } catch {
@@ -428,7 +428,7 @@ extension Hub {
                 do {
                     let r = try await ft.api("POST", "/api/me", .obj(body))
                     ft.settings["userName"] = r["user"]["name"]; ft.saveSettings()
-                    toast(body["password"] != nil ? (owner ? "已保存，可以在别的设备用名字和密码登录了" : "密码已修改，其他设备要重新登录") : "已保存")
+                    if body["password"] != nil { toast(owner ? "可以在别的设备用名字和密码登录了" : "密码已修改，其他设备要重新登录") }
                     form["m.name"] = nil; form["m.pw"] = nil
                     ft.me = try? await ft.loadMe(); refresh()
                 } catch { toast((error as? APIError)?.message ?? "连不上服务器") }
