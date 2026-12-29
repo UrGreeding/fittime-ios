@@ -21,6 +21,8 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
     static let fbarH: CGFloat = 62, fbarB: CGFloat = 14, fbarGap: CGFloat = 10
     private var floatCs: [NSLayoutConstraint] = [], flatCs: [NSLayoutConstraint] = []
     private var barRight: NSLayoutConstraint!
+    /// 弹窗后面虚化的一层，盖住页面、底栏和「＋」
+    private(set) lazy var blur = BackBlur(root: self)
     var floating: Bool { traitCollection.horizontalSizeClass != .regular }
     private let toastBar = ToastBar()
     /// 2.41：计时页的提示条放顶上（底部是「开始训练」，会被盖住），别的页在底部，和安卓一样
@@ -122,6 +124,8 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
             bar.topAnchor.constraint(equalTo: barWrap.topAnchor), bar.bottomAnchor.constraint(equalTo: barWrap.bottomAnchor),
         ]
         layoutBar()
+        blur.frame = view.bounds; blur.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(blur)
 
         // 网页的小提示（toast）：原生页上也看得到
         toastBar.translatesAutoresizingMaskIntoConstraints = false
@@ -271,7 +275,7 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
         let d = want[shown.count]
         let vc = d.ask ? alert(d) : sheet(d)
         shown.append((d.id, vc))
-        syncing = true; unstick()
+        syncing = true; unstick(); blur.start()
         topController.present(vc, animated: true) { [weak self] in self?.syncing = false; self?.syncDialogs() }
     }
 
@@ -398,7 +402,7 @@ final class RootController: UIViewController, UITabBarDelegate, UIAdaptivePresen
     }
 
     /// 在最上面弹一个（提示框等）
-    func present(top vc: UIViewController) { topController.present(vc, animated: true) }
+    func present(top vc: UIViewController) { blur.start(); topController.present(vc, animated: true) }
 
     func share(name: String, text: String) {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(name.replacingOccurrences(of: "/", with: "-"))

@@ -9,12 +9,12 @@ enum A11y {
     static func anim(_ a: Animation) -> Animation? { reduceMotion ? nil : a }
 }
 
-/// 2.53（apple-design §1）：按下的那一下就有反应：缩到 0.97、稍微变暗，0.1 秒到位；减弱动态效果时只变暗不缩
+/// 2.53（apple-design §1）：按下的那一下就有反应：缩到 0.96，0.1 秒到位；减弱动态效果时不缩、只变暗（2.56 三个 App 一样：平时不变暗）
 struct PressStyle: ButtonStyle {
     func makeBody(configuration c: Configuration) -> some View {
         c.label
-            .scaleEffect(c.isPressed && !A11y.reduceMotion ? 0.97 : 1)
-            .opacity(c.isPressed ? 0.8 : 1)
+            .scaleEffect(c.isPressed && !A11y.reduceMotion ? 0.96 : 1)
+            .opacity(c.isPressed && A11y.reduceMotion ? 0.8 : 1)
             .animation(.easeOut(duration: 0.1), value: c.isPressed)
     }
 }
