@@ -189,6 +189,25 @@ final class MergeTests: XCTestCase {
         XCTAssertTrue((ft.rcjSame.obj ?? [:]).isEmpty)
     }
 
+    /// 2.58 没网时结束、App 被关掉：再打开不会又变成「正在进行」；有网了告诉服务器，说到了就不再记着
+    func testEndedKept() async throws {
+        let old = try server { _ in nil }; old.settings["serverUrl"] = "http://127.0.0.1:9"; old.kv.set(Key.settings, old.settings) // 连不上
+        let mine: JSON = ["id": "z9", "type": "strength", "startedAt": .num(old.now() - 60_000), "pausedMs": 0, "laps": [], "gone": [], "owner": ["dev": .str(old.devId), "name": "iPhone App"]]
+        old.kv.set(Key.active, mine); old.reload()
+        XCTAssertEqual(old.net.mine, "z9", "打开时就在练的")
+        old.active = nil; old.saveActive()
+        XCTAssertEqual(old.kv.get(Key.ended)?.arr?.compactMap { $0.str }, ["z9"], "马上就存下来")
+        await old.liveEnd("z9")
+        XCTAssertEqual(old.net.untold, ["z9"], "没说到：留着")
+        let ft = FT(kv: old.kv)
+        ft.liveApply(mine)
+        XCTAssertNil(ft.active, "服务器推来旧的：不拉回来"); XCTAssertEqual(ft.net.endQueue, ["z9"], "接着告诉服务器")
+        ft.settings["serverUrl"] = "http://fake.test"
+        await ft.liveEnd("z9")
+        XCTAssertNil(ft.kv.get(Key.ended)); XCTAssertTrue(ft.net.endQueue.isEmpty)
+        ft.liveApply(mine); XCTAssertNil(ft.active, "说到了以后晚到的旧状态也不拉")
+    }
+
     /// 正在发的时候又改了：后一次也要发到（以前会丢）；没网放回队列，下次再发
     func testQueueKeepsLateEdits() async throws {
         var n = 0; var ft: FT!

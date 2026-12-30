@@ -11,6 +11,8 @@ final class NetState {
     var detached: String? = nil, mine: String? = nil
     var force: String? = nil // 2.51 接管（在这台继续）时没传上去：重试时照样算接管（同网页 liveForce）
     var seen = Set<String>(), ended = Set<String>(), endQueue = Set<String>()
+    /// 2.58 结束了、还没告诉服务器的训练（Key.ended，存盘）：没网时结束、App 被关掉，下次打开时服务器上那份旧的不能又变成「正在进行」（同网页 1.41.8）
+    var untold = Set<String>()
     var foreground = true
     var restAlerted = false, preAlerted = false
     // 记录按月收起 / 统计的动作进步
@@ -148,7 +150,7 @@ extension FT {
     func liveLocal() {
         if net.applying { return }
         guard let a = active else {
-            if let id = net.mine { net.mine = nil; net.ended.insert(id) /* 2.27 先记成结束：同步要几秒，这期间服务器推来的旧状态不能把它又拉回来 */; Task { @MainActor [weak self] in await self?.syncFlush(); await self?.liveEnd(id) } }
+            if let id = net.mine { net.mine = nil; net.ended.insert(id); net.untold.insert(id); saveUntold() /* 2.27 先记成结束：同步要几秒，这期间服务器推来的旧状态不能把它又拉回来 */; Task { @MainActor [weak self] in await self?.syncFlush(); await self?.liveEnd(id) } }
             return
         }
         if viewing() || a.s("id") == net.detached && !a.s("id").isEmpty { return }
@@ -165,6 +167,7 @@ extension FT {
         var force = f
         if force { net.force = active!.s("id") } else { force = net.force == active!.s("id") }
         do {
+            for id in net.endQueue { await liveEnd(id) } // 上一次的结束还没告诉服务器：先说，不然新的这次会被当成「另一台也在练」
             if net.clockRtt == .infinity { _ = try await liveFetch("GET", "") }
             guard let a = active else { return }
             var doc = Self.liveShift(a, net.clockOff); doc["updatedAt"] = .num(now() + net.clockOff)
@@ -180,10 +183,11 @@ extension FT {
             if d["active"].obj != nil && !moved { liveApply(d["active"]) }
         } catch { net.dirty = true }
     }
+    func saveUntold() { if net.untold.isEmpty { kv.remove(Key.ended) } else { kv.set(Key.ended, .arr(net.untold.sorted().map { .str($0) })) } }
     func liveEnd(_ id: String) async {
-        net.ended.insert(id); net.endQueue.insert(id)
+        net.ended.insert(id); net.endQueue.insert(id); net.untold.insert(id); saveUntold()
         guard liveOn else { return }
-        if let (st, _) = try? await liveFetch("POST", "/end", ["id": .str(id)]), st < 500 { net.endQueue.remove(id) }
+        if let (st, _) = try? await liveFetch("POST", "/end", ["id": .str(id)]), st < 500 { net.endQueue.remove(id); net.untold.remove(id); saveUntold() }
     }
     /// 本机的这次训练没了（另一台结束了 / 放弃了）
     func liveGone(_ msg: String?) {

@@ -3,6 +3,11 @@
 2.19 起 App 全部原生：不再内嵌网页，只和服务器的接口交换数据；改规则要网页、iPhone（ios/FitTime/Core）、安卓一起改，tests/e2e/coreparity.mjs 生成 core.json 和网页对拍。这里记 App 的版本（ios/project.yml 的 MARKETING_VERSION）。
 编译发布只在用户要求时：bash scripts/ios-release.sh
 
+## [2.58] - 2026-12-30
+
+### 修复
+- 没网时结束训练、App 又被关掉，有网再打开不会又变成「正在进行」，也不会存成两条
+
 ## [2.57] - 2026-12-30
 
 ### 修改

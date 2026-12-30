@@ -174,6 +174,8 @@ final class FT: ObservableObject {
         rcjAsk = kv.load(Key.rcjAsk, [:]); rcjSame = kv.load(Key.rcjSame, [:])
         exLib = kv.get(Key.exLib).flatMap { $0.obj == nil ? nil : $0 }
         devId = kv.get(Key.devId)?.str ?? { let id = UUID().uuidString.lowercased(); kv.set(Key.devId, .str(id)); return id }()
+        net.untold = Set((kv.load(Key.ended, []).arr ?? []).compactMap { $0.str }); net.endQueue = net.untold; net.ended.formUnion(net.untold)
+        net.mine = active.flatMap { viewing() || $0.s("id").isEmpty ? nil : $0.s("id") } // 打开时就在练的：结束时也要告诉服务器（同网页）
         exercises = Strength.builtin; staticEx = Strength.staticBuiltin; exLibAdded = 0
         if let lib = exLib { exLibAdded = mergeExLib(lib.a("exercises")) }
         applyCustomTypes()
