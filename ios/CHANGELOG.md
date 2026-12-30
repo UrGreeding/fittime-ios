@@ -3,6 +3,11 @@
 2.19 起 App 全部原生：不再内嵌网页，只和服务器的接口交换数据；改规则要网页、iPhone（ios/FitTime/Core）、安卓一起改，tests/e2e/coreparity.mjs 生成 core.json 和网页对拍。这里记 App 的版本（ios/project.yml 的 MARKETING_VERSION）。
 编译发布只在用户要求时：bash scripts/ios-release.sh
 
+## [2.57] - 2026-12-30
+
+### 修改
+- 底栏去掉悬浮的「＋」，四个页面底栏一样宽；补录的「＋」放回记录页右上角
+
 ## [2.56] - 2026-12-29
 
 ### 修改（三个 App 统一界面，按苹果规范）

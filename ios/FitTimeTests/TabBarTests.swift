@@ -2,7 +2,7 @@ import XCTest
 import UIKit
 @testable import FitTime
 
-/// 2.56 底栏浮起来（三个 App 一样，用户 2026-12-29 定）：手机上一条圆角条离开底边浮着，记录页右边一个圆「＋」
+/// 2.56 底栏浮起来（三个 App 一样，用户 2026-12-29 定）：手机上一条圆角条离开底边浮着
 @MainActor final class TabBarTests: XCTestCase {
     private func root() -> (RootController, UIWindow) {
         let r = RootController(), w = UIWindow(frame: UIScreen.main.bounds)
@@ -19,20 +19,26 @@ import UIKit
         XCTAssertEqual(f.minX, v.safeAreaInsets.left + 12, accuracy: 0.5, "左边留 12")
     }
 
-    func testAddOnlyOnHistory() throws {
+    /// 2.57 不放悬浮的「＋」：四个页面条都占满；补录在记录页右上角
+    func testBarFullAndAddInNavBar() async throws {
         let (r, w) = root(); defer { w.isHidden = true }
-        try XCTSkipUnless(r.floating)
         let v = r.view!
-        r.select(0); v.layoutIfNeeded()
-        XCTAssertTrue(r.addButton.isHidden, "计时页没有「＋」")
-        XCTAssertEqual(v.bounds.width - r.barWrap.frame.maxX, v.safeAreaInsets.right + 12, accuracy: 0.5, "没有「＋」时条占满")
-        r.select(1); v.layoutIfNeeded()
-        XCTAssertFalse(r.addButton.isHidden, "记录页有「＋」")
-        XCTAssertEqual(r.addButton.frame.width, RootController.fbarH, accuracy: 0.5, "圆的，和条一样高")
-        XCTAssertLessThanOrEqual(r.barWrap.frame.maxX + RootController.fbarGap, r.addButton.frame.minX + 0.5, "条让出「＋」的位置，不重叠")
-        XCTAssertEqual(r.addButton.frame.midY, r.barWrap.frame.midY, accuracy: 0.5, "和条对齐")
-        r.select(2); v.layoutIfNeeded()
-        XCTAssertTrue(r.addButton.isHidden, "统计页没有")
+        if r.floating {
+            for i in 0..<4 {
+                r.select(i); v.layoutIfNeeded()
+                XCTAssertEqual(v.bounds.width - r.barWrap.frame.maxX, v.safeAreaInsets.right + 12, accuracy: 0.5, "第 \(i) 页条占满")
+                XCTAssertFalse(v.subviews.contains { $0 is UIButton }, "第 \(i) 页没有悬浮的按钮")
+            }
+        }
+        r.select(1)
+        try await wait { self.topRightItems(r) == 1 }
+        XCTAssertEqual(topRightItems(r), 1, "记录页右上角一个「＋」")
+    }
+
+    private func topRightItems(_ vc: UIViewController) -> Int {
+        let it = (vc as? UINavigationController)?.topViewController?.navigationItem
+        let own = max(it?.rightBarButtonItems?.count ?? 0, it?.trailingItemGroups.reduce(0) { $0 + $1.barButtonItems.count } ?? 0)
+        return vc.children.filter { !$0.view.isHidden }.reduce(own) { $0 + topRightItems($1) }
     }
 
     /// 页面底下让出条的高度：最后一张卡片、计时页的「开始训练」能放到条上面
@@ -54,7 +60,7 @@ import UIKit
         XCTAssertEqual(BackBlur.progress(top: 844, height: 844), 0, "收下去了：清楚")
     }
 
-    /// 弹窗弹上来变虚、关了变清楚；顺便截图：底栏和「＋」、弹窗后面
+    /// 弹窗弹上来变虚、关了变清楚；顺便截图：底栏、弹窗后面
     func testBlurBehindSheet() async throws {
         let (r, w) = root(); defer { w.isHidden = true }
         for (name, st) in [("浅", UIUserInterfaceStyle.light), ("深", .dark)] {

@@ -58,7 +58,8 @@ final class AlignTests: XCTestCase {
         XCTAssertEqual(panel.first { $0.k == "item" }?.ico, "cur")
         XCTAssertNotNil(panel.first { $0.k == "item" }?.c, "点一下换过去")
         // 2.21 / 网页 1.35.69：「编辑…」打开编辑窗（顶上一行说明改的是谁），每个动作下面一排 ↑ ✕
-        XCTAssertEqual(try nodes("panelEdit").first?.t, "以后轮到「推」都按这个练")
+        // 网页 1.41.2 起窗口顶上先有「取消 / 添加」，下面才是说明
+        XCTAssertEqual(try nodes("panelEdit").prefix(3).map(\.t), ["取消", "添加", "以后轮到「推」都按这个练"])
         XCTAssertEqual(try nodes("panelEdit").first { $0.k == "line" }?.parts.map(\.t), ["↑", "✕"])
         let d = MDialog(try fixture().o("setDlg"))
         XCTAssertEqual(d.t, "杠铃卧推 · 第 2 组")
