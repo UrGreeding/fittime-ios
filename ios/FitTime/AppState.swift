@@ -53,14 +53,14 @@ final class AppState {
         hub?.root?.update(session: session, info: TimerInfo.from(d["t"]), plan: widget.items)
     }
 
-    func pageLive(_ v: Any?) {
+    func pageLive(_ v: Any?, now: Date = Date()) {
         guard pending.isEmpty else { return }
         var s = FitTimeAttributes.ContentState.from(v)
         if s != nil { s?.ok = session?.started == true ? session?.okActs : nil }
         // 2.53 「再点一下」只要还在、阶段没变就留着：到点由 arm() 里排的 disarm 清掉（读的地方都用 armed(now) 看过没过期）。
         // 以前这里用当下时间判断过没过期：锁屏更新慢（云上模拟器 5 秒以上）时网页的新状态一来就把刚设的清掉了（testMisstart 偶尔失败）
         // 2.55：过期 10 秒以上的不抄（App 在 5 秒内被杀、disarm 没跑时，过期的会一直留着，锁屏休息到点也不变「休息够了」）
-        if let l = widget.live, l.armed(Date().addingTimeInterval(-10)), s?.phase == l.phase { s?.arm = l.arm }
+        if let l = widget.live, l.armed(now.addingTimeInterval(-10)), s?.phase == l.phase { s?.arm = l.arm }
         LiveActivity.apply(s)
         widget.live = s; save(); syncAlerts()
     }
@@ -130,6 +130,8 @@ final class AppState {
     }
 
     static let armSec: TimeInterval = 5
+    /// 真实时间过多久自己变回去（测试里调长：云上模拟器更新锁屏要十几秒，还没查就先变回去了）
+    static var disarmWait = armSec + 0.2
     /// 第一下：按钮变成橙色「再点一下开始」，5 秒没点第二下就变回去
     private func arm(_ now: Date) async -> Bool {
         guard let s = session else { return false }
@@ -141,7 +143,7 @@ final class AppState {
         } else { widget.arm = until; save(reload: false); Self.reloadNext() }
         let bg = UIApplication.shared.beginBackgroundTask(withName: "arm")
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: UInt64((Self.armSec + 0.2) * 1e9))
+            try? await Task.sleep(nanoseconds: UInt64(Self.disarmWait * 1e9))
             await disarm(until)
             UIApplication.shared.endBackgroundTask(bg)
         }
