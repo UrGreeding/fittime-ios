@@ -252,21 +252,21 @@ final class NativeTests: XCTestCase {
         XCTAssertFalse(ft.restOff("cycle"), "默认：每个运动都能在休息日开始")
         XCTAssertTrue(ft.restAllowed("cycle"))
         XCTAssertFalse(ft.restBlocked("cycle"), "休息日挡的是力量训练，不是骑行")
-        XCTAssertFalse(ft.nativeTimerInfo()["restDay"].bool, "计时页：骑行不是「今天休息」")
+        XCTAssertEqual(ft.nativeTimerInfo()["restDay"].bool, false, "计时页：骑行不是「今天休息」")
         XCTAssertTrue(ft.runAct("start"), "骑行在休息日也能直接开始")
         XCTAssertEqual(ft.active?.s("type"), "cycle")
         ft.active = nil
         // 力量训练：还是按计划走，休息日不给开始
         ft.selectedType = "strength"
         XCTAssertTrue(ft.restBlocked(), "不给类型就按现在选的运动算")
-        XCTAssertTrue(ft.nativeTimerInfo()["restDay"].bool, "计时页：力量训练照旧「今天休息」")
+        XCTAssertEqual(ft.nativeTimerInfo()["restDay"].bool, true, "计时页：力量训练照旧「今天休息」")
         XCTAssertFalse(ft.runAct("start"))
         // 设置 › 运动类型 里给骑行关掉「休息日也能开始」：和以前一样，休息日先选一天才能练
         ft.settings["restOff"] = .arr([.str("cycle")])
         ft.selectedType = "cycle"
         XCTAssertTrue(ft.restBlocked("cycle"))
         XCTAssertFalse(ft.runAct("start"))
-        XCTAssertTrue(ft.nativeTimerInfo()["restDay"].bool)
+        XCTAssertEqual(ft.nativeTimerInfo()["restDay"].bool, true)
         XCTAssertTrue(ft.restAllowed("run"), "只关骑行，跑步不受影响")
     }
 
