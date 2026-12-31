@@ -200,7 +200,7 @@ struct TimerFace: Equatable {
             }
             f.main = Button(title: "开始训练", cmd: .act(.start), tint: .green)
             if s?.can(.start) != true { f.main = Button(title: "开始训练", cmd: .webStart, tint: .green) }
-            if info.restDay { // 日常记今天休息：和网页一样写为什么，想练就选一天（选了就能开始）；2.60 只对力量训练这样
+            if info.restDay { // 日常记今天休息：和网页一样写为什么，想练就选一天（选了就能开始）；2.61 力量训练才走这里
                 f.top = "今天休息"; f.bottom = ""
                 f.cardTitle = "😌 今天休息"; f.cardCount = ""
                 f.hint = "日常记今天休息（\(info.rw.isEmpty ? "休息日" : info.rw)），不用练。还是要练就在下面选一天"
@@ -211,13 +211,17 @@ struct TimerFace: Equatable {
                 }
                 f.main = nil
             }
+            // 2.61 非力量运动在休息日也不给开始（总开关关掉了）：下面没有「选一天」可选，直接说去哪儿打开
+            if info.restDay && info.type != "strength" {
+                f.hint = "日常记今天休息（\(info.rw.isEmpty ? "休息日" : info.rw)），这个运动今天也不能开始。设置 › 连接日常记 里可以打开「休息日也可以开始训练」"
+            }
             if todayPlan && !info.restDay { f.hint = info.pm }
             if !info.restDay && !info.dh.isEmpty { // 网页训练日下面那行：部位 · 上次练的；「日常记今天」和顶上重复不要；今天已练的绿字单独一行
                 let parts = info.dh.filter { !$0.hasPrefix("日常记今天") }
                 f.carry = parts.first { $0.contains("今天已练") } ?? ""
                 f.hint = ((todayPlan ? [info.pm] : []) + parts.filter { !$0.contains("今天已练") }).joined(separator: " · ")
             }
-            // 2.60 日常记今天休息，但这个运动自己能开始（设置 › 运动类型 里开着「休息日也能开始」）：点开始就直接练
+            // 2.61 日常记今天休息，但这个运动照常能开始（设置 › 连接日常记 ›「休息日也可以开始训练」）：点开始就直接练
             if info.type != "strength" && !info.restDay && !info.rw.isEmpty {
                 f.hint = "日常记今天休息（\(info.rw)），\(s?.name ?? title)照常能练，练完照样写进日常记"
             }

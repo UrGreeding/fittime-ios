@@ -161,14 +161,13 @@ extension FT {
         let s = currentScheme()
         return s == "rcj" ? rcjRestToday() : isCycle(s) && splitDay(s, suggestedDayId(s))?.rest == true
     }
-    /// 2.60 休息日能开始哪些运动：设置 › 运动类型 里每个运动自己一个「休息日也能开始」，不选的记在 restOff
-    func restOff(_ type: String) -> Bool { settings.a("restOff").contains { $0.str == type } }
-    /// 这个运动休息日能不能开始：力量训练始终按日常记的计划停；别的默认能开始（练完照样写回日常记），单独关掉的除外
-    func restAllowed(_ type: String) -> Bool { type != "strength" && !restOff(type) }
-    /// 今天休息日挡不挡这个运动（补记锁屏上已经开始的不走这里）
+    /// 2.61 设置 › 连接日常记 ›「休息日也可以开始训练」（默认开）：今天休息时，力量训练照日常记的计划停，
+    /// 别的运动（列表里已有的，自己加的也在里面）照常能开始，练完照样写回日常记；关掉 = 和以前一样，休息日什么都不能开始
+    var restOtherOn: Bool { settings["restOther"].bool != false }
+    /// 今天休息日挡不挡这个运动：力量训练始终按计划挡，别的运动看那个开关（补记锁屏上已经开始的不走这里）
     func restBlocked(_ type: String? = nil) -> Bool {
         guard restMode() else { return false }
-        return !restAllowed(type ?? active?.s("type") ?? selectedType)
+        return (type ?? active?.s("type") ?? selectedType) == "strength" || !restOtherOn
     }
     func rcjRestWhy() -> String {
         let t = rcjPlan?["today"] ?? .null, d = rcjPlan?["program"]["days"][Int(t.d("idx"))] ?? .null
