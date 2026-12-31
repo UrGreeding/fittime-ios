@@ -556,6 +556,11 @@ extension Hub {
         ns.append(NUI.p(P?.obj != nil ? "训练计划：\(P!.s("name"))（\(Self.RCJ_MODE[P!.s("mode")] ?? "")，\(P!.a("days").count) 天一个循环）" + (today.isEmpty ? "" : " · \(today)") : "日常记里还没有设置训练计划"))
         ns.append(NUI.p(wt?.obj != nil ? "体重：\(Fmt.n(wt!.d("kg"))) kg" + (wt!.s("date").isEmpty ? "（档案里的体重）" : "（\(wt!.s("date")) 记录）") : "日常记里还没有体重记录"))
         if let f = ft.rcjPlan?.n("fetchedAt") { ns.append(NUI.p("同步于 \(Fmt.md(f)) \(Fmt.hm(f))", "m")) }
+        // 2.59 休息日也要能练：开着时不拦着，直接给「开始训练」（练的是日常记的下一个训练日）；关掉照以前，只在下面选一天
+        ns.append(NUI.row("休息日也能开始训练", "开着：日常记今天休息也一直显示「开始训练」，点了就练下一个训练日。关掉：休息日只在下面选一天才能练，和以前一样",
+                          ui.tog("r.reststart", s["restStart"].bool != false) { [self] v in
+            setS("restStart", .bool(v)); toast(v ? "以后休息日也能直接开始训练" : "休息日照以前：先选一天才能练"); refresh()
+        }))
         ns.append(NUI.row("练完自动写进日常记", "之后在 FitTime 里修改或删除，日常记也跟着改",
                           ui.tog("r.wb", st["writeBack"].bool != false) { [self] v in
             Task {

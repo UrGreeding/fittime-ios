@@ -33,7 +33,7 @@ extension FT {
     }
 
     func offlineSession() -> JSON? {
-        if active == nil && restMode() { return nil }
+        if active == nil && restBlocked() { return nil } // 2.59 开着「休息日也能开始训练」时锁屏 / 小组件也能开始
         let a = active, type = a?.s("type") ?? selectedType, last = a?.a("laps").last
         let q = offlineQueue()
         var s: JSON = ["id": .num(a?.d("startedAt") ?? 0), "type": .str(type), "name": .str(typeById[type]?.name ?? ""), "strength": .bool(type == "strength"),
@@ -82,6 +82,7 @@ extension FT {
         o["all"] = true
         o["sum"] = .str("今日 \(Int(Fmt.round(sumMin(Fmt.dayStart(now))))) 分钟 · 本周 \(Int(Fmt.round(sumMin(Fmt.weekStart(now))))) / \(Fmt.n(settings.d("goalMin"))) · 连续 \(streak()) 天")
         o["rw"] = .str(rest ? rcjRestWhy() : ""); o["auth"] = .str(auth); o["rm"] = room ?? .null; o["rc"] = .bool(false)
+        o["restStart"] = .bool(restStartOn) // 2.59 休息日也给「开始训练」（设置里能关掉）
         o["vn"] = .str(viewing() ? (viewingName ?? "另一台设备") : "")
         // 2.7：开始前训练日下面那行、训练中的下一个动作、同步状态
         var dh: [String] = []

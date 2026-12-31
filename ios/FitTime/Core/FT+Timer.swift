@@ -15,7 +15,7 @@ extension FT {
 
     /// 计时页上当前动作：训练中按记下的，没开始按计划下一个
     func syncCurEx() {
-        guard (active?.s("type") ?? selectedType) == "strength", !restMode() else { return }
+        guard (active?.s("type") ?? selectedType) == "strength", !restBlocked() else { return }
         if let c = active?.s("curEx"), !c.isEmpty { curEx = c; return }
         if !curExPicked || curEx.isEmpty {
             let plan = getPlan()
@@ -31,7 +31,8 @@ extension FT {
         if act == "start" {
             if active != nil { return false }
             // 2.51 补记锁屏 / 小组件 / Siri 上已经开始的：不再拦休息日（以前拦下后后面记的组全对不上，整次训练丢了）
-            if selectedType == "strength" && restMode() && !replay { onToast?(scheme == "rcj" ? "日常记今天休息。想练的话点「换」选一天" : "今天是休息日。想练的话点「跳过休息」或「换」"); return false }
+            // 2.59 设置 › 连接日常记 ›「休息日也能开始训练」开着时休息日也放行（restBlocked 已经是「该拦」）
+            if selectedType == "strength" && restBlocked() && !replay { onToast?(scheme == "rcj" ? "日常记今天休息。想练的话点「换」选一天" : "今天是休息日。想练的话点「跳过休息」或「换」"); return false }
             syncCurEx()
             let split: JSON = ["scheme": .str(scheme), "day": .str(currentDayId())], tplId = curTpl()?.s("id"), tplName = curTpl()?.s("name") ?? ""
             let base = selectedType == "strength" ? mergeBase(split, curTpl()?.s("name") ?? "", t) : nil

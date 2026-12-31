@@ -161,6 +161,11 @@ extension FT {
         let s = currentScheme()
         return s == "rcj" ? rcjRestToday() : isCycle(s) && splitDay(s, suggestedDayId(s))?.rest == true
     }
+    /// 2.59 设置 › 连接日常记 ›「休息日也能开始训练」：开着时日常记今天休息也一直显示「开始训练」，练什么自己选
+    /// （只有日常记给了动作的那天才照它的计划练；休息日是空计划，不拦着）。关掉 = 照以前，休息日只在下面选一天才能练
+    var restStartOn: Bool { currentScheme() == "rcj" && settings.b("restStart") }
+    /// 拦着开始吗：开关关掉时照旧拦（补记锁屏上已经开始的不走这里）
+    func restBlocked() -> Bool { restMode() && !restStartOn }
     func rcjRestWhy() -> String {
         let t = rcjPlan?["today"] ?? .null, d = rcjPlan?["program"]["days"][Int(t.d("idx"))] ?? .null
         return t.s("status") == "rest" ? "改成休息，原计划\(d.s("name"))" : t.s("status") == "skipped" ? "跳过了\(d.s("name"))" : "休息日"

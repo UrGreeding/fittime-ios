@@ -230,11 +230,37 @@ final class NativeTests: XCTestCase {
         ft.settings["splitScheme"] = "rcj"; ft.applyRcjPlan()
         XCTAssertEqual(ft.currentScheme(), "rcj")
         XCTAssertTrue(ft.restMode())
+        ft.settings["restStart"] = false // 2.59 关掉「休息日也能开始训练」：照以前拦着
+        XCTAssertTrue(ft.restBlocked())
         XCTAssertFalse(ft.runAct("start"), "App 里点开始：休息日拦着")
+        XCTAssertNil(ft.active)
         let t = ft.now() - 600_000
         let n = ft.replay([PendingAct(act: "start", at: t, id: t), PendingAct(act: "lap", at: t + 120_000, id: t, ex: "杠铃卧推", w: 60, r: 8)])
         XCTAssertEqual(n, 2, "开始和这一组都补上")
         XCTAssertEqual(ft.active?.a("laps").count, 1)
+    }
+
+    /// 2.59 设置 › 连接日常记 ›「休息日也能开始训练」（默认开着）：日常记今天休息也能直接开始，练的是下一个训练日
+    @MainActor func testRestDayCanStart() {
+        let kv = KV(dir: FileManager.default.temporaryDirectory.appendingPathComponent("ft-rs-" + UUID().uuidString))
+        let ft = FT(kv: kv); ft.selectedType = "strength"
+        ft.rcjPlan = ["program": ["days": [["id": "r", "rest": true], ["id": "a", "name": "A", "items": [["ex": "杠铃卧推", "sets": 3, "reps": 8]]]]],
+                      "today": ["idx": 0, "date": .str(Fmt.dayKey(ft.now()))]]
+        ft.settings["splitScheme"] = "rcj"; ft.applyRcjPlan()
+        XCTAssertTrue(ft.restMode())
+        XCTAssertTrue(ft.restStartOn, "默认开着：不用手动去设置里打开")
+        XCTAssertFalse(ft.restBlocked(), "开着就不拦")
+        XCTAssertTrue(ft.runAct("start"), "休息日也能开始")
+        XCTAssertNotNil(ft.active)
+        XCTAssertEqual(ft.active?.s("type"), "strength")
+        XCTAssertEqual(ft.active?["split"].s("day"), "a", "休息日直接开始：练的是下一个训练日")
+        XCTAssertEqual(ft.getPlan().map { $0.ex }, ["杠铃卧推"], "开始以后按下一个训练日的计划练")
+        XCTAssertEqual(ft.curEx, "杠铃卧推", "先练日常记给的下一个动作")
+        // 关掉以后：照以前，拦着
+        ft.active = nil
+        ft.settings["restStart"] = false
+        XCTAssertTrue(ft.restBlocked())
+        XCTAssertFalse(ft.runAct("start"))
     }
 
     /// 2.51 App 被关掉时从锁屏 / 小组件开始的爬楼梯：打开 App 时选择已经重置成力量，补记照样开始爬楼梯

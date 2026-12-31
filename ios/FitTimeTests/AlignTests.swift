@@ -102,6 +102,12 @@ final class AlignTests: XCTestCase {
         XCTAssertNil(f.main); XCTAssertEqual(f.cardTitle, "😴 今天的计划：休息")
         XCTAssertEqual(f.hint, "日常记今天休息（跳过了推），不用练"); XCTAssertEqual(f.footLeft, "今天的计划 ›")
         XCTAssertEqual(f.skip, "跳过休息，练：拉", "2.20：休息日能跳过休息直接练下一天")
+        // 2.59 设置里开着「休息日也能开始训练」（默认开着）：休息日也有「开始训练」，写清楚练的是下一天
+        var restOk = try info("tRest"); restOk.restStart = true
+        f = TimerFace.make(nil, info: restOk, plan: [], now: t0)
+        XCTAssertEqual(f.main?.title, "开始训练"); XCTAssertEqual(f.main?.cmd, .webStart)
+        XCTAssertEqual(f.cardTitle, "😴 今天的计划：休息")
+        XCTAssertEqual(f.hint, "日常记今天休息（跳过了推），不用练。想练就直接开始，练下一个训练日「拉」")
         // 做组时没填次数：直接弹出来填
         var noReps = try step(10); noReps.queue[0].r = 0
         f = TimerFace.make(noReps, info: room, plan: plan, now: t0.addingTimeInterval(51))
