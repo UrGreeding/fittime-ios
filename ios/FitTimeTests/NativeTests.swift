@@ -230,8 +230,7 @@ final class NativeTests: XCTestCase {
         ft.settings["splitScheme"] = "rcj"; ft.applyRcjPlan()
         XCTAssertEqual(ft.currentScheme(), "rcj")
         XCTAssertTrue(ft.restMode())
-        ft.settings["restStart"] = false // 2.59 关掉「休息日也能开始训练」：照以前拦着
-        XCTAssertTrue(ft.restBlocked())
+        XCTAssertTrue(ft.restBlocked("strength"), "力量训练：休息日按计划，不给开始")
         XCTAssertFalse(ft.runAct("start"), "App 里点开始：休息日拦着")
         XCTAssertNil(ft.active)
         let t = ft.now() - 600_000
@@ -240,27 +239,35 @@ final class NativeTests: XCTestCase {
         XCTAssertEqual(ft.active?.a("laps").count, 1)
     }
 
-    /// 2.59 设置 › 连接日常记 ›「休息日也能开始训练」（默认开着）：日常记今天休息也能直接开始，练的是下一个训练日
-    @MainActor func testRestDayCanStart() {
+    /// 2.60 休息日能不能开始，每个运动在 设置 › 运动类型 里自己一个开关（默认开）；力量训练始终按日常记的计划停
+    @MainActor func testRestDayOtherSport() {
         let kv = KV(dir: FileManager.default.temporaryDirectory.appendingPathComponent("ft-rs-" + UUID().uuidString))
-        let ft = FT(kv: kv); ft.selectedType = "strength"
+        let ft = FT(kv: kv)
         ft.rcjPlan = ["program": ["days": [["id": "r", "rest": true], ["id": "a", "name": "A", "items": [["ex": "杠铃卧推", "sets": 3, "reps": 8]]]]],
                       "today": ["idx": 0, "date": .str(Fmt.dayKey(ft.now()))]]
         ft.settings["splitScheme"] = "rcj"; ft.applyRcjPlan()
         XCTAssertTrue(ft.restMode())
-        XCTAssertTrue(ft.restStartOn, "默认开着：不用手动去设置里打开")
-        XCTAssertFalse(ft.restBlocked(), "开着就不拦")
-        XCTAssertTrue(ft.runAct("start"), "休息日也能开始")
-        XCTAssertNotNil(ft.active)
-        XCTAssertEqual(ft.active?.s("type"), "strength")
-        XCTAssertEqual(ft.active?["split"].s("day"), "a", "休息日直接开始：练的是下一个训练日")
-        XCTAssertEqual(ft.getPlan().map { $0.ex }, ["杠铃卧推"], "开始以后按下一个训练日的计划练")
-        XCTAssertEqual(ft.curEx, "杠铃卧推", "先练日常记给的下一个动作")
-        // 关掉以后：照以前，拦着
+        // 骑行：休息日照常能开始，计时页也不该写「今天休息」
+        ft.selectedType = "cycle"
+        XCTAssertFalse(ft.restOff("cycle"), "默认：每个运动都能在休息日开始")
+        XCTAssertTrue(ft.restAllowed("cycle"))
+        XCTAssertFalse(ft.restBlocked("cycle"), "休息日挡的是力量训练，不是骑行")
+        XCTAssertEqual(ft.nativeTimerInfo()["restDay"].bool, false, "计时页：骑行不是「今天休息」")
+        XCTAssertTrue(ft.runAct("start"), "骑行在休息日也能直接开始")
+        XCTAssertEqual(ft.active?.s("type"), "cycle")
         ft.active = nil
-        ft.settings["restStart"] = false
-        XCTAssertTrue(ft.restBlocked())
+        // 力量训练：还是按计划走，休息日不给开始
+        ft.selectedType = "strength"
+        XCTAssertTrue(ft.restBlocked(), "不给类型就按现在选的运动算")
+        XCTAssertEqual(ft.nativeTimerInfo()["restDay"].bool, true, "计时页：力量训练照旧「今天休息」")
         XCTAssertFalse(ft.runAct("start"))
+        // 设置 › 运动类型 里给骑行关掉「休息日也能开始」：和以前一样，休息日先选一天才能练
+        ft.settings["restOff"] = .arr([.str("cycle")])
+        ft.selectedType = "cycle"
+        XCTAssertTrue(ft.restBlocked("cycle"))
+        XCTAssertFalse(ft.runAct("start"))
+        XCTAssertEqual(ft.nativeTimerInfo()["restDay"].bool, true)
+        XCTAssertTrue(ft.restAllowed("run"), "只关骑行，跑步不受影响")
     }
 
     /// 2.51 App 被关掉时从锁屏 / 小组件开始的爬楼梯：打开 App 时选择已经重置成力量，补记照样开始爬楼梯

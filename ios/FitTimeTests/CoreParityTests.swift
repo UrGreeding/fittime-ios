@@ -60,7 +60,7 @@ final class CoreParityTests: XCTestCase {
         for (q, v) in w["found"].obj ?? [:] { cmp("\(name).found.\(q)", v, ft.exFound(q)) }
         cmp("\(name).pages.history", w["pages"]["history"], pages["history"])
         cmp("\(name).pages.stats", w["pages"]["stats"]["n"], pages["stats"]["n"])
-        cmp("\(name).info", w["info"], ft.nativeTimerInfo(), skip: ["auth", "sy", "rc", "rm", "room", "restStart"])
+        cmp("\(name).info", w["info"], ft.nativeTimerInfo(), skip: ["auth", "sy", "rc", "rm", "room"])
         cmp("\(name).session", w["session"], ft.offlineSession() ?? .null)
         cmp("\(name).curEx", w["curEx"], .str(ft.curEx))
         for (k, v) in w["plans"].obj ?? [:] { cmp("\(name).plans.\(k)", v, .arr(ft.getPlan(k).map { $0.json })) }
@@ -137,7 +137,7 @@ final class CoreParityTests: XCTestCase {
         let ft = make(f, active: false, ls: "lsMine")
         cmp("mine.sug", f["mine"]["sug"]["ppl"], .str(ft.suggestedDayId("ppl")))
         for (k, v) in f["mine"]["plans"].obj ?? [:] { cmp("mine.plans.\(k)", v, .arr(ft.getPlan(k).map { $0.json })) }
-        cmp("mine.info", f["mine"]["info"], ft.nativeTimerInfo(), skip: ["auth", "sy", "rc", "rm", "room", "restStart"])
+        cmp("mine.info", f["mine"]["info"], ft.nativeTimerInfo(), skip: ["auth", "sy", "rc", "rm", "room"])
         checkCyc("mine", ft, f["mine"]["cyc"])
         Fmt.tz = .current
         XCTAssert(diffs.isEmpty, "和网页不一样的 \(diffs.count) 处： " + diffs.prefix(80).joined(separator: " ¦ "))

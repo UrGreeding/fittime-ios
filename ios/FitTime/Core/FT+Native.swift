@@ -33,7 +33,7 @@ extension FT {
     }
 
     func offlineSession() -> JSON? {
-        if active == nil && restBlocked() { return nil } // 2.59 开着「休息日也能开始训练」时锁屏 / 小组件也能开始
+        if active == nil && restBlocked() { return nil } // 2.60 休息日按每个运动自己的「休息日也能开始」来；力量训练始终不给开始
         let a = active, type = a?.s("type") ?? selectedType, last = a?.a("laps").last
         let q = offlineQueue()
         var s: JSON = ["id": .num(a?.d("startedAt") ?? 0), "type": .str(type), "name": .str(typeById[type]?.name ?? ""), "strength": .bool(type == "strength"),
@@ -73,7 +73,7 @@ extension FT {
             "est": JSON(plan.isEmpty ? 0 : active != nil ? estSec(plan, done: doneSets) : estSec(plan)),
             "hint": .str(hint.joined(separator: " · ")), "pg": pg, "best": .str(best > 0 ? "最佳 \(Fmt.n(best)) kg" : ""),
             "ws": .num(strength && !curEx.isEmpty ? increment(curEx) : 2.5), "room": .bool(roomTogether), "viewing": .bool(viewing()),
-            "restDay": .bool(active == nil && rest), "type": .str(type),
+            "restDay": .bool(active == nil && restBlocked()), "type": .str(type), // 2.60 休息日不给开始才写「今天休息」：力量训练始终，别的看各自的开关
             "types": .arr(enabledTypes().map { ["id": .str($0.id), "name": .str($0.name), "ico": .str($0.ico)] }),
             "day": .str(strength ? currentDayId() : ""), "sug": .str(strength && active == nil ? suggestedDayId(scheme) : ""),
             "days": .arr(strength ? (Strength.Split.find(splits, scheme)?.days ?? []).map { ["id": .str($0.id), "name": .str($0.name)] } : []),
@@ -82,7 +82,6 @@ extension FT {
         o["all"] = true
         o["sum"] = .str("今日 \(Int(Fmt.round(sumMin(Fmt.dayStart(now))))) 分钟 · 本周 \(Int(Fmt.round(sumMin(Fmt.weekStart(now))))) / \(Fmt.n(settings.d("goalMin"))) · 连续 \(streak()) 天")
         o["rw"] = .str(rest ? rcjRestWhy() : ""); o["auth"] = .str(auth); o["rm"] = room ?? .null; o["rc"] = .bool(false)
-        o["restStart"] = .bool(restStartOn) // 2.59 休息日也给「开始训练」（设置里能关掉）
         o["vn"] = .str(viewing() ? (viewingName ?? "另一台设备") : "")
         // 2.7：开始前训练日下面那行、训练中的下一个动作、同步状态
         var dh: [String] = []
@@ -114,7 +113,7 @@ extension FT {
 
     /// 小组件：今天的计划、是不是休息日、本周分钟、连续天数、上一次
     func widgetState(timer: JSON) -> JSON {
-        let rest = restMode()
+        let rest = restBlocked() // 2.60 这个运动在休息日不给开始才算「休息」；力量训练始终算
         var items: [JSON] = []
         if !rest && (active?.s("type") ?? selectedType) == "strength" {
             items = getPlan().map { ["ex": .str($0.ex), "sets": JSON($0.sets), "done": JSON(min(doneSets($0.ex), $0.sets))] }

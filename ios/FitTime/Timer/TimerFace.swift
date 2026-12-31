@@ -9,8 +9,7 @@ struct TimerInfo: Equatable {
     var ws = 2.5            // 重量 ＋ − 一档
     var room = false        // 在「一起练」：计时页用网页的
     var viewing = false     // 只在看别的设备的训练：用网页的
-    var restDay = false     // 日常记今天休息
-    var restStart = false    // 2.59 休息日也给「开始训练」（设置里开着；老版本 / 网页没这个字段 = 不给）
+    var restDay = false     // 日常记今天休息（只有力量训练会这样；别的运动休息日也照常能开始）
     var type = ""           // 选的运动
     var types: [Choice] = []
     var day = ""            // 选的训练日（力量）
@@ -51,7 +50,7 @@ struct TimerInfo: Equatable {
         } }
         return TimerInfo(title: d["title"] as? String ?? "", ico: d["ico"] as? String ?? "", est: Int(n("est") ?? 0), hint: d["hint"] as? String ?? "",
                          ws: max(0.5, n("ws") ?? 2.5), room: (d["room"] as? Bool) ?? false, viewing: (d["viewing"] as? Bool) ?? false,
-                         restDay: (d["restDay"] as? Bool) ?? false, restStart: (d["restStart"] as? Bool) ?? false, type: d["type"] as? String ?? "", types: list("types"),
+                         restDay: (d["restDay"] as? Bool) ?? false, type: d["type"] as? String ?? "", types: list("types"),
                          day: d["day"] as? String ?? "", sug: d["sug"] as? String ?? "", days: list("days"), hf: (d["hf"] as? Bool) ?? true,
                          all: (d["all"] as? Bool) ?? false, sum: d["sum"] as? String ?? "", rw: d["rw"] as? String ?? "", auth: d["auth"] as? String ?? "",
                          rm: (d["rm"] as? [String: Any]).map { r in Room(code: r["code"] as? String ?? "", turn: r["turn"] as? String ?? "", mine: (r["mine"] as? Bool) ?? false,
@@ -201,24 +200,26 @@ struct TimerFace: Equatable {
             }
             f.main = Button(title: "开始训练", cmd: .act(.start), tint: .green)
             if s?.can(.start) != true { f.main = Button(title: "开始训练", cmd: .webStart, tint: .green) }
-            if info.restDay { // 日常记今天休息：和网页一样写为什么；2.59 设置里开着「休息日也能开始训练」时一直有「开始训练」
-                let why = info.rw.isEmpty ? "休息日" : info.rw
+            if info.restDay { // 日常记今天休息：和网页一样写为什么，想练就选一天（选了就能开始）；2.60 只对力量训练这样
                 f.top = "今天休息"; f.bottom = ""
                 f.cardTitle = "😌 今天休息"; f.cardCount = ""
-                f.hint = "日常记今天休息（\(why)），不用练。" + (info.restStart ? "想练就直接开始" : "还是要练就在下面选一天")
+                f.hint = "日常记今天休息（\(info.rw.isEmpty ? "休息日" : info.rw)），不用练。还是要练就在下面选一天"
                 if todayPlan {
                     f.cardTitle = "😴 今天的计划：休息"
-                    f.hint = (!info.rw.isEmpty || info.pm == "日常记的计划" ? "日常记今天休息（\(why)），不用练" : "\(info.pm) · 今天休息，不用练")
-                        + (info.restStart ? (info.rn.isEmpty ? "。想练就直接开始" : "。想练就直接开始，练下一个训练日「\(info.rn)」") : "")
+                    f.hint = !info.rw.isEmpty || info.pm == "日常记的计划" ? "日常记今天休息（\(info.rw.isEmpty ? "休息日" : info.rw)），不用练" : "\(info.pm) · 今天休息，不用练"
                     if !info.rn.isEmpty { f.skip = "跳过休息，练：\(info.rn)" }
                 }
-                if !info.restStart { f.main = nil } // 关掉：和以前一样，休息日只在下面选一天才能练
+                f.main = nil
             }
             if todayPlan && !info.restDay { f.hint = info.pm }
             if !info.restDay && !info.dh.isEmpty { // 网页训练日下面那行：部位 · 上次练的；「日常记今天」和顶上重复不要；今天已练的绿字单独一行
                 let parts = info.dh.filter { !$0.hasPrefix("日常记今天") }
                 f.carry = parts.first { $0.contains("今天已练") } ?? ""
                 f.hint = ((todayPlan ? [info.pm] : []) + parts.filter { !$0.contains("今天已练") }).joined(separator: " · ")
+            }
+            // 2.60 日常记今天休息，但这个运动自己能开始（设置 › 运动类型 里开着「休息日也能开始」）：点开始就直接练
+            if info.type != "strength" && !info.restDay && !info.rw.isEmpty {
+                f.hint = "日常记今天休息（\(info.rw)），\(s?.name ?? title)照常能练，练完照样写进日常记"
             }
             if info.all && info.type == "strength" { f.footLeft = todayPlan ? "今天的计划 ›" : "计划和模板 ›" } // 换分化方案、模板、改计划、选别的动作
             return f
