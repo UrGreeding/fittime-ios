@@ -14,7 +14,8 @@ extension Hub {
 
     var settingTitles: [String: String] {
         ["sync": "云端同步", "acct": "账号和成员", "rcj": "连接日常记", "data": "数据", "train": "训练", "cycles": "周期和我存的计划", "exkind": "动作", "alert": "休息提醒", "look": "外观", "siri": "Siri 语句", "types": "运动类型",
-         "health": "Apple 健康", "hkold": "把以前的训练写进去", "acct.me": "我的账号", "acct.members": "一起练的成员", "acct.invite": "邀请朋友", "acct.add": "直接建账号"]
+         "health": "Apple 健康", "hkold": "把以前的训练写进去", "acct.me": "我的账号", "acct.members": "一起练的成员", "acct.invite": "邀请朋友", "acct.add": "直接建账号",
+         "rest": "休息日也能开始的运动"]
     }
 
     private var s: JSON { ft.settings }
@@ -34,6 +35,7 @@ extension Hub {
         main.append(NUI.nav("sync", "云端同步", secSummary("sync"), ico: "☁️"))
         if ft.me != nil { main.append(NUI.nav("acct", "账号和成员", secSummary("acct"), ico: "👥")) }
         main.append(NUI.nav("rcj", "连接日常记", secSummary("rcj"), ico: "🔗"))
+        main.append(NUI.nav("rest", "休息日也能开始的运动", secSummary("rest"), ico: "🏃"))
         main.append(NUI.nav("data", "数据", secSummary("data"), ico: "💾"))
         main.append(NUI.nav("siri", "Siri 语句", secSummary("siri"), ico: "🎙️"))
         main += lookNodes()
@@ -55,6 +57,7 @@ extension Hub {
             }
         }
         P["rcj"] = NUI.ids(rcjNodes())
+        P["rest"] = NUI.ids(restNodes())
         P["data"] = NUI.ids(dataNodes())
         P["hkold"] = NUI.ids(hkOldNodes())
         P["siri"] = NUI.ids(siriNodes())
@@ -78,6 +81,9 @@ extension Hub {
             let n = me.a("members").count, inv = me.a("invites").count
             return [ft.acctText(me: me), me.b("owner") ? (n > 0 ? "\(n) 个成员" : "还没有成员") : "", inv > 0 ? "\(inv) 个邀请没用" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
         case "rcj": return rcjStatus()
+        case "rest":
+            let ok = ft.types.filter { $0.id != "strength" && !ft.restOff($0.id) }
+            return ok.isEmpty ? "都没勾：休息日什么都不能开始" : "\(ok.count) 种：" + ok.map { $0.name }.joined(separator: "、")
         case "cycles":
             let cur = ft.currentScheme(), name = ft.cycleById(cur)?.s("name") ?? Strength.Split.find(ft.splits, cur)?.name ?? ""
             return ["当前：\(name)", "\(ft.visCycles.count) 个周期", "\(visTpls.count) 个我存的计划"].joined(separator: " · ")
@@ -137,6 +143,24 @@ extension Hub {
             NUI.nav("exkind", "动作", secSummary("exkind")),
             NUI.nav("types", "运动类型", secSummary("types")),
         ]
+    }
+
+    // MARK: 休息日也能开始的运动
+
+    /// 2.62 一个入口：日常记说今天休息时，这里勾上的运动照样能「开始训练」；列表就是已有的运动（自己加的也在里面，也能从这里添加）
+    private func restNodes() -> [MNode] {
+        let off = Set(s.a("restOff").compactMap { $0.str })
+        var ns: [MNode] = [NUI.p("日常记说今天休息时，这里勾上的运动照样能「开始训练」，练完照样写进日常记。没勾的照日常记的计划停。", "m")]
+        for t in ft.types where t.id != "strength" {
+            ns.append(NUI.row("\(t.ico) \(t.name)", t.custom ? "自己加的" : "", ui.tog("rs.on.\(t.id)", !off.contains(t.id)) { [self] v in
+                var list = s.a("restOff").compactMap { $0.str }.filter { $0 != t.id }
+                if !v { list.append(t.id) }
+                setS("restOff", .arr(list.map { .str($0) })); refresh()
+            }))
+        }
+        ns.append(NUI.p("力量训练不在这里：它始终按日常记的计划走，休息日不给开始。", "m"))
+        ns.append(NUI.btnRow(ui.btn("rs.add", "＋ 添加运动") { [self] in openAddSport() }))
+        return ns
     }
 
     // MARK: 运动类型
@@ -520,11 +544,6 @@ extension Hub {
 
     private func rcjNodes() -> [MNode] {
         var ns = [NUI.p(rcjStatus(), "m")]
-        // 2.61 总开关（不放逐项开关，运动类型列表保持干净；没连日常记也能改，自建周期的休息日同样按它）：力量训练始终按计划停
-        ns.append(NUI.row("休息日也可以开始训练", "日常记说今天休息时：力量训练照计划停（和以前一样），别的运动照常显示「开始训练」——列表里已有的都算，自己加的类型也在里面，练完照样写进日常记。关掉：休息日什么都不能开始，和以前一样",
-                          ui.tog("r.restother", ft.restOtherOn) { [self] v in
-            setS("restOther", .bool(v)); toast(v ? "以后休息日也可以开始训练" : "休息日什么都不能开始，和以前一样"); refresh()
-        }))
         guard let st = ft.rcjState, st.obj != nil else { return ns }
         if !st.b("connected") {
             ns.append(NUI.row("API 密钥", "在日常记 设置 → 数据 → 账号 → API 密钥 里生成，选「读写」，复制过来。断开时会撤销这个密钥",
