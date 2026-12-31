@@ -155,13 +155,6 @@ extension Hub {
                 setS("types", .arr((["strength"] + list).map { .str($0) }))
                 if ft.active == nil && !ft.enabledTypes().contains(where: { $0.id == ft.selectedType }) { _ = ft.pickType("strength") }
             }))
-            // 2.60 每个运动自己决定休息日能不能开始（日常记说今天休息时）；默认都能开始，关掉就只在下面选一天才能练
-            ns.append(NUI.row("休息日也能开始", "日常记说今天休息时，这个运动也照常显示「开始训练」，练完照样写进日常记。关掉：休息日照以前，先选一天才能练",
-                              ui.tog("t.rest.\(t.id)", !ft.restOff(t.id)) { [self] v in
-                var list = s.a("restOff").compactMap { $0.str }.filter { $0 != t.id }
-                if !v { list.append(t.id) }
-                setS("restOff", .arr(list.map { .str($0) }))
-            }))
             var parts = [ui.lbl("记法")]
             let seg = ui.seg("t.mode.\(t.id)", [("sets", "分组"), ("cont", "连续")], ft.typeMode(t.id)) { [self] m in
                 var list = s.a("customTypes")
@@ -527,6 +520,11 @@ extension Hub {
 
     private func rcjNodes() -> [MNode] {
         var ns = [NUI.p(rcjStatus(), "m")]
+        // 2.61 总开关（不放逐项开关，运动类型列表保持干净；没连日常记也能改，自建周期的休息日同样按它）：力量训练始终按计划停
+        ns.append(NUI.row("休息日也可以开始训练", "日常记说今天休息时：力量训练照计划停（和以前一样），别的运动照常显示「开始训练」——列表里已有的都算，自己加的类型也在里面，练完照样写进日常记。关掉：休息日什么都不能开始，和以前一样",
+                          ui.tog("r.restother", ft.restOtherOn) { [self] v in
+            setS("restOther", .bool(v)); toast(v ? "以后休息日也可以开始训练" : "休息日什么都不能开始，和以前一样"); refresh()
+        }))
         guard let st = ft.rcjState, st.obj != nil else { return ns }
         if !st.b("connected") {
             ns.append(NUI.row("API 密钥", "在日常记 设置 → 数据 → 账号 → API 密钥 里生成，选「读写」，复制过来。断开时会撤销这个密钥",
@@ -563,7 +561,6 @@ extension Hub {
         ns.append(NUI.p(P?.obj != nil ? "训练计划：\(P!.s("name"))（\(Self.RCJ_MODE[P!.s("mode")] ?? "")，\(P!.a("days").count) 天一个循环）" + (today.isEmpty ? "" : " · \(today)") : "日常记里还没有设置训练计划"))
         ns.append(NUI.p(wt?.obj != nil ? "体重：\(Fmt.n(wt!.d("kg"))) kg" + (wt!.s("date").isEmpty ? "（档案里的体重）" : "（\(wt!.s("date")) 记录）") : "日常记里还没有体重记录"))
         if let f = ft.rcjPlan?.n("fetchedAt") { ns.append(NUI.p("同步于 \(Fmt.md(f)) \(Fmt.hm(f))", "m")) }
-        // 2.60 休息日能不能开始，是每个运动自己的事（在 设置 › 运动类型 里一个个开，下面不再放总开关；力量训练始终按日常记的计划停）
         ns.append(NUI.row("练完自动写进日常记", "之后在 FitTime 里修改或删除，日常记也跟着改",
                           ui.tog("r.wb", st["writeBack"].bool != false) { [self] v in
             Task {

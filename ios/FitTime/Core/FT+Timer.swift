@@ -31,9 +31,9 @@ extension FT {
         if act == "start" {
             if active != nil { return false }
             // 2.51 补记锁屏 / 小组件 / Siri 上已经开始的：不再拦休息日（以前拦下后后面记的组全对不上，整次训练丢了）
-            // 2.60 休息日只挡力量训练；别的运动（跑步、骑行…）看设置「休息日也能练别的」
+            // 2.61 休息日只挡力量训练；别的运动看设置 › 连接日常记 ›「休息日也可以开始训练」
             if restBlocked() && !replay {
-                onToast?(selectedType != "strength" ? "日常记今天休息。设置 › 运动类型 里可以给「\(typeById[selectedType]?.name ?? selectedType)」打开「休息日也能开始」"
+                onToast?(selectedType != "strength" ? "日常记今天休息。设置 › 连接日常记 里可以打开「休息日也可以开始训练」"
                     : (scheme == "rcj" ? "日常记今天休息。想练的话点「换」选一天" : "今天是休息日。想练的话点「跳过休息」或「换」"))
                 return false
             }
