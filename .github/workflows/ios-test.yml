@@ -1,0 +1,74 @@
+# （公开仓库 UrGreeding/fittime-ios 用，原件在主仓库 ios-ci/workflows/）iPhone App 开发中的单元测试 + 截图，测试过了顺便编好安装包（按代码指纹存，出包时代码没变就直接用；不发布）：推到 ios-native* 分支、改了 ios/ 时跑；也可以在 Actions 页面手动运行。
+# 原生计时页的状态机和网页对拍；原生计时页各个状态的截图传成附件 snaps（ios/FitTimeTests/parity.json，由 tests/e2e/nativeparity.mjs 生成）。
+name: iOS 测试
+
+on:
+  push:
+    branches: ['ios-native*']
+    paths: ['ios/**', '.github/workflows/ios-test.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: ios-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-15-intel # 苹果芯片的 macos-15 常排不上（2026-12-15）
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: 生成 Xcode 工程
+        working-directory: ios
+        run: |
+          brew install xcodegen >/dev/null
+          xcodegen generate --quiet
+          xcodebuild -version
+      - name: 单元测试（模拟器）
+        working-directory: ios
+        timeout-minutes: 40 # 卡住的测试 5 分钟就判失败；整步最多 40 分钟，超时照样输出详细日志
+        run: |
+          dev=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          d = json.load(sys.stdin)["devices"]
+          ks = sorted((k for k in d if "iOS" in k), key=lambda k: [int(x) for x in k.rsplit("iOS-", 1)[-1].split("-")])
+          print(next(x["udid"] for k in reversed(ks) for x in d[k] if x["name"].startswith("iPhone")))')
+          echo "模拟器 $dev"
+          set -o pipefail
+          export TEST_RUNNER_SNAP_DIR="$PWD/snaps"   # 原生计时页截图（TimerViewTests.testSnapshots）
+          # 卡住（7 分钟没有新输出，比单个测试最多 5 分钟长一点）就抓一份 App 停在哪，写进 hang-*.txt，并停掉这次，不用干等 40 分钟
+          ( while sleep 20; do
+              grep -q "Test Case .* started" test.log 2>/dev/null || continue
+              [ $(( $(date +%s) - $(stat -f %m test.log) )) -ge 420 ] || continue
+              p=$(pgrep -f 'FitTime.app/FitTime' | head -1); echo "卡住了，App 进程 $p"
+              [ -n "$p" ] && sample "$p" 5 -file "$PWD/hang-$p.txt" >/dev/null 2>&1
+              pkill -x xcodebuild; break
+            done ) & watch=$!
+          trap 'kill $watch 2>/dev/null' EXIT
+          # ci/test-args：只在查问题的分支上放，比如只跑某几个测试、重复几遍
+          xcodebuild test $(cat ci/test-args 2>/dev/null) -project FitTime.xcodeproj -scheme FitTime -destination "id=$dev" -test-timeouts-enabled YES -maximum-test-execution-time-allowance 300 2>&1 | tee test.log | grep -E "Executed|error:|failed|TEST (SUCCEEDED|FAILED)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: snaps
+          path: ios/snaps
+          if-no-files-found: warn
+      # 测试过了顺便编好安装包，按代码指纹存 14 天：确认后出包（ios.yml）代码没变就直接用它，不再编一次
+      - name: 编安装包
+        id: ipa
+        working-directory: ios
+        run: |
+          fp=$(bash ci/fingerprint.sh); echo "fp=$fp" >> "$GITHUB_OUTPUT"
+          bash ci/build-ipa.sh ../out/FitTime.ipa >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ipa-${{ steps.ipa.outputs.fp }}
+          path: out/FitTime.ipa
+          retention-days: 14
+      - name: 失败时的详细输出
+        if: failure()
+        working-directory: ios
+        run: |
+          grep -E "error|XCTAssert|failed" test.log | head -150 || true
+          for f in hang-*.txt; do [ -f "$f" ] && { echo "--- 卡住时停在哪 $f"; head -400 "$f" | cut -c1-260; }; done
+          echo '--- 最后开始的测试'; grep -E "Test Case .* started" test.log | tail -3 || true
