@@ -211,9 +211,9 @@ struct TimerFace: Equatable {
                 }
                 f.main = nil
             }
-            // 2.61 非力量运动在休息日也不给开始（总开关关掉了）：下面没有「选一天」可选，直接说去哪儿打开
+            // 2.62 非力量运动在休息日不给开始（设置 ›「休息日也能开始的运动」里没勾它）：下面没有「选一天」可选，直接说去哪儿勾
             if info.restDay && info.type != "strength" {
-                f.hint = "日常记今天休息（\(info.rw.isEmpty ? "休息日" : info.rw)），这个运动今天也不能开始。设置 › 连接日常记 里可以打开「休息日也可以开始训练」"
+                f.hint = "日常记今天休息（\(info.rw.isEmpty ? "休息日" : info.rw)），这个运动今天也不能开始。设置 ›「休息日也能开始的运动」里可以勾上它"
             }
             if todayPlan && !info.restDay { f.hint = info.pm }
             if !info.restDay && !info.dh.isEmpty { // 网页训练日下面那行：部位 · 上次练的；「日常记今天」和顶上重复不要；今天已练的绿字单独一行
